@@ -1,0 +1,448 @@
+# iter_001 mechanism spec. Agent 2 (formal-modeler).
+# Source: runs/iter_001/01_world_state.json (epistemic_status: audited). There is no prior red-team audit.
+# The C2 contract (contracts/c2_mechanism_spec.py) forbids extra keys, so the environment, the
+# Stackelberg move order, the cooperative mechanism, sampling rules, the assumption register, the lever grid,
+# the scenarios and the counter-hypothesis tests are all written into the `model_type` string. Agent 3 must
+# implement from that string (and the agent_classes strings), not from these comments.
+
+run_id: iter_001
+
+model_type: |
+  STACKELBERG_ABM_WITH_SHAPLEY_POOLING_AND_SPATIAL_MATCHING (discrete-time, monthly, stochastic, common random numbers)
+
+  ==== 0. NOTATION AND SCALE ====
+  t = 0..143 months. Burn-in is t = 0..23, with levers at status quo SQ = (V=0, tau=0, F=20). The policy is committed at t=24 and held to t=143.
+  N_h = 2000 synthetic 65+ elder households (constant headcount). N_a aides (calibrated, section 3). K = 10 home-care agencies in 5 territories (2 per territory; section 3). 1 RaaS vendor.
+  Levers (world_state.tunable_levers; these are the only policy levers):
+    V   = raas_means_tested_voucher_usd_per_month in [0, 500]
+    tau = estate_transfer_care_earmark_pct in [0, 0.05] (fraction of transferred estate above exemption)
+    F   = human_caregiver_wage_floor_usd_per_hour in [20, 35]
+  Leader grid: V in {0,100,200,300,400,500} x tau in {0,0.0125,0.025,0.0375,0.05} x F in {20,23,26,29,32,35} = 180 combos.
+  Each combo is run in 4 scenarios (section 9) x 16 seeds (sweep_grid.seeds). Each seed fixes one Latin-hypercube draw of every
+  uncertain prior and every assumption range below (stratified across the 16 seeds). The same seed uses the same random streams
+  across combos and scenarios (common random numbers).
+
+  ==== 1. HARD INVARIANTS (read-only data; no lever or agent may modify them) ====
+  H1 king_county_tract_median_hh_income_65plus_usd: the 431 tracts in runs/iter_001/01_dataset.parquet with non-null
+     median_hh_income_65plus_usd (median 80,938; p90 131,198). This is the household income generator:
+       tract i ~ Uniform over the 431 tracts (ACS gives no household counts, so tracts are equally weighted; assumption A01);
+       y_h = m_i * exp(sigma_w * z), z ~ N(0,1), sigma_w = A02. The tract median is kept by construction.
+     Caveats carried forward: these are tract medians, not household data. They measure income, not wealth. The two top-coded tracts
+     (250,001) are used as-is and flagged. The 63 suppressed tracts are excluded (sensitivity: impute 80,938).
+     Location: household lat/lon = tract centroid (lat, lon columns) + isotropic Gaussian jitter, sd A03 km.
+  H2 king_county_tract_median_hh_income_usd: used only to place aide residences (A04). It is never used as elder income.
+  H3 seattle_msa_home_care_aide_hourly_wage_usd: the PRE-POLICY (t=0) base-wage distribution of aides, b_j. It is sampled by inverse CDF
+     from a piecewise-linear quantile function through (u=0, 19.32), (0.5, 23.18), (0.9, 25.82), (1.0, 25.82), then multiplied by a
+     vintage factor nu ~ A05 (one draw per seed). The world state gives p90 = max = 25.82, so the top decile is a point mass.
+     The implied mean (23.01) differs from the stated mean (22.85) by 0.16; this is accepted.
+     Sensitivity arm: treat 19.32 and 25.82 as OEWS p10 and p90, with linear tails to 17.00 (p0) and 28.00 (p100).
+     Caveat: these values are hard-coded in the ingest with no raw OEWS file. The equilibrium wage is endogenous and is moved by F
+     (section 4). H3 constrains only the t=0 draw.
+  H4 us_top10pct_networth_share_pct = 68.92 and us_bottom50pct_networth_share_pct = 2.30: calibration targets for synthetic
+     household wealth (section 2). They are national, not King County, and are applied to the 65+ population by assumption A06.
+  H5 us_boomer_plus_silent_networth_share_pct = 63.12: CONTEXT ONLY. No model quantity treats it as a funding pool (this follows CH1).
+     Earmark revenue arises only from simulated deaths (section 6).
+
+  ==== 2. UNCERTAIN PRIORS (sampled once per seed; the stated quantiles do not fit the stated families, so the rules are explicit) ====
+  P1 seattle_annual_inhome_care_cost_usd, C_care: the stated median and p90 are inconsistent with the stated triangular
+     family (a triangular with min 63,333.33, max 172,500 and mean 104,000 has mode 76,166.67, median ~99,986 and p90 ~140,071).
+     MAIN rule: inverse CDF of a piecewise-linear quantile function through (0, 63333.33), (0.5, 102960), (0.9, 113000), (1, 172500).
+     This reproduces the stated median and p90 exactly; the implied mean is ~99,040, not 104,000.
+     SENSITIVITY rule: Triangular(min=63333.33, mode=76166.67, max=172500), which reproduces the stated mean and support.
+     Conversion: base agency price per client-hour p0 = C_care / 2288 (44 h/week x 52 weeks; median gives $45.00/h). Agency k:
+     p_k0 = p0 * U[0.9, 1.1]. Commercial-stake source (agency rates, high end), so a third arm scales C_care by 0.85.
+  P2 raas_mobile_unit_monthly_subscription_usd, p_R0 (vendor's initial list price): lognormal with mu = ln 250,
+     sigma = ln(450/250)/1.28155 = 0.45865, truncated to [50, 1000] by resampling. Median 250 and p90 450 are exact;
+     the implied mean is 277.7 vs the stated 275. Unattributed vendor projection: p_R0 is ONLY the starting price. Sustainable price
+     is governed by the full unit cost c_full (A30), which the vendor source does not report.
+  P3 raas_caregiver_hours_substitution_ratio, s_h (household-level draw from a seed-level distribution): Beta(2.6020, 7.3716)
+     scaled to [0, 0.9]. This reproduces median 0.22 and p90 0.40 exactly; the implied mean is 0.235 vs the stated 0.25.
+     Alternative (moment fit to mean 0.25 and median 0.22): Beta(1.3018, 3.3847)*0.9, with p90 0.495. Used in the SC_VENDOR scenario only.
+     s_h is the VENDOR-CLAIMED ratio. Realized substitution of paid hours is mediated by psi and kappa (section 5, CH2).
+
+  ==== 3. SYNTHETIC POPULATION (t=0 and replacement entrants) ====
+  Wealth: W_h = M_W * (exp(1.71*z_W) - 0.18) / 0.82, where z_W = rho_yw*z + sqrt(1-rho_yw^2)*e and e ~ N(0,1) is independent of z.
+    The parameters (1.71, 0.18) were solved so that the top-10% share = 0.6904 and the bottom-50% share = 0.0238 (targets
+    0.6892 and 0.0230). W_h can be negative (net debt) with probability Phi(ln 0.18 / 1.71) = 0.158.
+    M_W = A07 (median 65+ net worth; NOT in the world state). rho_yw = A08.
+  Portfolio: L_h (liquid, non-housing, non-retirement) = phi_L*max(W_h,0); E_h (home equity) = phi_E*max(W_h,0);
+    R_h (retirement) = (1-phi_L-phi_E)*max(W_h,0). Negative W_h is held as unsecured debt Dbt_h = -min(W_h,0), which never
+    reduces below zero. phi_L ~ A09 and phi_E ~ A10 are drawn per household.
+  Equity access: heq_h ~ Bernoulli(A11). If 1, E_h can fund care at a 50% haircut once L_h + R_h are exhausted.
+  Care need state n_h in {0 none, 1 low, 2 high (ADL-dominant)}. At t=0: P(n>0) = A12; P(n=2 | n>0) = 0.4.
+  Hours needed per month: H_h = 4.33 * hw_h, with hw_h ~ U(A13) if n=1 and ~ U(A14) if n=2 (redrawn on state change).
+    ADL fraction f_ADL = A15[n]; H_ADL = f_ADL*H_h; H_oth = H_h - H_ADL.
+  Visits: n=2 gives nv_h = 30 visits per month; n=1 gives nv_h = min(30, max(4, round(H_h/2))). Visit length l_h = H_hum_h / nv_h, where
+    H_hum_h is the human hours purchased (section 5).
+  Family caregiver: fam_h ~ Bernoulli(A16), capacity 60 h/month.
+  Tech aversion: theta_h = theta_med * exp(0.75*N(0,1)); theta_med is scenario-specific (A17). theta_h += A18 when n becomes 2
+    (cognitive decline and family gatekeeping).
+  Logit precision lambda_h ~ U(A19). Review probability rho_h = A20 per month. Forced review on a need-state change, on rationing,
+    on vendor exit, on a hardware failure, or at t=24.
+  Aides j = 1..N_a: b_j ~ H3; outside-option wage o_j = b_j * U(A21); residence tract drawn with prob proportional to
+    1/median_hh_income_all_usd (A04), plus jitter A03. Monthly capacity h_a = 140 h. Initial sector: AGENCY with prob 0.8, else GRAY.
+    An AGENCY aide is assigned uniformly at random to one of the 2 agencies of its residence territory.
+  Agency territories (design choice made so that pooling is not inert): project all 494 tract centroids to km (equirectangular at
+    lat 47.5) and run k-means with Z = 5 (k-means++ initialisation, RNG seed 0, Lloyd iterations until assignments are unchanged, max 100).
+    This fixes the zone z(i) of every tract, identically across seeds. Agencies 2z-1 and 2z serve zone z only. Households and aides belong
+    to the zone of their tract. Rationale: with 10 agencies drawn at random countywide, a reviewer's centroid simulation found a same-agency
+    neighbour within 2 km for only ~17% of agency households (range ~3%-44% over 1-3 km radii and 30-100% agency use). Two agencies per
+    zone make the chance that a neighbour shares the agency 1/2 rather than 1/10. The cost is less price competition (a duopoly per zone),
+    which is left for red-team review. Sensitivity arm: Z = 10 with one agency per zone (pooling maximal, monopoly pricing).
+  N_a calibration: D0 = sum over n_h>0 of H_h * 0.6 (assumed paid-care share at t=0); N_a = ceil(D0 * (1 + slack) / (0.8*h_a)),
+    slack ~ A22 (negative means a labor shortage).
+  Demography (monthly): onset 0->1 hazard A23; progression 1->2 hazard A24; mortality m = m0*(1 + 2*[n=2])*(1 + 1.5*[adverse event at t-1]),
+    m0 ~ A25. Each death is immediately replaced by a fresh draw from this section with n=0 (headcount stays N_h).
+
+  ==== 4. LABOR MARKET AND PRICES ====
+  Wage paid to agency aide j: w_jt = max(F_t, b_j*(1+g_t)), with g_0 = 0 and F_t = 20 for t < 24.
+  Premium update: g_{t+1} = clip(g_t + eta*(Dag_t - Sag_t)/max(Sag_t,1), -0.10, 0.50), where eta = A26, Dag_t = formal shift hours
+    requested (solo + pooled + Medicaid), and Sag_t = sum of capacity of AGENCY aides.
+  Agency unit cost: u_kt = wbar_kt*(1+beta_ben) + o_hr_k, where wbar_kt = mean w_jt over agency k's aides (if none, use b-median*(1+g_t)) and beta_ben = A27.
+    Overhead calibration at t=0: o_hr_k = max(2, p_k0/1.15 - wbar_k0*(1+beta_ben)). Log an anomaly if the clamp binds.
+  Agency price: p_kt = u_kt*(1+m_kt), with markup m_kt from the agency's learned best response (agent_classes).
+  Gray-market hourly price: p_gray_t = (1+mu_g)*mean_k(wbar_kt), mu_g = A28. F does not bind it (it is off-books evasion).
+    Detection prob pi_det = A29 per month; penalties Pen_h (household) and Pen_w (aide) per A29.
+  Medicaid rate: r_mcd_t = r_mcd0 * (1 + zeta*max(0, F_t - 23.18)/23.18), r_mcd0 = A31, zeta = A32. Agency k accepts Medicaid
+    hours in month t iff r_mcd_t >= u_kt; otherwise those hours are waitlisted (unmet).
+
+  ==== 5. CARE TECHNOLOGY (RaaS) ====
+  For a household with an active RaaS unit: dH_h = s_h*(H_oth + psi*H_ADL) - kappa_alert, where psi = A33 and kappa_alert = A34 (h/month).
+    Human hours purchased: H_hum = H_h - dH_h. If dH_h < 0, alerts INDUCE extra human hours: H_induced = -dH_h.
+    Substituted hours H_sub = max(dH_h, 0) are delivered at quality q_sub = A35.
+  Adverse event (falls, ER visits, hospitalization) monthly prob: p_ae = a0*(1 + a1*uADL_h)*(1 - a2*[RaaS active]), where uADL_h =
+    (unmet ADL hours + (1-q_sub)*psi-share of H_sub) / max(H_ADL,1), capped at 1. a0, a1, a2 = A36. An adverse event sets n=2 with prob 0.5.
+  Hardware failure prob per month pf = A37. On failure, the subscriber cancels with prob 0.5, else it is repaired the next month (counted inactive this month).
+  Active use: an active, non-failed unit counts as "active" for voucher payment. The vendor misreports inactive units as active with
+    prob fr = A38; the planner audits each billed unit with prob 0.05/month and claws back with a 2x penalty when it detects misreporting.
+
+  ==== 6. LEADER INSTRUMENTS (rules applied at t >= 24) ====
+  Voucher: taper(y) = 1 if y <= Y_lo; (Y_hi - y)/(Y_hi - Y_lo) if Y_lo < y < Y_hi; else 0. Y_lo = A39, Y_hi = 80,938 (H1 median,
+    used as a cutoff). A linear taper avoids a cliff edge. Payment to the vendor for household h, month t:
+    vpay_h = [active_h] * min(V*taper(y_h), (1 - copay)*p_Rt), copay = A40. Household RaaS OOP = p_Rt - vpay_h.
+  Earmark: at the death of h, estate X_h = L_h + R_h + E_h - Dbt_h (floored at 0). Taxable base B_h = max(0, X_h - Ex)*(1 - eps_av*tau/0.05),
+    with Ex = A41 and eps_av = A42 (the avoidance response of high-wealth households). Revenue Rev_t = tau * sum of B_h over deaths in t.
+  Care fund: Fund_{t+1} = Fund_t + Rev_t + G_t - Vout_t - Sup_t, Fund_0 = 0. Vout_t = sum of vpay minus clawbacks. Sup_t = Medicaid
+    rate supplement = (r_mcd_t - r_mcd0)*Medicaid hours delivered (the earmark finances the floor-induced Medicaid rate rise first).
+    General revenue G_t = max(0, Vout_t + Sup_t - Fund_t - Rev_t).
+  Medicaid (base, outside the fund): eligibility when L_h + R_h <= A_lim (A43), after a processing delay D_mcd (A44) months. Authorized
+    hours = min(H_h, 200). Monthly participation contribution = max(0, y_h/12 - PNA), PNA = A45 (in-home maintenance allowance).
+    The contribution is paid from income only (it is <= y_h/12 by construction), so MCD is ALWAYS budget-feasible once eligible. It is
+    exempt from the general budget feasibility rule (agent_classes.elder_household). A45 is set to the in-home maintenance-allowance
+    range (not the lower nursing-facility personal-needs allowance), so the enrollee keeps min(y_h/12, PNA) for living costs.
+    Public Medicaid outlay = r_mcd0*hours delivered - contributions (the supplement is in Sup_t).
+
+  ==== 7. COOPERATIVE STAGE: SHAPLEY-SHARED POOLED SHIFTS (each month, after household choices) ====
+  Purpose: agencies bill a minimum shift m_min = A46 hours per visit day. Low-hour households therefore overpay for idle minimums. Neighbours
+  served by one aide on the same day share one shift. Candidates: households in mode AG or AG_R with the same agency k.
+  Solo cost: c({i}) = p_kt * nv_i * max(l_i, m_min).
+  Coalition cost (S with |S| <= Kmax = 4): visit days d = 1..max_i nv_i; A_d = {i in S : d <= nv_i};
+    c(S) = p_kt * sum_d [ A_d nonempty ] * max( sum_{i in A_d} l_i + tau_travel(A_d), m_min ),
+    where travel uses a MASTER ORDER pi_S fixed for the coalition under evaluation S: pi_S = nearest-neighbour tour over S starting at the
+    member nearest S's centroid (ties broken by lower household id). For any A subset of S, tau_travel_S(A) = (length in km of the open path
+    visiting A in pi_S order, haversine legs) / v_km, with v_km = A47 km/h and tau_travel = 0 if |A| <= 1. Travel time is billed at p_kt.
+    Monotonicity: by the triangle inequality, skipping stops on a fixed order never lengthens the path, so A subset B subset S implies
+    tau_travel_S(A) <= tau_travel_S(B). (A nearest-neighbour tour recomputed on a subset is NOT monotone. Never recompute pi for subsets.)
+    Feasibility of S: every pairwise haversine distance in S is <= r_pool (A48 km), and every day d with |A_d| >= 2 satisfies
+    sum_{i in A_d} l_i + tau_travel_S(A_d) <= 10 h. Singleton days are exempt from the 10 h cap. If S is infeasible it is never formed.
+    Subset closure: if S is feasible then every T subset of S is feasible under pi_S (pairwise distances are inherited, daily l-sums and
+    travel only shrink). So c_S(T) is finite for every T used in S's Shapley computation; no +inf value can enter v or phi.
+    Within S, every subset cost c_S(T) is computed with pi_S restricted to T.
+  Coalition value (cost-saving game on S): v_S(T) = sum_{i in T} c({i}) - c_S(T) for T subset of S; v_S({i}) = 0. Write v(S) = v_S(S).
+  Formation (greedy, deterministic given the RNG): shuffle candidates; for each unassigned i, set S = {i}; scan unassigned j by
+    ascending distance to i; add j if |S| < Kmax and v(S u {j}) - v(S) > 0. Repeat until there is no addition.
+  Division: exact Shapley value phi_i = sum over T subset of S\{i} of |T|!(|S|-|T|-1)!/|S|! * [v_S(T u {i}) - v_S(T)]
+    (2^|S| <= 16 subsets, so this is tractable).
+    Estimator if Kmax is raised above 6: Monte Carlo over M = 1000 uniform random permutations, phi_i_hat = mean marginal contribution.
+    Each permutation sums exactly to v(S), so efficiency holds exactly. Report the max standard error.
+  Cost share paid by i: cs_i = c({i}) - phi_i.
+  Voluntary participation (bounded rational): each member i draws ONE uniform u_i per month. i accepts at share phi_i iff
+    u_i < 1/(1 + exp(-lambda_h*(10*phi_i/M_i - c_coord_i))), where M_i = monthly resources (agent_classes) and c_coord_i ~ A49
+    (privacy, scheduling).
+  Iterated exit rule: repeat { compute pi_S, v_S and phi on the current S; let X = {i : phi_i < 0 or i rejects at its current phi_i};
+    if X is empty, stop and finalize S; else S <- S \ X } until it stops or |S| <= 1. Members who leave become solo and are not
+    re-pooled this month. The loop ends in at most Kmax-1 rounds because S strictly shrinks. Every finalized S with |S| >= 2 therefore
+    has phi_i >= 0 for all members.
+  Core diagnostic: for each finalized S, check every T subset of S: sum_{i in T} phi_i >= v_S(T) - 1e-6. Record the core-violation rate
+    (Shapley is not guaranteed in the core for a non-convex game).
+  Pooling diagnostics: pooled_share = pooled household-months / (AG + AG_R household-months); pooled_saving_rate = sum over pooled members of
+    phi_i / sum of their c({i}); the neighbour rate = share of AG/AG_R households with a same-agency AG/AG_R household within r_pool.
+
+  ==== 8. SPATIAL MATCHING (each month, after the cooperative stage) ====
+  Demand units: each finalized coalition (location = member centroid, monthly shift hours = sum of daily shifts), each solo AG/AG_R
+  household (hours nv_i*max(l_i, m_min)), and each Medicaid household accepted by its agency (hours = authorized hours).
+  Per agency k: order units by (has an n=2 member) descending, then uniform random. For each unit, choose the agency-k aide with remaining
+  capacity >= unit hours that minimizes haversine distance(aide home, unit), subject to distance <= r_max (A50). If none exists, split the unit
+  across at most 2 aides within r_max, in ascending distance order. Hours left over are UNMET (rationed) and set the household's fill rate.
+  Gray market: households in mode GRAY are matched by the same rule against GRAY-sector aides (hours = H_h, no minimum shift).
+  Unmatched GRAY households fall back to their best feasible remaining option next month, and count as unmet this month.
+  Informal care: covers min(H_h, 60) at quality q_inf (A16); the remainder is unmet.
+
+  ==== 9. SCENARIOS (structural, crossed with the lever grid) ====
+  SC_CENTRAL: all A-parameters sampled from their full ranges.
+  SC_VENDOR (vendor claims hold): psi = 1, kappa_alert = 0, theta_med = 0.2, c_full ~ U[100, 250], P3 alternative beta, pf = 0.02.
+  SC_CH2 (ADL non-substitutability): psi = 0, kappa_alert ~ U[1, 6], other parameters as SC_CENTRAL.
+  SC_CH3 (inertia and unit-economics collapse): theta_med = 2.0, pf = 0.08, c_full ~ U[400, 900], copay = 0 in a sub-arm.
+  Counterfactual twin for each run: the same seed, levers and scenario, with RaaS unavailable. It is used for paired CH2 estimates.
+
+  ==== 10. COUNTER-HYPOTHESIS TESTS (computed for every run; reported in 03_sim_results metrics) ====
+  The simulation cannot falsify a CH empirically: its outputs follow from A-parameters that lack data. What it CAN test is (i) whether a
+  CH holds inside the synthetic world and (ii) whether the leader's optimal lever combo is robust to the CH being true. Decision-robustness
+  statistic for each CH: the rank of SC_VENDOR's argmin-J combo within the J-ordering under the CH scenario. Robust if it is in the top 10%.
+  CH1 metrics: ch1_liquid12 = share of households at care onset (n: 0->1 or 0->2) with L_h >= 12 * p_kt * H_h. CH1's falsifier needs >= 0.5.
+    ch1_topdecile_rev_share = share of cumulative Rev from estates with W_h >= W_nat90 (A51, proxy for the national top-decile threshold).
+      CH1 is falsified in-sim if < 0.5. Caveat: with Ex >= W_nat90 this is near-mechanical; report Ex - W_nat90 alongside.
+    ch1_lag_months = median over deceased households of (death month - first month with care OOP > 0).
+    ch1_rev_coverage = sum Rev / sum (Vout + Sup).
+  CH2 metric: ch2_paid_hours_change = mean over RaaS adopters of (paid human hours in the 12 months after adoption, run) / (same households'
+    paid hours, RaaS-disabled twin) - 1. Also ch2_ae_ratio = adverse-event rate of adopters (run) / (twin).
+    CH2 is supported in-sim if the change > -0.05. It is falsified in-sim if the change <= -0.10 AND ch2_ae_ratio <= 1.0.
+  CH3 metrics: ch3_retention12 = 12-month active retention among voucher-eligible (taper > 0) adopters whose RaaS OOP <= 50.
+    ch3_vendor_margin = vendor gross margin over t >= 24. ch3_breakeven = c_full. ch3_exit_month = vendor exit month (or none).
+    CH3 is supported in-sim if retention < 0.30 at OOP = 0 (copay = 0 sub-arm) or c_full > 500. It is falsified in-sim if retention >= 0.50 and the vendor margin is > 0
+    at p_Rt <= 50 + vpay.
+
+  ==== 11. PLANNER OBJECTIVE METRICS (computed over t = 24..143) ====
+  O1 unmet_care_need_adl_weighted_share = sum_{h,t} [omega*unmetADL + (1-omega)*unmetOTH] / sum_{h,t} [omega*H_ADL + (1-omega)*H_oth], omega = 0.75 (A52).
+     Substituted hours count as met at quality q_sub: they contribute (1-q_sub)*H_sub to unmet. Gray and informal hours count as met (informal at q_inf).
+  O2 net_public_cost_per_household_month = sum_t (Vout_t + Sup_t + Medicaid base outlay_t - Rev_t) / (N_h * 120).
+  O3 catastrophic_care_spending_rate_bottom_half_income = share of household-months with n>0 and y_h below the synthetic population median
+     in which (care OOP > 0.40*y_h/12) OR (the household first becomes Medicaid-eligible through spend-down that month).
+  Leader scalarization: J = 0.40*O1/O1_SQ + 0.30*(O2 - O2_SQ)/max(|O2_SQ|, 50) + 0.30*O3/max(O3_SQ, 0.01), where _SQ is the same seed and
+  scenario at SQ levers. Minimize J. The leader also reports the Pareto frontier over (O1, O2, O3).
+  Diagnostics (reported, not optimized): gray-market hour share, mean formal aide monthly earnings, coalition count, core-violation rate,
+  vendor price path, voucher incidence (p_Rt at V vs V=0, same seed), pooled_share, pooled_saving_rate, neighbour rate,
+  Medicaid agency acceptance rate.
+
+  ==== 12. ASSUMPTION REGISTER (NOT from the world state; each sampled by LHS per seed over its range) ====
+  A01 tract weighting: equal across 431 tracts (no household counts). Sensitivity: weight by aland_m2.
+  A02 sigma_w within-tract log-income sd: [0.5, 0.8].
+  A03 location jitter sd: [0.3, 0.8] km.
+  A04 aide residence tract weight proportional to 1/median_hh_income_all_usd (exponent [0.5, 1.5]).
+  A05 wage vintage factor nu: [0.95, 1.05].
+  A06 national wealth concentration (H4) applies to King County 65+ households: structural assumption, no range.
+  A07 M_W median 65+ net worth: [250000, 450000] USD.
+  A08 rho_yw income-wealth latent correlation: [0.4, 0.7].
+  A09 phi_L liquid share: [0.10, 0.25].   A10 phi_E home-equity share: [0.45, 0.65].
+  A11 home-equity access prob: [0.1, 0.4].
+  A12 initial need prevalence: [0.10, 0.20].
+  A13 low-need hours per week: [8, 20].   A14 high-need hours per week: [30, 56].
+  A15 f_ADL: n=1 in [0.15, 0.40]; n=2 in [0.60, 0.90].
+  A16 family availability [0.3, 0.6]; q_inf [0.7, 1.0]; chi_fam burden at 60 h [0.2, 1.0] utils.
+  A17 theta_med RaaS disutility (log-consumption utils): SC_CENTRAL [0.1, 2.0]; SC_VENDOR 0.2; SC_CH3 2.0. (THERE IS NO UPTAKE DATA: swept.)
+  A18 theta increment at n=2: [0, 1.0].
+  A19 lambda_h logit precision: [1, 10].   A20 review prob: [0.05, 0.30]/month.
+  A21 outside-option ratio o_j/b_j: [0.85, 1.05].   A22 labor slack: [-0.15, 0.10].
+  A23 onset hazard: [0.0015, 0.0030]/month.   A24 progression hazard: [0.01, 0.03]/month.   A25 m0: [0.003, 0.005]/month.
+  A26 eta wage-premium speed: [0.01, 0.05].   A27 beta_ben benefit load: [0.15, 0.30].
+  A28 mu_g gray premium over the agency wage: [0.10, 0.40].
+  A29 pi_det: [0.002, 0.02]/month; Pen_h: [2000, 10000] USD; Pen_w: [1000, 5000] USD.
+  A30 c_full RaaS full unit cost (maintenance, SLA, remote operator, insurance, replacement): SC_CENTRAL [150, 700] USD/month.
+  A31 r_mcd0 base Medicaid home-care rate: [33, 40] USD/h.   A32 zeta rate pass-through of the floor: [0.5, 1.0].
+  A33 psi ADL substitutability: SC_CENTRAL [0, 1]; SC_VENDOR 1; SC_CH2 0.
+  A34 kappa_alert induced human hours: SC_CENTRAL [0, 4]; SC_VENDOR 0; SC_CH2 [1, 6] h/month.
+  A35 q_sub quality of substituted hours: [0.6, 1.0].
+  A36 a0 [0.01, 0.03]/month; a1 [1, 3]; a2 [0, 0.2].
+  A37 pf hardware failure: SC_CENTRAL [0.02, 0.08]/month.
+  A38 fr vendor misreport rate: [0, 0.10].
+  A39 Y_lo full-voucher income: [30000, 50000] USD/yr.
+  A40 copay floor: 0.10 (fixed design parameter; 0 in the SC_CH3 sub-arm).
+  A41 Ex estate exemption: [2.0e6, 3.0e6] USD.   A42 eps_av avoidance at tau = 0.05: [0, 0.5].
+  A43 A_lim Medicaid countable-asset limit: [2000, 3000] USD.   A44 D_mcd: {1, 2, 3} months.   A45 PNA in-home maintenance allowance: [1500, 2900] USD/month.
+  A46 m_min minimum billed shift: [2, 4] h.   A47 v_km travel speed: [20, 35] km/h.   A48 r_pool: [1.0, 3.0] km.
+  A49 c_coord pooling disutility: [0, 0.5] utils.   A50 r_max aide-client matching radius: [10, 25] km.
+  A51 W_nat90 national top-decile net-worth threshold: [1.6e6, 2.2e6] USD.   A52 omega ADL weight: 0.75 (fixed; sensitivity 0.5).
+  A53 c_live non-care living cost floor: [2000, 3000] USD/month.   A54 c_floor consumption floor in utility: 500 USD/month.
+  A55 T_rem wealth annuitization horizon: 120 months.   A56 alpha_Q value of care quality: [1.0, 3.0] utils.
+  A57 aide logit precision lambda_a: [1, 5] per 1000 USD; aide switching cost 300 USD; c_km 0.67 USD/km; 20 trips/month.
+  A58 agency choice price sensitivity lambda_p: 10. A59 eps-greedy epsilon 0.10, learning rate 0.3, decision period 3 months.
+  A60 real asset returns 0 and no saving out of income (conservative simplification).
+
+  ==== 13. MONTHLY MOVE ORDER (Stackelberg) ====
+  Leader (planner) commits (V, tau, F) once at t=24, before any follower move. Followers never observe future lever changes (there are none).
+  Each month t:
+  (1) Tier-1 followers (vendor, agencies), if t mod 3 == 0: update price or markup by learned best response.
+  (2) Demography: deaths -> estates -> Rev_t; replacements; need transitions; adverse-event consequences from t-1.
+  (3) Tier-2 followers: aides choose a sector (logit, with inertia).
+  (4) Tier-2 followers: households choose a care mode (logit, with inertia), using last month's fill rates and cost shares as expectations.
+  (5) Cooperative stage (section 7).  (6) Spatial matching and rationing (section 8); Medicaid acceptance (section 4).
+  (7) Settlement: OOP payment waterfall, voucher and clawbacks, fund, Medicaid, asset updates, eligibility updates.
+  (8) RaaS failures and churn; adverse events; g_{t+1} update.  (9) Record metrics; evaluate invariants_to_assert.
+  Leader best response: argmin_J over the 180-combo grid, per scenario, aggregated by the median over seeds (and p90 reported).
+
+planner_objectives:
+  - name: unmet_care_need_adl_weighted_share
+    weight: 0.40
+    direction: minimize
+  - name: net_public_cost_per_household_month
+    weight: 0.30
+    direction: minimize
+  - name: catastrophic_care_spending_rate_bottom_half_income
+    weight: 0.30
+    direction: minimize
+
+agent_classes:
+  - name: planner_leader
+    utility_fn: |
+      Stackelberg leader. Chooses x = (V, tau, F) in the 180-point grid within world-state lever bounds, committed at t=24.
+      x* = argmin_x median_over_seeds J(x, BR(x)), where BR(x) is the simulated tier-1 and tier-2 follower response (model_type sections 11 and 13).
+      J = 0.40*O1/O1_SQ + 0.30*(O2 - O2_SQ)/max(|O2_SQ|, 50) + 0.30*O3/max(O3_SQ, 0.01).
+      The leader cannot set follower actions. Compliance is never assumed: the floor binds only agency and Medicaid hours, the voucher
+      pays only on reported active use, and the earmark base shrinks with avoidance eps_av.
+    bounded_rationality: |
+      None at decision time: full commitment and exhaustive grid evaluation over simulated follower responses. Its model of followers is
+      bounded by the assumption register: the leader optimizes against SC_CENTRAL and reports robustness under SC_VENDOR, SC_CH2 and SC_CH3
+      (model_type section 10).
+
+  - name: raas_vendor
+    utility_fn: |
+      Tier-1 follower. Monthly gross profit pi_R,t = sum over active billed units of (p_Rt - c_full) - clawbacks_t,
+      where revenue per unit = household OOP (p_Rt - vpay_h) + vpay_h = p_Rt. Misreported units bill vpay_h only (no household OOP), and if
+      detected the vendor repays 2*vpay_h. c_full ~ A30 (scenario-specific). Action: p_Rt in {100, 150, ..., 1000} USD/month,
+      initial arm = grid point nearest p_R0 (prior P2).
+      Exit rule (absorbing): if t >= 36 and sum_{t-11..t} pi_R < 0, the vendor exits. All units deactivate and RaaS options leave every choice set.
+    bounded_rationality: |
+      epsilon_greedy bandit, decision every 3 months: with prob 0.10 pick a uniform random arm, else argmax_a Q(a).
+      After each quarter: Q(a_played) <- Q(a_played) + 0.3*(mean monthly pi_R over the quarter - Q(a_played)); all Q initialized to 0; the first quarter plays
+      the initial arm; argmax ties are broken by lowest price. It does not anticipate the leader beyond the observed voucher, so voucher
+      incidence (price rising with V) emerges from learning, and the copay floor (A40) caps the share the voucher pays.
+
+  - name: home_care_agency
+    utility_fn: |
+      Tier-1 follower k = 1..10, serving territory ceil(k/2) only. Monthly profit pi_k,t = (p_kt - u_kt)*private billed hours_kt + (r_mcd_t - u_kt)*Medicaid hours_kt*[r_mcd_t >= u_kt],
+      with u_kt = wbar_kt*(1+beta_ben) + o_hr_k and wbar_kt = mean_j max(F_t, b_j*(1+g_t)) over its aides. Price p_kt = u_kt*(1+m_kt).
+      Action: markup m_kt in {0.05, 0.10, ..., 0.40}. It must pay w_jt >= F_t on every agency and Medicaid hour, and it declines Medicaid hours
+      when r_mcd_t < u_kt (waitlisting them). Billing of pooled shifts follows model_type section 7.
+    bounded_rationality: |
+      epsilon_greedy bandit identical to the vendor's (eps 0.10, learning rate 0.3, quarterly), with reward = mean monthly pi_k over the quarter.
+      Initial arm m = 0.15. Agencies do not observe rivals' markups except through their own realized client volume.
+
+  - name: home_care_aide
+    utility_fn: |
+      Tier-2 follower j = 1..N_a, sector s in {AGENCY, GRAY, OUTSIDE}, monthly USD utility:
+        U_j(AGENCY) = (1+beta_val)*w_jt*h_a*f_j,t-1 - c_km*dbar_j*20
+        U_j(GRAY)   = p_gray_t*h_a*fG_t-1 - pi_det*Pen_w - c_km*dbar_j*20
+        U_j(OUTSIDE)= o_j*h_a
+      Here h_a = 140, f_j = own capacity utilization last month (initially 0.8), fG = gray-sector mean utilization last month (initially 0.8),
+      dbar_j = mean match distance last month (initially 8 km), and beta_val ~ U[0, 0.15] = the non-wage value of formal employment (assumption).
+      A switching cost of 300 USD is subtracted from every s != current sector. A worker moving to AGENCY is assigned to whichever of the 2 agencies
+      of its residence territory has the higher wbar_kt (ties broken at random).
+    bounded_rationality: |
+      logit_quantal_response with inertia: with prob 0.15 per month (forced if f_j < 0.25 for 2 months) the aide re-chooses with
+      P(s) = exp(lambda_a*U_j(s)/1000) / sum_s' exp(lambda_a*U_j(s')/1000), lambda_a ~ A57; otherwise the aide keeps its sector.
+      Expectations are adaptive (last month's utilization), not rational.
+
+  - name: elder_household
+    utility_fn: |
+      Tier-2 follower h = 1..2000. Only households with n_h > 0 choose a care mode a in
+        {AG, AG_R, INF, INF_R, GRAY, MCD, NONE}. R options require an active vendor; INF options require fam_h = 1; MCD requires Medicaid eligibility.
+      Monthly resources M_h = y_h/12 + (L_h + R_h)/120. Disposable care income D_h = max(0, y_h/12 - c_live) (A53).
+      U_h(a) = alpha_Q*Qexp_h(a) + ln(max(500, M_h - OOP_h(a))) - theta_h*[R in a] - chi_fam*min(H_h,60)/60*[INF in a]
+               - 0.5*[a != a_h,t-1] - pi_det*Pen_h/M_h*[a = GRAY]
+      Quality: Q(AG) = 1; Q(AG_R) = 1 - (1-q_sub)*H_sub/H_h (induced hours raise cost, not quality); Q(INF) = q_inf*min(H_h,60)/H_h;
+        Q(INF_R) uses INF covering H_hum, with H_sub at q_sub; Q(GRAY) = 0.9; Q(MCD) = min(H_h,200)/H_h (0 during the D_mcd delay); Q(NONE) = 0.
+        Qexp_h(a) = Q(a) * fill_h,t-1(a), where fill = realized share of hours matched last month for that mode (1 if untried; for MCD the
+        agency acceptance rate last month).
+      Out-of-pocket: OOP(AG) = cs_h if pooled last month else p_kt*nv_h*max(l_h, m_min);
+        OOP(AG_R) = same at H_hum + (p_Rt - vpay_h); OOP(INF) = 0; OOP(INF_R) = p_Rt - vpay_h; OOP(GRAY) = p_gray_t*H_h;
+        OOP(MCD) = max(0, y_h/12 - PNA); OOP(NONE) = 0.
+      Feasibility: for a != MCD, a is excluded if OOP(a) > D_h + L_h + R_h + 0.5*E_h*heq_h.
+        MCD is feasible iff the household is Medicaid-eligible (past the D_mcd delay). Its contribution is paid from income only and
+        never exceeds y_h/12, so no budget test applies to it.
+      Payment waterfall: D_h, then L_h, then R_h, then E_h (haircut 0.5, only if heq_h = 1). MCD eligibility is triggered when L_h + R_h <= A_lim.
+      Estate-planning response (high wealth): taxable base shrinks by eps_av*tau/0.05 (model_type section 6).
+      Agency choice within AG/AG_R: only the 2 agencies of h's territory are available. P(k) is proportional to
+      exp(-10*(p_kt - min p)/min p), with min p taken over those 2. The choice is sticky until review.
+    bounded_rationality: |
+      logit_quantal_response with status-quo inertia: each month, with prob rho_h (A20), or forced on a need change, rationing (fill < 1),
+      vendor exit, hardware failure or t = 24, the household re-chooses with P(a) = exp(lambda_h*U_h(a)) / sum_feasible exp(lambda_h*U_h(a')),
+      lambda_h ~ A19; otherwise it keeps a_h,t-1 if still feasible. Tech aversion theta_h (A17, A18) encodes privacy aversion, low tech tolerance,
+      cognitive decline and family gatekeeping (CH3). RaaS churn: an active subscriber also cancels with prob 0.5 after a hardware failure and
+      prob 0.3 on any need-state change, independent of review. Expectations are adaptive (last-month fill and cost share).
+      Pooling acceptance is a separate logit (model_type section 7).
+
+invariants_to_assert:
+  # Two kinds. [CODE] = implementation-correctness checks; a correct implementation passes them, and they exist to catch bugs.
+  # [CLAIM] = falsifiable claims about the MECHANISM, with thresholds that a CORRECT implementation can fail. A failed CLAIM does not
+  # abort the run: it is reported in 03_sim_results.anomalies as evidence against the mechanism.
+  # Notation: x* = the leader's argmin-J combo under SC_CENTRAL (median over seeds); SQ = (V=0, tau=0, F=20); "most seeds" = >= 12 of 16.
+  - >-
+    [CLAIM-1 coverage gain] Under SC_CENTRAL, O1(x*) <= 0.95 * O1(SQ) in most seeds. The chosen policy cuts ADL-weighted unmet need by at
+    least 5% relative to the status quo. Fails if the levers cannot buy coverage through the labor and gray-market responses.
+  - >-
+    [CLAIM-2 no burden shift] Under SC_CENTRAL, O3(x*) <= O3(SQ) + 0.005 in most seeds. Coverage is not bought by pushing bottom-half-income
+    households into catastrophic spending, e.g. through floor-driven agency price pass-through.
+  - >-
+    [CLAIM-3 fiscal ceiling] Under SC_CENTRAL, O2(x*) - O2(SQ) <= 150 USD per household-month in most seeds. The 150 USD affordability
+    ceiling is an assumption, not world-state data.
+  - >-
+    [CLAIM-4 robustness to CH2 and CH3] x*, evaluated under SC_CH2 and separately under SC_CH3, has J <= 1.0 (no worse than the status quo
+    on the scalarized objective) in most seeds, and ranks in the top 18 of 180 combos by median J. Fails if x* leans on vendor-claimed
+    substitution or uptake.
+  - >-
+    [CLAIM-5 voucher incidence] Under SC_CENTRAL with x*'s tau and F, comparing V=500 with V=0 at the same seed: the mean vendor price
+    increase over t = 36..143 is <= 0.5 * the mean vpay per active unit. The vendor captures less than half the voucher through price.
+    Fails if the copay floor and taper do not discipline the epsilon-greedy pricing.
+  - >-
+    [CLAIM-6 gray-market leakage] Under SC_CENTRAL with x*'s V and tau, the gray-market share of delivered paid hours at F=35 minus that at F=20
+    is <= 0.10 (10 percentage points), median over seeds. Fails if high floors mainly push care off-books.
+  - >-
+    [CLAIM-7 Medicaid access under the floor] Under SC_CENTRAL at F=35, the share of authorized Medicaid hours that agencies accept is
+    >= 0.80 over t = 24..143, median over seeds. Fails when the rate pass-through zeta is too low for the floor-driven unit cost.
+  - >-
+    [CLAIM-8 pooling is material] Under SC_CENTRAL at x*, the median over seeds of pooled_share is >= 0.15 and of pooled_saving_rate is
+    >= 0.05. If either fails, the cooperative stage is inert or trivial at realistic densities and is flagged for redesign. The reviewer's
+    centroid estimate (~17% neighbour rate without territories) makes this a live risk, not a formality.
+  - >-
+    [CLAIM-9 core stability] In each SC_CENTRAL run, the share of finalized coalitions whose Shapley allocation violates a core constraint
+    (some T subset of S with sum_{i in T} phi_i < v_S(T) - 1e-6) is <= 0.10. Fails if the pooled-shift game is strongly non-convex
+    (e.g. through minimum-shift interactions).
+  - >-
+    [CLAIM-10 earmark adequacy] Under SC_CENTRAL at tau = 0.05 and x*'s V and F, ch1_rev_coverage = sum Rev / sum (Vout + Sup) >= 0.50,
+    median over seeds. CH1 predicts this fails (estate revenue is small and late relative to care outlays).
+  - >-
+    [CODE H1 fidelity] The 431 tract medians used for household income have median within 1 USD of 80938 and p90 within 1 USD of 131198.
+    No tract with a null median_hh_income_65plus_usd is used in the main arm.
+  - >-
+    [CODE H3 fidelity] Pooled across seeds, the t=0 base wages b_j/nu have min >= 19.32, max <= 25.82 and median in [23.08, 23.28] (main arm).
+    No b_j changes after t=0. Only w_jt responds to F and g_t.
+  - >-
+    [CODE H4 calibration] At t=0 in every seed, the synthetic wealth top-10% share of sum(max(W,0)) is in [0.674, 0.704] and the
+    bottom-50% share of sum(W) is in [0.013, 0.033].
+  - >-
+    [CODE prior sampling] Every seed's C_care is in [63333.33, 172500], p_R0 in [50, 1000] and each s_h in [0, 0.9]. On 1e5 auxiliary
+    draws, the C_care median and p90 are within 1% of 102960 and 113000, the p_R0 median and p90 within 2% of 250 and 450, and the
+    s_h median and p90 within 0.01 of 0.22 and 0.40.
+  - >-
+    [CODE lever discipline] For t < 24 the levers equal (0, 0, 20). For t >= 24 they equal the run's grid point, are constant, and are within
+    world-state bounds.
+  - >-
+    [CODE hours conservation] For every household-month with n > 0:
+    |H_hum_delivered + H_sub + H_unmet - (H_h + H_induced)| <= 1e-6, and every term is >= -1e-9.
+  - >-
+    [CODE capacity and floor] Every aide-month has assigned hours <= 140 + 1e-6. GRAY delivered hours <= GRAY capacity. For t >= 24,
+    every paid agency or Medicaid hour has wage >= F - 1e-9.
+  - >-
+    [CODE fund and earmark] For all t: |Fund_{t+1} - (Fund_t + Rev_t + G_t - Vout_t - Sup_t)| <= 1e-6, Fund_t >= -1e-6 and G_t >= 0.
+    Rev_t = 0 whenever tau = 0. Rev_t <= tau * sum over deaths of max(0, X_h - Ex) + 1e-6.
+  - >-
+    [CODE voucher bound] Every vpay_h <= min(V*taper(y_h), (1-copay)*p_Rt) + 1e-9. vpay_h = 0 if y_h >= Y_hi or V = 0.
+  - >-
+    [CODE assets and Medicaid] L_h, R_h, E_h >= -1e-6 always. Every Medicaid enrollment has L_h + R_h <= A_lim + 1e-6. Every Medicaid
+    contribution is <= y_h/12 + 1e-6. No Medicaid-eligible household (past its delay) is ever missing MCD from its feasible set.
+  - >-
+    [CODE pooling rule] Every finalized coalition S with |S| >= 2 is pairwise within r_pool, has all pooled daily shifts <= 10 h, has
+    every c_S(T) finite for T subset of S, has phi_i >= -1e-9 and cs_i <= c({i}) + 1e-6 for every member, and has
+    |sum_i phi_i - v(S)| <= 1e-6 * max(1, |v(S)|). The last check is true by construction for exact Shapley and is kept only to catch
+    bugs in the Monte Carlo estimator. Every match is within r_max. Every pooled member uses the same agency and territory.
+  - >-
+    [CODE headcount, choice and twin] The household count is 2000 at every t, and replacements equal deaths. Logit vectors sum to 1 within 1e-9.
+    There are no RaaS subscribers after vendor exit or in the RaaS-disabled twin. Re-running (seed, levers, scenario) gives a
+    bitwise-identical metric vector.
+  - >-
+    [CODE calibration sanity] At SQ levers over t = 12..23: g_t is in [-0.10, 0.50], mean |Dag_t - Sag_t|/Sag_t <= 0.25, O1 is in [0.02, 0.60],
+    and the MCD share of need households is in [0.02, 0.70]. If this fails, the scaling is wrong, not the mechanism.
+
+sweep_grid:
+  seeds: [101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116]
+  steps: 144
