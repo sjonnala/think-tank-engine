@@ -1,69 +1,143 @@
-import hashlib
+"""Gatekeeper CLI for the think-tank pipeline.
+
+Usage (run from anywhere; paths resolve to the repository root):
+    python contracts/validate.py <c1|c2|c3|c4> <ITER> [--require-audited]   # schema + lineage for one stage
+    python contracts/validate.py status [ITER]                              # pipeline status / next action
+    python contracts/validate.py seal <ITER>                                # freeze a completed iteration
+    python contracts/validate.py verify-seal <ITER>                         # detect edits to a sealed iteration
+    python contracts/validate.py next-iter                                  # create the next iteration dir
+
+Exit code 0 = pass, 1 = fail.
+"""
+from __future__ import annotations
+
 import json
+import os
 import sys
 from pathlib import Path
-import yaml
 
-from c1_world_state import WorldStateContract
-from c2_mechanism_spec import MechanismSpecContract
-from c3_sim_results import SimResultsContract
-from c4_redteam_audit import RedTeamAuditContract
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-STAGES = {
-    "c1": ("01_world_state.json", WorldStateContract),
-    "c2": ("02_mechanism_spec.yaml", MechanismSpecContract),
-    "c3": ("03_sim_results.json", SimResultsContract),
-    "c4": ("04_redteam_audit.json", RedTeamAuditContract),
-}
+import lineage  # noqa: E402
+
+ROOT = Path(os.environ.get("THINK_TANK_ROOT", Path(__file__).resolve().parent.parent))
 
 
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
+def _iter_arg(value: str) -> str:
+    value = value.removeprefix("iter_")
+    if not (value.isdigit() and len(value) == 3):
+        sys.exit(f"[FAIL] ITER must be a 3-digit number like 001, got '{value}'")
+    return value
 
 
-def main() -> None:
-    args = [a for a in sys.argv[1:] if a != "--require-audited"]
-    require_audited = "--require-audited" in sys.argv[1:]
-    if len(args) != 2 or args[0] not in STAGES or (require_audited and args[0] != "c1"):
-        sys.exit(
-            "Usage: python contracts/validate.py <c1|c2|c3|c4> <ITER_NUM e.g. 001> "
-            "[--require-audited (c1 only)]"
+def cmd_stage(stage: str, iter_num: str, require_audited: bool) -> int:
+    if require_audited and stage != "c1":
+        sys.exit("[FAIL] --require-audited applies to c1 only")
+    r = lineage.validate_stage(ROOT, stage, iter_num, require_audited=require_audited)
+    path = f"runs/iter_{iter_num}/{lineage.STAGES[stage][0]}"
+    if r.passed:
+        print(f"[PASS] {stage.upper()} validated (schema + lineage): {path}")
+        return 0
+    print(f"[FAIL] {stage.upper()} {path}")
+    for e in r.errors:
+        print(f"  - {e}")
+    return 1
+
+
+def cmd_status(iter_num: str | None, as_json: bool) -> int:
+    iters = [iter_num] if iter_num else lineage.list_iterations(ROOT)
+    if not iters:
+        print("No iterations under runs/. Start with: make new-iter ITER=001")
+        return 0
+    report = [lineage.iteration_status(ROOT, n) for n in iters]
+    if as_json:
+        print(json.dumps(report, indent=2))
+        return 0
+    for st in report:
+        seal = "sealed" if st["sealed"] else "open"
+        if st["sealed"] and not st["seal_intact"]:
+            seal = "SEAL BROKEN"
+        print(f"{st['iteration']}  [{seal}]")
+        for stage, s in st["stages"].items():
+            mark = "PASS" if s["passed"] else ("FAIL" if s["present"] else " -- ")
+            print(f"  {stage.upper()} {mark}")
+            for e in s["errors"] if s["present"] else []:
+                print(f"       {e[:220]}")
+        for e in st["seal_errors"]:
+            print(f"  ! {e}")
+        print(f"  next: {st['next_action']}\n")
+    return 0
+
+
+def cmd_seal(iter_num: str) -> int:
+    errors = lineage.seal(ROOT, iter_num)
+    if errors:
+        print(f"[FAIL] cannot seal iter_{iter_num}:")
+        for e in errors:
+            print(f"  - {e}")
+        return 1
+    print(f"[PASS] sealed runs/iter_{iter_num}/{lineage.MANIFEST_NAME}")
+    return 0
+
+
+def cmd_verify_seal(iter_num: str) -> int:
+    errors = lineage.verify_seal(ROOT, iter_num)
+    if errors:
+        print(f"[FAIL] iter_{iter_num} seal check:")
+        for e in errors:
+            print(f"  - {e}")
+        return 1
+    print(f"[PASS] iter_{iter_num} matches its manifest")
+    return 0
+
+
+def cmd_next_iter(force: bool) -> int:
+    iters = lineage.list_iterations(ROOT)
+    nxt = f"{int(iters[-1]) + 1:03d}" if iters else "001"
+    if iters and not lineage.is_sealed(ROOT, iters[-1]) and not force:
+        print(
+            f"[FAIL] iter_{iters[-1]} is not sealed. Finish it (all 4 gates) and run "
+            f"`make seal ITER={iters[-1]}` first, or pass FORCE=1."
         )
+        return 1
+    d = lineage.iter_dir(ROOT, nxt)
+    d.mkdir(parents=True, exist_ok=False)
+    print(f"Initialized runs/iter_{nxt}/")
+    return 0
 
-    stage, iter_num = args
-    expected_run_id = f"iter_{iter_num}"
-    filename, model_cls = STAGES[stage]
-    artifact_path = Path("runs") / expected_run_id / filename
 
-    if not artifact_path.exists():
-        sys.exit(f"[FAIL] Missing artifact: {artifact_path}")
+def cmd_new_iter(iter_num: str) -> int:
+    d = lineage.iter_dir(ROOT, iter_num)
+    if d.exists():
+        print(f"[FAIL] runs/iter_{iter_num}/ already exists; iterations are immutable.")
+        return 1
+    d.mkdir(parents=True)
+    print(f"Initialized runs/iter_{iter_num}/")
+    return 0
 
-    raw_text = artifact_path.read_text(encoding="utf-8")
-    data = yaml.safe_load(raw_text) if filename.endswith(".yaml") else json.loads(raw_text)
 
-    obj = model_cls.model_validate(data)
-    if obj.run_id != expected_run_id:
-        sys.exit(f"[FAIL] run_id mismatch: expected '{expected_run_id}', got '{obj.run_id}'")
-
-    if stage == "c1":
-        if require_audited and obj.epistemic_status != "audited":
-            sys.exit(
-                f"[FAIL] epistemic_status is '{obj.epistemic_status}', expected 'audited' "
-                "(run the epistemic-auditor gate first)"
-            )
-        dataset_path = Path(obj.dataset_path)
-        if not dataset_path.exists():
-            sys.exit(f"[FAIL] Missing dataset: {dataset_path}")
-        actual_hash = sha256_file(dataset_path)
-        if actual_hash != obj.checksum_sha256:
-            sys.exit(f"[FAIL] Checksum mismatch: expected {obj.checksum_sha256}, got {actual_hash}")
-
-    print(f"[PASS] {stage.upper()} validated: {artifact_path}")
+def main(argv: list[str]) -> int:
+    flags = {a for a in argv if a.startswith("--")}
+    args = [a for a in argv if not a.startswith("--")]
+    if not args:
+        print(__doc__)
+        return 1
+    cmd = args[0]
+    if cmd in lineage.STAGES and len(args) == 2:
+        return cmd_stage(cmd, _iter_arg(args[1]), "--require-audited" in flags)
+    if cmd == "status":
+        return cmd_status(_iter_arg(args[1]) if len(args) > 1 else None, "--json" in flags)
+    if cmd == "seal" and len(args) == 2:
+        return cmd_seal(_iter_arg(args[1]))
+    if cmd == "verify-seal" and len(args) == 2:
+        return cmd_verify_seal(_iter_arg(args[1]))
+    if cmd == "next-iter":
+        return cmd_next_iter("--force" in flags)
+    if cmd == "new-iter" and len(args) == 2:
+        return cmd_new_iter(_iter_arg(args[1]))
+    print(__doc__)
+    return 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(sys.argv[1:]))

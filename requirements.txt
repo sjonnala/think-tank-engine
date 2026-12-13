@@ -1,8 +1,10 @@
-pydantic>=2.0
-pyyaml
-pandas
-pyarrow
-numpy
-mesa
-pytest
-mcp
+pydantic>=2.0,<3
+pyyaml>=6
+pandas>=2
+pyarrow>=14
+numpy>=1.26
+scipy>=1.11
+mesa>=3
+pytest>=8
+# mcp 2.x renamed FastMCP -> MCPServer; mcp/telemetry_server.py targets the 1.x API.
+mcp>=1.2,<2

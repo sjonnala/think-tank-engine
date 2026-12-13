@@ -19,3 +19,11 @@ Pipeline order: Agent 1 -> Gate 1.5 -> Agent 2 -> Agent 3 -> Agent 4 -> next ite
 5. **No hand-waving.** Every utility function, constraint, and shock must be expressed in closed-form math or explicit algorithmic rules that Agent 3 can implement without guessing.
 6. **Immutable iterations.** Never overwrite a previous `runs/iter_XXX/` directory. Each audit cycle increments to `iter_{XXX+1}`.
 7. **Do not paste raw datasets into context.** Work from the compact JSON summary; inspect Parquet with small Python snippets only when needed.
+
+## Gatekeeper Commands
+- `make status [ITER=XXX]`: per-stage PASS/FAIL (schema + lineage) and the next action. Start every session here.
+- `make validate-cN ITER=XXX`: one gate. C2-C4 also check lineage against upstream artifacts (audited world state, lever bounds, prior red-team shocks, Pareto targets).
+- `make seal ITER=XXX` / `make verify-seal ITER=XXX`: freeze a fully validated iteration and detect later edits. `make next-iter` refuses to start a new iteration until the previous one is sealed.
+- `make test`: contract and lineage tests in `tests/`. Run after any change to `contracts/`.
+- The `advance-pipeline` skill (`.claude/skills/advance-pipeline/`) reads `make status` and launches the right subagent.
+- Contract changes must stay backward compatible with sealed iterations: add optional fields only.

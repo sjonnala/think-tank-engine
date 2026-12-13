@@ -1,16 +1,19 @@
 """Optional local MCP server exposing read-only telemetry about think-tank runs.
 
 Run:  python mcp/telemetry_server.py   (requires `pip install mcp`)
-Tools: list_iterations, get_stage_status, get_pareto_frontier
+Tools: list_iterations, get_stage_status, get_pareto_frontier, get_pipeline_status
 """
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "contracts"))
+import lineage  # noqa: E402
 RUNS = ROOT / "runs"
 STAGE_FILES = {
     "c1": "01_world_state.json",
@@ -40,7 +43,15 @@ def get_stage_status(iteration: str) -> dict[str, bool]:
     d = _iter_dir(iteration)
     status = {k: (d / f).exists() for k, f in STAGE_FILES.items()}
     status["dataset"] = (d / "01_dataset.parquet").exists()
+    status["sealed"] = (d / lineage.MANIFEST_NAME).exists()
     return status
+
+
+@mcp.tool()
+def get_pipeline_status(iteration: str) -> dict:
+    """Schema + lineage verdict for every stage of an iteration, seal state and the next action."""
+    _iter_dir(iteration)
+    return lineage.iteration_status(ROOT, iteration.removeprefix("iter_"))
 
 
 @mcp.tool()
@@ -55,6 +66,8 @@ def get_pareto_frontier(iteration: str) -> dict:
         "convergence_step_median": data.get("convergence_step_median"),
         "pareto_frontier": data.get("pareto_frontier", []),
         "anomalies": data.get("anomalies", []),
+        "seeds_run": data.get("seeds_run", []),
+        "spec_sha256": data.get("spec_sha256"),
     }
 
 

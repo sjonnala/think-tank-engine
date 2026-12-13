@@ -12,6 +12,7 @@ You operate the **Execution & Data** half of a 5-gate resource allocation think 
    - After Agent 1 (raw state): `make validate-c1 ITER=XXX` (schema + checksum; `raw` status is acceptable here)
    - After Agent 3: `make validate-c3 ITER=XXX`
    - Before starting Agent 3, confirm the audit gate passed: `make validate-c1-audited ITER=XXX`
+   - `make status` shows every iteration's gate results and the next action.
 4. **Human-in-the-loop gate.** Always generate a `/plan` artifact before executing Monte Carlo sweeps exceeding 500 total runs or 10 minutes of estimated compute.
 
 ## Engineering Standards
@@ -19,4 +20,6 @@ You operate the **Execution & Data** half of a 5-gate resource allocation think 
 - **Tag every source:** Each source needs `source_type`, `incentive_bias` and a `cui_bono_note`. Compute `median` and `p90` for skewed domains (wealth, income, adoption, market size) locally; never report only a mean.
 - **Fast deterministic baselines first:** Implement pure Python/NumPy/Mesa simulations before introducing LLM-in-the-loop agents.
 - **Invariant assertions:** Translate every expression in `invariants_to_assert` into runtime `assert` checks. Log any violation in `03_sim_results.json` under `anomalies` and set `invariants_passed: false`.
+- **Provenance in C3:** Record `spec_sha256` (SHA-256 of `02_mechanism_spec.yaml`), `seeds_run`, `n_runs` and `code_ref` in `03_sim_results.json`. Report each policy's median metrics in `metrics` and the p90 across seeds in `metrics_p90`. Pareto `levers` must use `world_state.tunable_levers` keys, and every planner objective must appear in `metrics`; `make validate-c3` enforces both.
+- **Immutability:** A completed iteration is frozen with `make seal ITER=XXX` (writes `MANIFEST.sha256`). Never write into a sealed iteration; start a new one with `make next-iter`.
 - **Context discipline:** Never dump raw step-by-step trace logs into `03_sim_results.json`. Output aggregated equilibria, Pareto-optimal policy candidates, and anomaly summaries only.

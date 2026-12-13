@@ -60,6 +60,8 @@ class WorldStateContract(BaseModel):
     uncertain_priors: dict[str, DistributionMetric] = Field(default_factory=dict)
     tunable_levers: dict[str, DistributionMetric] = Field(min_length=1)
     counter_hypotheses: list[str] = Field(min_length=1)
+    # Optional audit trail written by the epistemic-auditor (demotions, re-tagging, caveats).
+    audit_notes: list[str] = Field(default_factory=list)
     dataset_path: str = Field(pattern=r"^runs/iter_\d{3}/01_dataset\.parquet$")
     checksum_sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
 
@@ -95,5 +97,16 @@ class WorldStateContract(BaseModel):
                     f"Audited hard_invariants.{key} cannot rely on biased source "
                     f"('{src.source_id}': {src.incentive_bias}). Demote to uncertain_priors."
                 )
+
+        if self.epistemic_status == "audited" and len(self.counter_hypotheses) < 2:
+            raise ValueError("An audited world state needs at least 2 steelman counter_hypotheses.")
+
+        # A key may live in exactly one bucket; a lever cannot also be an invariant.
+        seen: dict[str, str] = {}
+        for bucket_name, metrics in all_buckets:
+            for key in metrics:
+                if key in seen:
+                    raise ValueError(f"'{key}' appears in both {seen[key]} and {bucket_name}.")
+                seen[key] = bucket_name
 
         return self
