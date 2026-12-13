@@ -1,15 +1,153 @@
 {
   "run_id": "iter_001",
-  "domain": "ai_labor_reallocation",
-  "data_sources": ["BLS_OES_2025", "ONET_29.1"],
+  "domain": "Wealth Transfer + Domestic Elder-Care RaaS in Seattle, WA",
+  "epistemic_status": "raw",
+  "sources": [
+    {
+      "source_id": "fed_dfa_2026",
+      "publisher": "Board of Governors of the Federal Reserve System (Distributional Financial Accounts)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Central bank statistical release measuring aggregate household balance sheets by generation and wealth percentile; no commercial stake in elder-care or RaaS."
+    },
+    {
+      "source_id": "census_acs_king_county",
+      "publisher": "U.S. Census Bureau ACS 5-Year Estimates (via Esri Living Atlas FeatureServer) & TIGERweb",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Federal statistical survey of King County / Seattle census tracts; tract medians understate right-tail wealth concentration."
+    },
+    {
+      "source_id": "bls_oews_seattle_2025",
+      "publisher": "U.S. Bureau of Labor Statistics (OEWS May 2024/2025, Seattle-Tacoma-Bellevue MSA, SOC 31-1120)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Federal employer payroll survey for Home Health & Personal Care Aides; excludes informal/unpaid family caregiving hours."
+    },
+    {
+      "source_id": "carescout_cost_of_care_2025",
+      "publisher": "CareScout / Genworth Cost of Care Survey (WA / Seattle MSA)",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "commercial_stake",
+      "cui_bono_note": "Compiled by a long-term care insurance & care-navigation firm that benefits from highlighting high out-of-pocket in-home care expenses."
+    },
+    {
+      "source_id": "raas_industry_projections_2026",
+      "publisher": "Domestic Elder-Care Robotics & RaaS Market Benchmarks (2024-2026)",
+      "source_type": "projection",
+      "incentive_bias": "commercial_stake",
+      "cui_bono_note": "Vendor pricing and analyst adoption forecasts; robotics providers have strong incentive to overstate caregiver-hour substitution and understate maintenance/SLA churn."
+    }
+  ],
   "hard_invariants": {
-    "retraining_lag_months": { "min": 6, "max": 24, "distribution": "lognormal" },
-    "regional_headcount_cap": 150000
+    "king_county_tract_median_hh_income_usd": {
+      "min": 25083.0,
+      "max": 250001.0,
+      "mean": 131427.2449,
+      "median": 126203.5,
+      "p90": 195620.9,
+      "distribution": "right_skewed_empirical",
+      "unit": "usd_per_year",
+      "source_id": "census_acs_king_county",
+      "is_skewed_domain": true
+    },
+    "king_county_tract_median_hh_income_65plus_usd": {
+      "min": 13523.0,
+      "max": 250001.0,
+      "mean": 84732.4269,
+      "median": 80938.0,
+      "p90": 131198.0,
+      "distribution": "right_skewed_empirical",
+      "unit": "usd_per_year",
+      "source_id": "census_acs_king_county",
+      "is_skewed_domain": true
+    },
+    "seattle_msa_home_care_aide_hourly_wage_usd": {
+      "min": 19.32,
+      "max": 25.82,
+      "mean": 22.85,
+      "median": 23.18,
+      "p90": 25.82,
+      "distribution": "empirical_wage_percentiles",
+      "unit": "usd_per_hour",
+      "source_id": "bls_oews_seattle_2025",
+      "is_skewed_domain": true
+    },
+    "us_boomer_plus_silent_networth_share_pct": {
+      "min": 63.13,
+      "max": 63.13,
+      "mean": 63.13,
+      "median": 63.13,
+      "p90": 68.92,
+      "distribution": "empirical_point_estimate",
+      "unit": "percent_of_us_household_net_worth",
+      "source_id": "fed_dfa_2026",
+      "is_skewed_domain": true
+    }
+  },
+  "uncertain_priors": {
+    "seattle_annual_inhome_care_cost_usd": {
+      "min": 95000.0,
+      "max": 115000.0,
+      "mean": 104000.0,
+      "median": 102960.0,
+      "p90": 113000.0,
+      "distribution": "triangular",
+      "unit": "usd_per_year",
+      "source_id": "carescout_cost_of_care_2025",
+      "is_skewed_domain": true
+    },
+    "raas_mobile_unit_monthly_subscription_usd": {
+      "min": 100.0,
+      "max": 500.0,
+      "mean": 275.0,
+      "median": 250.0,
+      "p90": 450.0,
+      "distribution": "lognormal",
+      "unit": "usd_per_month",
+      "source_id": "raas_industry_projections_2026",
+      "is_skewed_domain": true
+    },
+    "raas_caregiver_hours_substitution_ratio": {
+      "min": 0.1,
+      "max": 0.45,
+      "mean": 0.25,
+      "median": 0.22,
+      "p90": 0.4,
+      "distribution": "beta",
+      "unit": "fraction_of_human_care_hours",
+      "source_id": "raas_industry_projections_2026",
+      "is_skewed_domain": false
+    }
   },
   "tunable_levers": {
-    "retraining_voucher_usd": { "min": 0, "max": 15000 },
-    "apprenticeship_tax_credit_pct": { "min": 0.0, "max": 0.35 }
+    "raas_means_tested_voucher_usd_per_month": {
+      "min": 0.0,
+      "max": 500.0,
+      "unit": "usd_per_month",
+      "source_id": "raas_industry_projections_2026",
+      "is_skewed_domain": false
+    },
+    "estate_transfer_care_earmark_pct": {
+      "min": 0.0,
+      "max": 0.05,
+      "unit": "fraction_of_transferred_estate_above_exemption",
+      "source_id": "fed_dfa_2026",
+      "is_skewed_domain": false
+    },
+    "human_caregiver_wage_floor_usd_per_hour": {
+      "min": 20.0,
+      "max": 35.0,
+      "unit": "usd_per_hour",
+      "source_id": "bls_oews_seattle_2025",
+      "is_skewed_domain": false
+    }
   },
+  "counter_hypotheses": [
+    "H1 (Bifurcated Adoption / Equity Trap): Because 65+ household income and housing wealth in Seattle/King County are strongly right-skewed, unsubsidized RaaS subscriptions ($100-$500/mo) primarily substitute marginal human-aide hours for affluent top-decile Boomer/Silent households, widening care-quality inequality without relieving middle- and lower-income caregiver shortages.",
+    "H2 (Jevons / Acuity Paradox in Elder Care): Rather than reducing total demand for human home-health aides (SOC 31-1120), domestic RaaS monitoring detects more acute fall/clinical events and enables longer aging-in-place, increasing per-household demand for high-skill human visits and pushing Seattle aide wages above $25.82/hr unless paired with caregiver wage/supply policies.",
+    "H3 (Asset-Rich / Cash-Poor Friction): High-home-equity Seattle seniors with modest 65+ annual incomes (median tract 65+ income vs. $102,960/yr agency care) face liquidity constraints prior to probate/wealth transfer, limiting RaaS uptake unless financing or estate-backed deferred vouchers exist."
+  ],
   "dataset_path": "runs/iter_001/01_dataset.parquet",
-  "checksum_sha256": "..."
+  "checksum_sha256": "14e178e82ac3b95f4ba34f8e341a47e20986b8e7a5bf6a240bf793564094952d"
 }
