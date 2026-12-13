@@ -1,0 +1,227 @@
+{
+  "run_id": "iter_001",
+  "target_policy_id": "SC_CENTRAL_V200_tau0.0500_F23",
+  "vulnerabilities": [
+    {
+      "type": "goodhart_exploit",
+      "actor": "planner_leader",
+      "mechanism": "The leader's J is won on fiscal revenue, not on care. With O2_SQ = 0.12, the O2 normaliser is max(|O2_SQ|, 50) = 50, so the O2 term at x* is 0.30*(-190.33 - 0.12)/50 = -1.143. The O1 term is 0.40*0.6323/0.6305 = +0.401 (coverage slightly WORSE than SQ) and the O3 term is 0.30*0.1851/0.1865 = +0.298. Net J = -0.441 is therefore entirely the estate earmark Rev_t, which O2 nets against outlays. In J units one USD of net revenue per household-month is worth 0.006, while a 5% cut in O1 is worth 0.02, so about 3.3 USD/hh-month of extra estate revenue beats a 5% coverage gain. That explains the corner solution: all 18 frontier points sit at tau = 0.05, the upper bound. Fund_t accumulates idle surplus (ch1_rev_coverage = 1874, so Rev is about 1874x Vout+Sup) and nothing routes it into care hours. Counter-hypothesis: if the legislature genuinely values an estate-funded reserve, a surplus is not a defect. But O2 is labelled a public COST and CLAIM-1 failed (0/16 seeds), so the objective is being met by the proxy and not by the goal.",
+      "severity": "critical",
+      "evidence": "03_sim_results anomalies: '[CLAIM-1 coverage gain] FAIL ... 0/16 seeds (O1(x*)=0.6323, O1(SQ)=0.6305)'; frontier metrics O2=-190.33, ch1_rev_coverage=1873.68, every frontier policy_id has tau0.0500; spec section 11 J formula and section 6 Fund_{t+1} = Fund_t + Rev_t + G_t - Vout_t - Sup_t.",
+      "proposed_countermeasure": "Redefine O2 as gross public outlay (Vout + Sup + Medicaid base outlay) per household-month and report Rev as a separate funding-adequacy constraint (Rev >= outlays), not as a negative cost. Alternatively, cap the credit as min(Rev, Vout + Sup) and normalise O2 by a fixed 50 USD that does not depend on O2_SQ. Require that the argmin-J also meet CLAIM-1 (a lexicographic constraint on O1)."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "planner_leader",
+      "mechanism": "Perverse mortality reward. Rev_t is levied only on deaths (section 6), and every death is replaced by an n=0 household (section 3, Demography). Higher m0, or the n=2 mortality multiplier (1 + 2*[n=2]) and the (1 + 1.5*[adverse event]) multiplier, therefore (a) raise Rev_t, which lowers O2, and (b) remove high-need H_ADL from the O1 denominator and numerator and substitute a zero-need entrant, which lowers future unmet need. A policy that RAISES adverse events thus scores better on J. At x*, ch2_ae_ratio = 1.32 (p90 2.89): RaaS adopters have MORE adverse events than their twins, and the leader is not penalised for it. Counter-hypothesis: the n=2 share of deaths among top-wealth estates (the only taxed estates, ch1_topdecile_rev_share = 1.0) may be small enough that the effect is second-order. That has to be measured, not assumed.",
+      "severity": "high",
+      "evidence": "spec section 3 'mortality m = m0*(1 + 2*[n=2])*(1 + 1.5*[adverse event at t-1]) ... Each death is immediately replaced ... with n=0'; frontier metrics ch2_ae_ratio=1.3203 (p90 2.889), ch1_topdecile_rev_share=1.0.",
+      "proposed_countermeasure": "Add an O4 = adverse events + excess deaths per 1000 household-months (vs the RaaS-disabled twin) with a hard constraint O4(x) <= O4(SQ). Compute O1 on a fixed-cohort basis (the t=24 need cohort followed to death) so replacement entrants with n=0 cannot dilute unmet need."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "home_care_aide",
+      "mechanism": "The formal labour market is structurally non-incentive-compatible, and F cannot fix it. p_gray_t = (1+mu_g)*mean_k(wbar_kt), so the gray wage is pegged to the agency wage. Comparing U_j(AGENCY) = (1+beta_val)*w*h_a*f - c_km*dbar*20 with U_j(GRAY) = (1+mu_g)*wbar*h_a*fG - pi_det*Pen_w - c_km*dbar*20 gives, for w ~ wbar and f ~ fG, the sign (beta_val - mu_g)*wbar*h_a*f - pi_det*Pen_w. With beta_val ~ U[0, 0.15], mu_g ~ A28 [0.10, 0.40] and pi_det*Pen_w <= 0.02*5000 = 100 USD, GRAY strictly dominates in almost the entire LHS cube. At F=23, w ~ 23.5: GRAY ~ 1.25*23.5*140*0.8 = 3290 USD vs AGENCY ~ 1.075*23.5*140*0.8 = 2829 USD; expected detection cost ~ 30 USD. Raising F raises wbar and hence p_gray proportionally, so the floor is neutral on sector choice and only shrinks agency demand. Result: gray_market_hour_share = 0.972 at x* (p90 0.991). The 'wage floor' binds on under 3% of paid hours, and CLAIM-6 passes only because the gray share is already saturated (diff -0.04). Every F-related conclusion on the frontier is an artefact of this cliff.",
+      "severity": "critical",
+      "evidence": "spec section 4 line 'p_gray_t = (1+mu_g)*mean_k(wbar_kt), mu_g = A28. F does not bind it'; agent_classes.home_care_aide U_j(AGENCY), U_j(GRAY); A28 [0.10, 0.40], beta_val ~ U[0, 0.15], A29 pi_det [0.002, 0.02]; frontier gray_market_hour_share 0.972 (p90 0.991); anomaly '[CLAIM-6 ...] diff = -0.0404'.",
+      "proposed_countermeasure": "Decouple the gray wage from wbar: p_gray_t should be set by gray-sector supply and demand clearing (its own premium update, like g_t), not by a fixed markup on the agency wage. Add a formalisation lever (e.g. a per-formal-hour employer credit funded from Fund_t) that raises beta_val or lowers u_kt. Re-check CLAIM-6 from a baseline gray share that is calibrated, not saturated (no world-state anchor for 97% exists)."
+    },
+    {
+      "type": "coalition_defection",
+      "actor": "elder_household + home_care_aide (gray dyad)",
+      "mechanism": "Bilateral defection from the formal allocation. An AG household pays p_kt*nv_h*max(l_h, m_min) at a mean agency price of 54.63 USD/h plus idle minimum-shift hours. The same household in GRAY pays p_gray_t*H_h at ~(1+mu_g)*23.5 = 25.9-32.9 USD/h with no minimum shift, and its only extra cost is pi_det*Pen_h/M_h utils (<= 0.02*10000/M_h, i.e. under 0.1 utils for M_h > 2000). The aide gains (mu_g - beta_val)*wbar*h_a*f as above. The dyad splits a surplus of roughly (54.63 - 29.4) = 25 USD per hour of care, minus the agency's lost markup, which is why 97% of paid hours have moved off-books. The planner's instruments do not touch this coalition: V pays only RaaS, tau taxes estates, and F binds only agency/Medicaid hours. O1 counts gray hours as fully met, so the defection is invisible to the planner. Counter-hypothesis: real gray markets carry search frictions, quality risk and immigration exposure that the model omits (Q(GRAY) = 0.9 is generous), so the true gray share is probably well below 97%. But that means the iter_001 frontier is calibrated to a world that does not exist.",
+      "severity": "high",
+      "evidence": "agent_classes.elder_household OOP(GRAY) = p_gray_t*H_h vs OOP(AG); Q(GRAY)=0.9; spec section 11 O1 'Gray and informal hours count as met'; frontier mean_agency_price 54.63 and gray_market_hour_share 0.972.",
+      "proposed_countermeasure": "Count gray hours in O1 at a quality discount and add a gray-detection-risk term, or require a calibration target for the gray share (e.g. an external estimate of informal home-care hours in King County) before any frontier is trusted. Add pi_det as a planner lever (enforcement budget) so the trade-off between enforcement and coverage is explicit."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "home_care_agency",
+      "mechanism": "Medicaid waitlisting lowers measured public cost. Agency k accepts Medicaid hours iff r_mcd_t >= u_kt. At F=23 < 23.18 the pass-through term zeta*max(0, F - 23.18)/23.18 is exactly 0, so r_mcd_t = r_mcd0 ~ A31 [33, 40] while u_kt ~ wbar*(1+beta_ben) + o_hr ~ 23.5*1.22 + ~10 = ~39. Agencies decline nearly all Medicaid hours (medicaid_agency_acceptance_rate = 0.0049 at x*). Medicaid base outlay = r_mcd0*hours DELIVERED, and Sup_t = 0 at F <= 23.18, so the rationing of the poorest enrollees shows up in O2 as a SAVING. F=23 is the largest grid value below the 23.18 kink, so the leader's choice sits on that knife-edge. At F=35 acceptance rises only to 0.12-0.14 and O2 worsens by ~12-20 USD/hh-month, so the leader is penalised for restoring Medicaid access. O3 does not flag waitlisted Medicaid households: their OOP is a capped income contribution and they are not 'first becoming eligible' again. Counter-hypothesis: O1 does register the unmet hours, but O1 has a 0.40 weight on a ratio near 1, against a 0.30 weight on O2/50, so the fiscal saving dominates.",
+      "severity": "critical",
+      "evidence": "spec section 4 'r_mcd_t = r_mcd0*(1 + zeta*max(0, F_t - 23.18)/23.18) ... accepts Medicaid hours iff r_mcd_t >= u_kt; otherwise waitlisted'; section 11 O2 'Medicaid base outlay'; frontier medicaid_agency_acceptance_rate 0.0049 (x*), 0.1373 (V200_F35); anomaly '[CLAIM-7 ...] FAIL ... 0.1143'; anomaly 'overhead o_hr >= 2 clamp bound in 3600/11520 runs'.",
+      "proposed_countermeasure": "Make Medicaid access a hard constraint (acceptance >= 0.80) or score waitlisted authorised Medicaid hours in O2 at their full r_mcd0 cost as an implicit liability. Index the Medicaid rate to cost, r_mcd_t = max(r_mcd0, (1+beta_ben)*max(F_t, b_med*(1+g_t)) + o_hr_med), and remove the 23.18 kink."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "elder_household",
+      "mechanism": "O3 is gameable by asset transfer and by forgoing care. (i) O3 flags a household-month when care OOP > 0.40*y_h/12 or when the household first becomes Medicaid-eligible 'through spend-down'. Households near A_lim can transfer L_h + R_h to heirs (there is no look-back period and no Medicaid estate recovery in the spec) and reach L_h + R_h <= A_lim without a spend-down, so O3 is not flagged. The transfer also shrinks X_h, which cuts both the earmark base and future eligibility checks. (ii) Households choosing NONE or INF have OOP = 0 and never trigger O3, so rationing-induced exit from care LOWERS O3. Right now (i) does not bite, because Medicaid acceptance is ~0.5% and MCD has near-zero Qexp. Any iter_002 fix to Medicaid rates will activate it.",
+      "severity": "medium",
+      "evidence": "spec section 6 'Medicaid ... eligibility when L_h + R_h <= A_lim' (no look-back); section 11 O3 definition; agent_classes.elder_household OOP(NONE) = 0, OOP(INF) = 0.",
+      "proposed_countermeasure": "Add a 60-month look-back: transfers out of L_h + R_h within 60 months before eligibility delay MCD by transfer/(C_care/12) months. Add Medicaid estate recovery against E_h at death. Redefine O3 to also count household-months with n>0 in NONE (or with fill < 0.5) for the bottom-half-income group."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "raas_vendor",
+      "mechanism": "Ghost-unit billing of the voucher. The vendor's misreporting rate fr ~ A38 [0, 0.10] is exogenous, but the payoff to a strategic vendor is large. A misreported unit bills vpay_h with no hardware cost and no household OOP; the planner audits with prob 0.05/month and claws back 2*vpay_h, so expected net revenue per ghost unit-month = vpay_h*(1 - 2*0.05) = 0.9*vpay_h. At x* (V=200), a full-taper household (y_h <= Y_lo, about 14% of households given tract median 80,938 and sigma_w ~0.65) yields 0.9*200 = 180 USD/month. If the vendor enrols all ~150 voucher-eligible need households (n>0 ~15% of 2000, ~half with taper>0, mean taper ~0.6) as ghosts, the leak is 150*0.6*200*0.9 = 16,200 USD/month = 8.1 USD per household-month in O2 units. If it enrols every taper-eligible household regardless of n (no need verification in vpay_h), about 1000*0.6*200*0.9 = 108,000 USD/month = 54 USD/hh-month, roughly 28% of x*'s O2 surplus. This is the largest leak in the spec's own units. It currently fails to show because real uptake collapsed (ch3_retention12 = 0, vendor price ~766 >> V).",
+      "severity": "high",
+      "evidence": "spec section 5 'The vendor misreports inactive units as active with prob fr = A38; the planner audits each billed unit with prob 0.05/month and claws back with a 2x penalty'; agent_classes.raas_vendor 'Misreported units bill vpay_h only ... if detected the vendor repays 2*vpay_h'; A38 [0, 0.10].",
+      "proposed_countermeasure": "Make fr a vendor decision in its bandit (arms fr in {0, 0.25, 0.5, 1.0}) and require the audit rate a and penalty k to satisfy a*k >= 1 + margin (e.g. a = 0.10 and k = 12x the cumulative billed amount, i.e. full-history clawback). Pay vpay only on telemetry-verified use AND verified need n_h > 0. Add vendor debarment on first detection."
+    },
+    {
+      "type": "coalition_defection",
+      "actor": "raas_vendor + elder_household",
+      "mechanism": "Copay-floor circumvention by side payment. The copay floor caps vpay at (1 - copay)*p_Rt, which leaves the household 0.10*p_Rt. The vendor can rebate the household OOP (p_Rt - vpay_h) off-ledger in exchange for enrolment. The household gets a free unit and the vendor gets vpay_h - c_full + rebate savings on idle units. For a never-used unit with low marginal c_full (shelfware), the dyad gains V*taper - c_idle per month. The spec has no rule against rebates, so CLAIM-5 (voucher incidence <= 0.5*vpay) can pass while 100% of the voucher is captured by the vendor-household pair rather than buying substitution. Counter-hypothesis: in iter_001 p_Rt ~ 766 > c_full median 429 while V = 200, so a full rebate costs the vendor 566 per unit-month and does not pay. The attack bites only if V*taper >= p_Rt - vpay + c_idle, i.e. after the vendor lowers price under a higher V, or in SC_VENDOR (c_full ~ U[100, 250]).",
+      "severity": "medium",
+      "evidence": "spec section 6 'vpay_h = [active_h]*min(V*taper(y_h), (1-copay)*p_Rt), copay = A40 = 0.10'; frontier vendor_price_mean_36_143 765.97, ch3_breakeven 429.14, voucher_incidence_price_diff 0.0.",
+      "proposed_countermeasure": "Add an explicit vendor rebate action r_h in [0, p_Rt - vpay_h] to the vendor's action set in iter_002 and test whether vpay exceeds marginal cost on idle units. Make the voucher conditional on a minimum monthly active-use threshold (telemetry hours)."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "home_care_agency",
+      "mechanism": "Tacit zone duopoly collusion. Each zone z has only agencies 2z-1 and 2z, and households choose between them with P(k) proportional to exp(-10*(p_kt - min p)/min p). Independent epsilon-greedy Q-learners with a 0.3 learning rate and quarterly updates are known to drift toward supra-competitive prices in repeated duopolies (algorithmic tacit collusion). The realised markup median is 0.18 (p90 0.355). Both agencies moving to m = 0.40 raises price by 0.22/1.18 = 18.6%, from 54.63 to ~64.8 USD/h, a rent of ~10.2 USD per agency hour charged to AG/AG_R households. Counter-hypothesis: with the gray share at 97%, residual agency demand is very elastic to the gray option (p_gray ~ 29), so the rent is bounded by tiny volume and the total leak is small in O2 units. It becomes material only if the gray cliff is fixed.",
+      "severity": "medium",
+      "evidence": "spec section 3 'Agencies 2z-1 and 2z serve zone z only ... The cost is less price competition (a duopoly per zone), which is left for red-team review'; agent_classes.home_care_agency action m_kt in {0.05..0.40}; anomaly '[DUOPOLY ...] markup median=0.1762, p90=0.3550'.",
+      "proposed_countermeasure": "Run the Z = 10 sensitivity arm and a joint-profit (collusive) arm. Add a planner rate-review lever (a price cap of u_kt*(1 + m_cap) on voucher- or Medicaid-linked clients), or allow cross-zone entry by the nearest agency at an added travel cost."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "home_care_agency + elder_household (pooling coalitions)",
+      "mechanism": "The cooperative stage is inert, and where it does run it is not core-stable. pooled_share = 0.013 (target >= 0.15) and neighbour_rate = 0.048 at x*, so the Shapley pooling contributes nothing measurable to O1 or O3. CLAIM-9 fails: the max core-violation rate is 0.125, so in some coalitions a subset T has sum_{i in T} phi_i < v_S(T). The section 7 exit rule only removes members with phi_i < 0 or a logit rejection. It never lets a blocking subset T secede, so the spec forces members to stay in allocations they would rationally block. The min-shift m_min [2, 4] h makes the game non-convex (the shared minimum shift creates complementarities that vanish in sub-coalitions). Counter-hypothesis: at 1.3% pooled share the instability has no fiscal or coverage consequence in iter_001.",
+      "severity": "medium",
+      "evidence": "anomalies '[CLAIM-8 pooling materiality] FAIL: pooled_share=0.0132' and '[CLAIM-9 core stability] FAIL: max core_violation_rate ... = 0.1250'; spec section 7 'Iterated exit rule' and 'Core diagnostic'.",
+      "proposed_countermeasure": "Add a blocking-coalition exit step: if any T subset of S has sum_{i in T} phi_i < v_S(T) - 1e-6, split S into T and S\\T, or use the nucleolus/least-core instead of Shapley when the core is non-empty. Either drop the cooperative stage or make it a planner lever (e.g. agency pooling subsidy) so it can matter."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "raas_vendor",
+      "mechanism": "The RaaS channel is non-functional and the voucher lever is noise. At x* the vendor prices at ~766 USD/month (p90 903) vs ch3_breakeven c_full = 429, 12-month retention among eligible adopters is 0.0, and adopters have MORE adverse events (ch2_ae_ratio 1.32, p90 2.89) with ~no paid-hour reduction (ch2_paid_hours_change +0.0075). Yet V varies across the frontier and decides which policy is 'top': x* (V=200) beats V=0 (same tau, F) by 0.04 in J entirely through O2 (-190.33 vs -184.49). Since Vout >= 0, a higher V cannot mechanically LOWER net public cost. The gap must come from divergent stochastic paths (deaths and estates) under common random numbers, i.e. seed noise. The ranking inside the frontier is not identified: the J p90 at x* is -0.165 against a median of -0.441. ch1_rev_coverage is reported as 0 for V0_F23 when Vout+Sup = 0 (Rev/0 coded as 0, not +inf), which is a metric bug.",
+      "severity": "high",
+      "evidence": "frontier metrics x*: vendor_price_mean_36_143 765.97, ch3_breakeven 429.14, ch3_retention12 0.0, ch2_ae_ratio 1.3203, ch2_paid_hours_change 0.0075; O2 V200_F23 = -190.33 vs V0_F23 = -184.49; V0_tau0.0500_F23 ch1_rev_coverage = 0 (division by zero).",
+      "proposed_countermeasure": "Report paired per-seed differences J(x) - J(x') with bootstrap CIs, and declare frontier points indistinguishable when the 90% CI contains 0. Increase seeds to 64 for the top 20 combos. Fix the ch1_rev_coverage division by zero (report inf or NaN plus a flag)."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "planner_leader",
+      "mechanism": "Reproducibility: spec_sha256 (57b96766...f0baf934bff) matches sha256(02_mechanism_spec.yaml) and seeds_run = [101..116] matches sweep_grid.seeds, so provenance is intact. But the [CODE calibration sanity] invariant was evaluated as a '16-seed aggregate', while the spec requires mean |Dag_t - Sag_t|/Sag_t <= 0.25 and O1 in [0.02, 0.60] at SQ (one condition per run, by the spec's own wording 'If this fails, the scaling is wrong'). The anomaly lists seeds 112 (imbal 0.517), 114 (0.537), 115 (0.791) above 0.25 and seeds 105 (O1 0.635), 109 (0.614) and 111 (0.614) above 0.60. Those seeds fail the calibration check yet feed the median J that selects x*, and 'ALL 13 [CODE] INVARIANTS PASSED' is overstated. Separately, the overhead clamp o_hr >= 2 binds in 3600/11520 runs (31%): agency list prices p_k0/1.15 are below formal labour cost in a third of runs, which is a calibration contradiction between P1 (C_care) and H3.",
+      "severity": "high",
+      "evidence": "anomaly '[DUOPOLY & CALIBRATION DIAGNOSTICS] ... SQ t=12..23 16-seed medians: imbal=0.158 (range 0.103..0.791), O1=0.566 (0.492..0.635) ... extreme-LHS seed outliers: 8/16'; spec invariants_to_assert '[CODE calibration sanity]'; 03_sim_results.spec_sha256, seeds_run.",
+      "proposed_countermeasure": "Evaluate CODE invariants per run and report failing seeds. Either exclude non-calibrated seeds from the leader's median or constrain the LHS (e.g. A22 slack and A26 eta) so SQ is calibrated in every seed. Re-derive the P1/H3 overhead consistency (o_hr clamp) or treat the clamp rate as a calibration failure."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "home_care_aide (GRAY sector)",
+      "mechanism": "Gray-labour supply shock. Because 97% of paid hours run through GRAY-sector aides (no wage floor, detection pi_det ~ A29 [0.002, 0.02]), an enforcement or immigration crackdown that removes a fraction of the gray workforce transmits almost one-for-one into unmet hours. Unmatched GRAY households 'fall back to their best feasible remaining option next month, and count as unmet this month'. The formal agency channel cannot absorb them: agency capacity is ~3% of hours, Medicaid acceptance is 0.5%, and aides switch sector with only 0.15 prob/month plus a 300 USD switching cost, and they move toward the formal sector only if (beta_val - mu_g) flips sign. Scale: removing 30% of GRAY aides at t=48 removes ~0.3*0.97 = 29% of all delivered paid hours. Since O1 is already ~0.63, a first-order estimate pushes O1 to ~0.70-0.75 for at least 12 months, beyond any p90 in iter_001 (O1 p90 0.655). This is outside the simulated distribution because pi_det and gray headcount are never shocked.",
+      "severity": "critical",
+      "evidence": "spec section 4 gray market and A29; section 8 'Unmatched GRAY households ... count as unmet this month'; agent_classes.home_care_aide inertia 0.15 and switching cost 300; frontier gray_market_hour_share 0.972, O1 p90 0.6554.",
+      "proposed_countermeasure": "Stress-test with the shocks below. Add a planner lever for a formal-sector capacity reserve (funded from the idle Fund_t surplus) that activates when the gray fill rate falls below a threshold."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "elder_household (estate base)",
+      "mechanism": "Estate-revenue fragility under an asset drawdown and an avoidance spike. Rev_t = tau*sum max(0, X_h - Ex)*(1 - eps_av*tau/0.05) is a call option on X_h struck at Ex ~ A41 [2.0e6, 3.0e6]. Every frontier policy's J depends on it (ch1_topdecile_rev_share = 1.0: ALL revenue comes from estates above W_nat90). A60 fixes real asset returns at 0, so there is no market risk. For a typical taxed estate X = 4.0e6 with Ex = 2.5e6, a 30% drawdown in L_h, R_h and E_h cuts X to 2.8e6 and the taxable excess from 1.5e6 to 0.3e6 (-80%). Rev is therefore highly convex, and its p10 path is far below the median. Avoidance eps_av is capped at 0.5 at tau = 0.05. Real high-net-worth responses (inter vivos gifting, trusts, change of domicile out of state, which the spec has no channel for) can plausibly reach eps_av of 0.8-0.9, so Rev falls by 1 - 0.1/0.5 = 80% relative to the eps_av = 0.5 worst case. Both shocks flip x*'s O2 term from -1.14 toward 0, at which point J > 0 and x* is WORSE than SQ, because O1 and O3 are no better than SQ.",
+      "severity": "critical",
+      "evidence": "spec section 6 earmark formula; A41 Ex [2.0e6, 3.0e6]; A42 eps_av [0, 0.5]; A60 'real asset returns 0'; frontier ch1_topdecile_rev_share 1.0, O2 -190.33 (p90 -139.66); J decomposition in vulnerability 1.",
+      "proposed_countermeasure": "Run the asset-shock and avoidance shocks below. Add a domicile-exit hazard for households with W_h >= W_nat90 that is increasing in tau. Report the probability (over seeds x shocks) that J(x*) > J(SQ)."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "raas_vendor",
+      "mechanism": "Vendor cost shock and exit cascade. c_full is drawn once per seed (A30 [150, 700]) and never moves. A component or tariff shock raising c_full by 50% at t=60 (median 429 -> 644) pushes trailing 12-month profit negative under the vendor's ~766 price whenever volume shrinks. That triggers the absorbing exit rule (t >= 36 and sum_{t-11..t} pi_R < 0), which deactivates every unit and forces review for every subscriber. In iter_001 ch3_exited_rate = 0, so the exit path is untested at x*. Counter-hypothesis: with near-zero retention there is almost nothing to lose, so the O1 impact is small. The test still matters because any iter_002 fix that makes RaaS material inherits this single-vendor point of failure.",
+      "severity": "medium",
+      "evidence": "agent_classes.raas_vendor exit rule; A30; frontier ch3_exited_rate 0.0, ch3_breakeven 429.14 (p90 635.79), vendor_price_mean_36_143 765.97.",
+      "proposed_countermeasure": "Shock c_full as below. Model at least 2 vendors, or a planner-backed continuity-of-service obligation (a vendor bond financed from Fund_t) so that exit is not absorbing for subscribers."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "home_care_agency",
+      "mechanism": "Medicaid rate cut and outside-option wage jump compound the Medicaid cliff. A 10% cut to r_mcd0 (e.g. a federal FMAP reduction passed through to the state) at t=36 moves r_mcd0 from [33, 40] to [29.7, 36], strictly below u_kt ~ 39 in every LHS draw, so Medicaid acceptance goes to ~0 even at F=35. At the same time, a 15% jump in aides' outside option o_j (competing low-wage sectors, A21) at t=48 moves aides to OUTSIDE (U_j(OUTSIDE) = o_j*h_a), which shrinks both the agency and gray pools. Through the premium update g_{t+1}, wbar and hence p_gray rise. The joint tail stresses the fact that x* has no lever responding to labour scarcity after t=24 (the levers are committed once).",
+      "severity": "high",
+      "evidence": "spec section 4 Medicaid rate and premium update; A21 o_j/b_j [0.85, 1.05], A31 r_mcd0 [33, 40]; section 13 'Leader commits (V, tau, F) once at t=24'; frontier medicaid_agency_acceptance_rate 0.0049.",
+      "proposed_countermeasure": "Run the shocks below. Allow a state-contingent leader rule (e.g. F and the Medicaid supplement re-optimised every 24 months) and compare it against full commitment."
+    }
+  ],
+  "next_iter_shocks": [
+    {
+      "parameter": "O2_definition",
+      "value": "gross_outlay_excluding_Rev",
+      "proposed_lever": false,
+      "rationale": "Re-score every combo with O2' = sum_t (Vout_t + Sup_t + Medicaid base outlay_t)/(N_h*120). Report Rev separately and add the constraint sum Rev >= sum (Vout + Sup). Normalise J's O2 term by a fixed 50 USD (not max(|O2_SQ|, 50)). Report the argmin-J under both definitions; if x* changes, the iter_001 frontier was a revenue artefact."
+    },
+    {
+      "parameter": "medicaid_access_constraint",
+      "value": 0.8,
+      "proposed_lever": true,
+      "rationale": "Hard leader constraint: medicaid_agency_acceptance_rate >= 0.80 over t=24..143 (median over seeds). Pair it with a new lever r_mcd_index in {0, 1}: if 1, r_mcd_t = max(r_mcd0, (1+beta_ben)*max(F_t, b_med*(1+g_t)) + o_hr_med), where b_med is the H3 median 23.18 and o_hr_med is the median o_hr_k. Combos violating the constraint are infeasible. This removes the 23.18 kink that makes F=23 a knife-edge."
+    },
+    {
+      "parameter": "pi_det",
+      "multiplier": 10.0,
+      "onset_step": 48,
+      "rationale": "Enforcement crackdown on the gray sector. From t=48, pi_det <- min(10*pi_det, 0.20) per month (A29 range [0.002, 0.02] becomes [0.02, 0.20]), permanently. It applies to both households (Pen_h) and aides (Pen_w). Probability weight for scenario averaging: 0.10."
+    },
+    {
+      "parameter": "gray_sector_aide_headcount",
+      "multiplier": 0.7,
+      "onset_step": 48,
+      "rationale": "At t=48, remove 30% of aides whose current sector is GRAY, chosen uniformly at random (common random numbers across combos). They leave the model permanently and are not replaced. Their matched households become unmatched that month (counted unmet) and are forced to review. Run jointly with the pi_det shock as SC_GRAY_SHOCK. Report O1 at months 48-60 vs the unshocked path (p90 over seeds)."
+    },
+    {
+      "parameter": "household_assets_L_R_E",
+      "multiplier": 0.7,
+      "onset_step": 60,
+      "rationale": "One-off market drawdown at t=60: L_h <- 0.70*L_h, R_h <- 0.70*R_h, E_h <- 0.80*E_h (housing falls less: separate multiplier 0.80 for E_h) for every household alive at t=60, and for replacement entrants drawn after t=60 (W_h draw scaled by 0.75). No recovery (A60 real returns 0). Dbt_h is unchanged. Tests the convexity of Rev in X_h - Ex. Probability weight: 0.10 (a p90-p95 equity/housing drawdown over a 10-year horizon)."
+    },
+    {
+      "parameter": "eps_av",
+      "value": 0.9,
+      "onset_step": 24,
+      "rationale": "Tail avoidance arm: eps_av fixed at 0.9 (outside the A42 range [0, 0.5]) from t=24, so B_h = max(0, X_h - Ex)*(1 - 0.9*tau/0.05). It proxies inter vivos gifting, trusts and change of domicile, which the spec does not model. Also add a domicile-exit hazard for households with W_h >= W_nat90: exit_prob_month = 0.002*(tau/0.05). An exiting household is replaced by a fresh n=0 draw and its estate leaves the earmark base."
+    },
+    {
+      "parameter": "m0",
+      "multiplier": 3.0,
+      "onset_step": 36,
+      "rationale": "Pandemic mortality spike: m0 <- 3*m0 for t = 36..41 (6 months), then it reverts. The n=2 and adverse-event multipliers still apply. Diagnostic: if J(x*) IMPROVES under the shock relative to the unshocked path (via Rev and n=0 replacements), log a [PERVERSE-MORTALITY] anomaly. This tests vulnerability 2 directly."
+    },
+    {
+      "parameter": "c_full",
+      "multiplier": 1.5,
+      "onset_step": 60,
+      "rationale": "Vendor unit-cost shock (component and tariff costs): from t=60, c_full <- 1.5*c_full permanently in all scenarios (SC_VENDOR range [100, 250] -> [150, 375]; SC_CENTRAL [150, 700] -> [225, 1050]). Report ch3_exited_rate and the O1 change in the 12 months after any exit."
+    },
+    {
+      "parameter": "r_mcd0",
+      "multiplier": 0.9,
+      "onset_step": 36,
+      "rationale": "Medicaid base-rate cut of 10% from t=36, permanent (A31 [33, 40] -> [29.7, 36.0]). Applies before the zeta pass-through. Probability weight: 0.15."
+    },
+    {
+      "parameter": "o_j",
+      "multiplier": 1.15,
+      "onset_step": 48,
+      "rationale": "Outside-option wage jump for aides (competing low-wage sectors): from t=48, o_j <- 1.15*o_j for every aide, including new draws. Forced re-choice for all aides at t=48 (no inertia that month); the 300 USD switching cost still applies."
+    },
+    {
+      "parameter": "fr",
+      "value": "strategic_bandit_arm_in_{0,0.25,0.5,1.0}",
+      "rationale": "Make the vendor's misreport rate a decision variable: the vendor's epsilon-greedy bandit chooses the joint arm (p_Rt, fr) every 3 months, fr in {0, 0.25, 0.5, 1.0}, with reward = pi_R net of expected clawbacks (audit 0.05/month, 2x penalty). Also allow ghost enrolment: the vendor may bill vpay for up to G = fr*N_eligible households with taper > 0 and no active unit (c_full = 0 for ghosts). Report the voucher leak = sum of vpay on misreported or ghost units, per household-month."
+    },
+    {
+      "parameter": "vendor_oop_rebate",
+      "value": "vendor_action_r_h_in_{0,0.5,1.0}_x_(p_Rt-vpay_h)",
+      "rationale": "Add a vendor rebate fraction r in {0, 0.5, 1.0} of household OOP, chosen by the vendor bandit together with p_Rt. The household's OOP(AG_R/INF_R) becomes (1-r)*(p_Rt - vpay_h). Tests copay-floor circumvention and whether voucher incidence (CLAIM-5) still holds once side payments are allowed."
+    },
+    {
+      "parameter": "m_kt",
+      "value": "collusive_arm_joint_profit_per_zone",
+      "rationale": "Collusion arm: in each zone z, agencies 2z-1 and 2z choose a common markup m from {0.05..0.40} that maximises the zone's joint profit pi_{2z-1} + pi_{2z} (one shared epsilon-greedy bandit per zone, with the same eps, learning rate and decision period). Run on all combos under SC_CENTRAL. Report the agency price rent vs the independent-bandit arm."
+    },
+    {
+      "parameter": "p_gray_t",
+      "value": "market_clearing_premium",
+      "rationale": "Structural fix for the gray cliff. Replace p_gray_t = (1+mu_g)*mean_k(wbar_kt) with its own premium process: p_gray_{t+1} = p_gray_t*(1 + eta*(DG_t - SG_t)/max(SG_t, 1)), clipped to [0.8, 1.6]*b_median, with p_gray_0 = (1+mu_g)*mean wbar_0, DG_t = GRAY hours demanded and SG_t = GRAY capacity. Without this change F cannot affect sector choice, and every F conclusion is an artefact."
+    },
+    {
+      "parameter": "formal_hour_credit_usd",
+      "proposed_lever": true,
+      "value": "grid_{0,2,4,6}_usd_per_formal_hour",
+      "rationale": "New planner lever funded from Fund_t: a per-hour credit c_f paid to agencies on every delivered agency or Medicaid hour, reducing u_kt by c_f. It is designed to redirect the idle earmark surplus (ch1_rev_coverage ~1874) into formal coverage, and it competes directly with the gray market."
+    },
+    {
+      "parameter": "sweep_grid.seeds",
+      "value": 64,
+      "rationale": "Increase seeds from 16 to 64 for the 20 best combos by iter_001 median J (all 180 combos stay at 16). Report paired per-seed J differences against x* with 90% bootstrap CIs. The iter_001 frontier ranking (e.g. V200 vs V0 at the same tau and F) is not identified at 16 seeds."
+    }
+  ]
+}
