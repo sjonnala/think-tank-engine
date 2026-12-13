@@ -4,7 +4,8 @@ pandas>=2
 pyarrow>=14
 numpy>=1.26
 scipy>=1.11
-mesa>=3
+# sim_iter_001 sets Model.scenario to a string; Mesa 3.5 made scenario a read-only property.
+mesa>=3.3,<3.5
 pytest>=8
 # mcp 2.x renamed FastMCP -> MCPServer; mcp/telemetry_server.py targets the 1.x API.
 mcp>=1.2,<2
