@@ -1,0 +1,22 @@
+run_id: iter_001
+model_type: stackelberg_abm
+planner_objectives:
+  - name: employment_rate
+    weight: 0.45
+    direction: maximize
+  - name: gini_coefficient
+    weight: 0.35
+    direction: minimize
+  - name: fiscal_cost_usd
+    weight: 0.20
+    direction: minimize
+agent_classes:
+  - name: junior_worker
+    utility_fn: "expected_wage - (retraining_cost * risk_aversion) - transition_friction"
+    bounded_rationality: "epsilon_greedy(epsilon=0.15)"
+invariants_to_assert:
+  - "total_hired <= regional_headcount_cap"
+  - "all_wages >= minimum_wage_floor"
+sweep_grid:
+  seeds: [42, 101, 202, 303, 404]
+  steps: 120

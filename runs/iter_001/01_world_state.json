@@ -1,0 +1,15 @@
+{
+  "run_id": "iter_001",
+  "domain": "ai_labor_reallocation",
+  "data_sources": ["BLS_OES_2025", "ONET_29.1"],
+  "hard_invariants": {
+    "retraining_lag_months": { "min": 6, "max": 24, "distribution": "lognormal" },
+    "regional_headcount_cap": 150000
+  },
+  "tunable_levers": {
+    "retraining_voucher_usd": { "min": 0, "max": 15000 },
+    "apprenticeship_tax_credit_pct": { "min": 0.0, "max": 0.35 }
+  },
+  "dataset_path": "runs/iter_001/01_dataset.parquet",
+  "checksum_sha256": "..."
+}

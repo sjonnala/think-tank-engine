@@ -1,0 +1,13 @@
+{
+  "run_id": "iter_001",
+  "invariants_passed": true,
+  "convergence_step_median": 68,
+  "pareto_frontier": [
+    {
+      "policy_id": "pol_14",
+      "levers": { "retraining_voucher_usd": 8500, "apprenticeship_tax_credit_pct": 0.20 },
+      "metrics": { "employment_rate": 0.91, "gini_coefficient": 0.31, "fiscal_cost_usd": 42000000 }
+    }
+  ],
+  "anomalies": ["pol_09 caused wage collapse in track_B at step 44"]
+}

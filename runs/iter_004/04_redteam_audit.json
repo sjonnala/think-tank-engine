@@ -1,0 +1,15 @@
+{
+  "run_id": "iter_001",
+  "target_policy_id": "pol_14",
+  "vulnerabilities": [
+    {
+      "type": "goodhart_exploit",
+      "actor": "firm",
+      "mechanism": "Firms cycle subsidized apprentices every 6 months without full-time conversion to farm tax credits."
+    }
+  ],
+  "next_iter_shocks": [
+    { "parameter": "firm_retention_penalty", "proposed_lever": true },
+    { "parameter": "ai_productivity_shock_t30", "multiplier": 1.8 }
+  ]
+}
