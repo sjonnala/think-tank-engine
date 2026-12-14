@@ -69,6 +69,21 @@ model_type: |
   D19 Register, LHS and streams (sec 12). A93-A104 appended; new LHS quantities drawn after every iter_003 draw (append-only); new
       stream 21 hh_traits.
   D20 Outputs (sec 11, 15). New diagnostics, verdicts and flags.
+  D21 Implementation clarifications (Agent 3 questions on this spec; no other rule, number, scenario, lever grid, executed set G or run
+      count changes; each edited line is tagged [D21]):
+      (1) D03 nL fallback (agent_classes.raas_vendor): when the previous quarter has no legitimate claim, nL = nL0_t, the real subscribers
+          of month t-1 whose claim would be positive at month t's committed levers and month t's price and add-on (at t = 24: V, not the
+          burn-in V = 0). This removes the Dloss = 0 artefact that made the vendor choose fr = 1.0 and be debarred at t = 24.
+      (2) D04/D10 evaluation order in step 7 of a detection month: VPcum_t and PiCum_t take month t at its pre-pro-rating DUE voucher
+          amount; then CB_t, CBc_t; then B'_t, D'_t, pr_t; then payments (sec 6).
+      (3) Rebate of a debarred vendor (t >= 24, V > 0): the epsilon-greedy bandit, as before commitment (agent_classes.raas_vendor,
+          sec 12 A59, sec 13).
+      (4) CLAIM-33 authorized IP hours = sum of A_h over household-months in mode MCD, past the eligibility start, n_h > 0, sd_h = 1.
+      (5) CH9 total delivered care hours = human hours only (RaaS substitution excluded).
+      (6) CH10 d_ret in share units (difference of two shares); retention = real subscription held at start + 12 (CH3 convention).
+      (7) K7 (and K6, same phrase) "Tier A seeds" = the calibrated seeds among 101..116 under the sec 11 calibration rule; V = 0 combos
+          pass K7 by definition.
+      (8) The 115-minute check after Tier A uses Tier A's measured wall time per run.
 
   ==== A.2 ANSWERS TO THE GATE 1.5 AUDIT NOTES (iter_004) ====
   - Family share (P9, about 2018, a lower bound on related PROVIDERS): not used as the conversion share. phi_conv (A93) is an assumption
@@ -378,6 +393,16 @@ model_type: |
         re-entry after debarment is not modelled, A102); CBc_t is collected in step 7 of month t, before fund pro-rating;
       the vendor is DEBARRED from month t+1 (no claim is paid or held; every held claim is forfeited). Only one detection event per run.
       (iter_003: fr_hat over month t only and CB_t collected in full.)
+      Evaluation order in step 7 of the detection month t (removes the CBc -> pr -> VPcum/PiCum circularity) [D21]:
+        (a) claims, holds, verification and audits fix VPdue_t = voucher payments DUE in t (monthly claims of verified subscriptions and
+            released held lumps, before pro-rating; the same amount as in D'_t below);
+        (b) VPcum_t = VPpaid_{t-1} + VPdue_t, VPpaid_{t-1} = all voucher payments actually made in months < t (after pro-rating);
+            PiCum_t = PiCum_{t-1} + HHpay_t + VPdue_t - c_full_t*(subscribed units in t, active or failed), with PiCum_{t-1} built from
+            paid amounts (VPrec after pro-rating); month t enters both at its pre-pro-rating due value;
+        (c) CB_t, CBc_t and CBu_t from (b);
+        (d) with bs = 0: B'_t (which includes CBc_t), D'_t and pr_t (item (iii) below); with bs = 1: pr_t = 1;
+        (e) payments vpay = pr_t x due; Vout_t, VPrec_t and pi_R,t use the paid amounts.
+        After step 7 the running totals carry month t at its paid value pr_t*VPdue_t. With bs = 1 the due and paid values coincide. [D21]
     vpay_h,t = voucher paid in month t for claims attributed to household h (monthly payments and released held lumps), after
       pro-rating by pr_t when bs = 0 [D10].
     Vout_t = sum of vpay paid in t - CBc_t (collected clawback [D04]; may be negative in a month).
@@ -427,7 +452,8 @@ model_type: |
            truncated to min(q, Brem/k) hours, Brem = budget remaining, and Brem decreases by k x the hours assigned; hours not assigned
            stay with the unit (passed on to step 8a or 8b as remaining Medicaid hours). The IP's floor wage cannot be paid, so such hours are
            RATIONED; rationed_t = sum over assignments of (q - hours assigned). Assignments with k = 0 are never limited.
-      (iii) Priority 2, pro-rated items (step 7, after claims, audits, verification and clawbacks): B'_t = Brem + CBc_t + sum_k PadCB_k
+      (iii) Priority 2, pro-rated items (step 7, after claims, audits, verification and clawbacks; CBc_t is computed first, from
+           pre-pro-rating due values, in the order (a)-(e) of the detection event above [D21]): B'_t = Brem + CBc_t + sum_k PadCB_k
            collected in t; D'_t = sum over delivered agency Medicaid hours of (r_mcd_t - r_base_t) + c_f_t*(delivered agency private +
            agency Medicaid hours) + voucher payments due in t (monthly claims of verified subscriptions and released held lumps, before
            pro-rating); pr_t = min(1, B'_t/D'_t) (pr_t = 1 if D'_t = 0). Each of these items is paid times pr_t; the unpaid share is lost to
@@ -595,7 +621,9 @@ model_type: |
     Report both arms also under SC_CAP_GAMING where available, and the share of quarters each add-on and screening arm was played.
   CH9 [D16] (family-IP conversion): paired x16 variants F = 35 vs F = 20, SC_CENTRAL, seeds 101..116, t = 24..143, over C24 households that
     are Medicaid-eligible in at least one month of 24..143: d_paid = change in paid Medicaid hours (agency Medicaid + pool IP + family IP);
-    d_total = change in total delivered care hours to the same households (all sources, informal and family IP included); d_fip and d_ip =
+    d_total = change in total delivered care hours to the same households (all sources, informal and family IP included; HUMAN hours
+    only: agency private and Medicaid, pool IP, family IP, GRAY and informal; RaaS substitution hours are excluded, as in d_paid [D21]);
+    d_fip and d_ip =
     changes in family-IP hours and in all IP (pool + family) hours. ch9_ratio = d_total/d_paid (defined if d_paid > 0).
     Supported in-sim if median ch9_ratio <= 0.5; falsified in-sim if median ch9_ratio >= 0.8 or median d_fip/d_ip < 0.20 (when d_ip > 0).
     Report the family-IP share of IP hours at SQ and x_rec, the INF and MCD mode shares of converting vs non-converting family-available
@@ -605,7 +633,11 @@ model_type: |
     {(250, 0, 2.0), (500, 0, 2.0), (500, 1, 1.0)} and SB = 1 vs SB = 0, seeds 101..116: d_signup = change in bottom-half voucher sign-ups
     (members of the TU12 base set starting a voucher-claiming real subscription in t = 24..35); d_active = change in active (not failed)
     voucher-claiming unit-months per base-set member over t = 24..143; d_ret = change in 12-month active retention of base-set members who
-    subscribe in t = 24..131 (percentage points); d_exit = change in the share of seeds with a vendor exit. Supported in-sim if median
+    subscribe in t = 24..131 (SHARE units [D21]: ret12 = (# base-set members whose first real subscription starts in month s in 24..131
+    and who still hold a real subscription, active or failed, in month s + 12) / (# such members), the CH3 convention; d_ret =
+    ret12(SB = 1) - ret12(SB = 0) per seed, a difference of shares in [-1, 1], so -0.15 = 15 percentage points; seeds where either
+    ret12 is undefined (no such member) are left out of the median [D21]); d_exit = change in the share of seeds with a vendor exit.
+    Supported in-sim if median
     d_ret <= -0.15 in at least 2 of the 3 pairs or the exit share rises in at least 2 of the 3 pairs; falsified in-sim if median
     d_ret > -0.05 in every pair and the exit share rises in none. The repair-time falsifier cannot be tested (no repair action exists).
 
@@ -678,7 +710,11 @@ model_type: |
        legitimate claim-month over t = 36..143, y_V0 = y with (V, L, cap, SB) = (0, 0, 2.0, 0). Undefined (no units in either arm) -> fails.
     K7 Reach [D13] (V > 0 only; Tier A seeds for every combo): median TU12(y) >= 0.05, TU12 as in section 10 CH8 (share of the t=24 base
        set of bottom-half-income C24 households with taper > 0 and n > 0 that make a voucher claim on a real subscription in t = 24..35).
-       The threshold is a value judgment (A99). V = 0 combos pass.
+       The threshold is a value judgment (A99). V = 0 combos pass by definition (K7 is not evaluated for them).
+       [D21] "Tier A seeds" in K7 (and in K6, same phrase) = the CALIBRATED SC_CENTRAL seeds among the 16 Tier A seeds 101..116 (SEEDS_A;
+       Tier A has 16 seeds, not 64), all 16 if the set is UNTRUSTED, per the calibration rule above; the all-seed version (all 16) is
+       also computed and a changed decision is flagged [CALIBRATION-SENSITIVE] (same rule). Seeds with TU12 undefined (empty base set)
+       are left out of the median; K7 fails if TU12 is undefined in every seed used. [D21]
     Relaxation [D12, D13]: Tier A uses K1-K7 (not K1s) and drops, while no combo satisfies all retained ones, in the order K4, K7, K6,
       K3, K1, K5, K2. The final selection adds K1s and drops in the order K4, K1s, K7, K6, K3, K1, K5, K2. Report which were dropped.
   Leader selection algorithm [C02]:
@@ -753,7 +789,8 @@ model_type: |
   A53 c_live: [2000, 3000] USD/month.   A54 consumption floor in utility: 500 USD/month.   A55 annuitization horizon: 120 months.
   A56 alpha_Q: [1.0, 3.0] utils.   A57 lambda_a: [1, 5] per 1000 USD; aide switching cost 300 USD; c_km 0.67 USD/km; 20 trips/month.
   A58 agency choice price sensitivity lambda_p: 10.   A59 eps-greedy epsilon 0.10, learning rate 0.3, decision period 3 months (the
-      vendor's fr arm and, after commitment with V > 0, its rebate arm use epsilon 0 and the rules of agent_classes.raas_vendor [D03]).
+      vendor's fr arm and, after commitment with V > 0, its rebate arm use epsilon 0 and the rules of agent_classes.raas_vendor [D03];
+      a debarred vendor's rebate arm returns to epsilon 0.10 [D21]).
   A60 real asset returns 0; no saving out of income.
   A61 Seattle tract flag = census tract number < 122 (177 tracts).   A62 an aide's wage jurisdiction is its residence tract.
   A63 o_hr_bar agency overhead: [6, 14] USD/h.   A64 d_r real annual Medicaid rate drift: [-0.01, 0.01].
@@ -837,7 +874,9 @@ model_type: |
   Each month t: (0) apply scenario shocks scheduled for t (section 9).
   (1) Tier-1 followers, if t mod 3 == 0: vendor (price, fr, rebate, add-on, screening) and agencies (markup, padding, withholding;
       zone-joint in SC_COLLUSION) update by bandit; the vendor's fr by the expected-value rule and, after commitment with V > 0, its
-      rebate by the penalised greedy rule; screening forced to 0 when SB = 1 and t >= 24 [D03, D13]. If t >= 24 and t mod 3 == 0:
+      rebate by the penalised greedy rule; screening forced to 0 when SB = 1 and t >= 24 [D03, D13]. Within the vendor, all bandit
+      draws and arms come first (section 12 order), then the D03 fr rule, then the D03 rebate rule; a debarred vendor's rebate stays
+      the bandit arm [D21]. If t >= 24 and t mod 3 == 0:
       cost reports filed and audited, then the Medicaid index and its truthful shadow are reset (sections 4, 4A) [C06].
   (2) Demography: deaths -> estate recovery -> Rev_t (and shadow revenue); domicile exits; replacements; need transitions;
       adverse-event consequences from t-1.
@@ -893,7 +932,9 @@ model_type: |
     so they count as Tier A runs), measure wall time per run on 4 workers, and project the bound 12,292. If the projection exceeds 105 min
     (15 min margin under the 2 h limit), STOP and report the benchmark. After Tier A, compute |R|, |R+|, |R_I1|, |R_V+|, |R500|, |G_nc| and
     the exact n_runs; if n_runs > 15,000 (impossible under the bounds) or elapsed time + (n_runs - executed) x measured time per run
-    > 115 min, STOP and report. Never drop runs, seeds or scenarios to fit; never execute more than 15,000 runs.
+    > 115 min, STOP and report. [D21] Here "measured time per run" is Tier A's: (wall-clock time of all 4,608 Tier A runs on 4 workers,
+    the 32 benchmark runs included) / 4,608; the benchmark rate is used only for the 105 min projection.
+    Never drop runs, seeds or scenarios to fit; never execute more than 15,000 runs.
 
   ==== 15. OUTPUT REQUIREMENTS FOR 03_sim_results [D20] ====
   pareto_frontier: the section 11 step (7) frontier, each entry with all eight levers (tau = tau*(y); SB written as
@@ -974,7 +1015,19 @@ agent_classes:
       fallbacks apply):
         nF   = mean per month of real voucher-claiming subscriptions with a failed unit and n_h > 0 (misreport candidates);
         nE   = |N_elig_{t-1}| (ghost candidates, model_type section 6);
-        nL   = mean per month of legitimate claims; if 0, nL = number of real subscribers in t-1 with vc > 0 as computed at t-1;
+        nL   = mean per month of legitimate claims; if 0 (any decision month whose quarter t-3..t-1 has no legitimate claim, t = 24 included),
+               nL = nL0_t [D21], the legitimate claims per month expected at the levers committed at t = 24 (at t = 24 these differ
+               from month 23's SQ levers, V = 0); the same nL enters the rebate rule below:
+                 nL0_t = PT0_t * #{h : h holds a real subscription in month t-1 (active or failed, counted in step 7 of month t-1)
+                         and taper(y_h) > 0}, [D21]
+                 PT0_t = 1 if the payable test of model_type section 6 holds for month t's price and add-on, i.e. SB = 0: p_Rt <= capref_t;
+                         SB = 1: p_Rt + a_t <= capA_t (Tier G no-cap variants: PT0_t = 1); else PT0_t = 0. [D21]
+               This is the count of month t-1 subscribers with vc0_h,t = PT0_t * min(V*taper(y_h), (1 - copay)*p_Rt) > 0, the section 6
+               claim amount evaluated at the committed V (> 0) and month t's price (V > 0, copay <= 0.10 and p_Rt >= 100 make vc0 > 0 iff
+               PT0_t = 1 and taper(y_h) > 0). p_Rt and a_t are the arms the price and add-on bandits play in step 1 of month t; they are
+               set before this rule is evaluated (step 1 order: all vendor bandit draws in the fixed order of section 12, then the D03
+               fr rule, then the D03 rebate rule). nL0_t = 0 only when the price is not payable this quarter or no subscriber has
+               taper > 0; then vleg = 0 and Dloss = 0 as written. [D21]
         cbar = mean claim amount over the quarter's claims; if none, cbar = min(V, (1 - copay)*p_R,t-1);
         vleg = mean per month of legitimate voucher payments received; if 0, vleg = cbar*nL;
         VPcum_{t-1}, PiCum_{t-1} as defined above; q_ver, q_reb (A84, A85), kc (A95), L the lever.
@@ -992,6 +1045,10 @@ agent_classes:
         ClawR = min(kc * 2 * frhatR * (VPcum_{t-1} + 3*cbar*nL), max(0, PiCum_{t-1})).
       Its explore and arm uniforms are still drawn (CRN) and ignored; Q(r) is still updated with the quarter's reward for the played arm.
       Before t = 24, or with V = 0, the rebate arm follows the epsilon-greedy rule below.
+      Rebate of a debarred vendor [D21]: at each decision month with t >= 24, V > 0 and the vendor debarred (not exited), the rebate arm
+      follows the same epsilon-greedy rule below (its explore and arm uniforms are used, not ignored; Q(r) updated as usual). A debarred
+      vendor files no claim and faces no further detection (one detection event per run, re-entry not modelled, A102), so S(r) has no
+      penalty term to apply and r_t is an ordinary discount on the household's RaaS OOP. fr_t = 0 (rule above). [D21]
       Exit (absorbing): if t >= 36 and sum_{t-11..t} pi_R < 0, the vendor exits; all units deactivate, held claims are forfeited, RaaS modes
       leave every choice set, and every subscriber is forced to review.
       Debarment (absorbing, model_type section 6): after the first detected fraud or rebate, no voucher claim is paid or held; sales
@@ -999,7 +1056,8 @@ agent_classes:
       Price cap: a claim is payable only while the payable test of model_type section 6 holds (SB = 0: p_Rt <= capref_t; SB = 1:
       p_Rt + a_t <= capA_t).
     bounded_rationality: |
-      Price, add-on and screening (and the rebate before commitment or with V = 0) are independent epsilon_greedy bandits, all deciding
+      Price, add-on and screening (and the rebate before commitment, with V = 0, or after debarment [D21]) are independent epsilon_greedy
+      bandits, all deciding
       every 3 months: each independently picks a uniform random arm with prob 0.10, else argmax of its own Q table (ties -> lowest arm
       value). After each quarter every table updates its played arm with the same reward: Q(a) <- Q(a) + 0.3*(mean monthly pi_R over the
       quarter - Q(a)); all Q start at 0; the first quarter plays the initial arms. The fraud rate and the post-commitment rebate are set by
@@ -1200,7 +1258,10 @@ invariants_to_assert:
   - >-
     [CLAIM-33 no-backstop and repeal] [D10, D11] If tau*(x_rec) > 0: under SC_NO_BACKSTOP and separately SC_REPEAL, x_rec has median
     medicaid_access_rate >= 0.90 and median rationed IP hours <= 5% of authorized IP hours over t = 24..143. If tau*(x_rec) = 0, report
-    "not exercised" and the ranks within R+.
+    "not exercised" and the ranks within R+. Per run: authorized IP hours = sum over t = 24..143 and over households h in mode MCD in
+    month t, past their eligibility start, with n_h > 0 and sd_h = 1, of A_h (= the hours those households send to steps 8a0 and 8a,
+    section 8); rationed IP hours = sum over t = 24..143 of rationed_t (model_type section 6 (ii)); an hour truncated in step 8a0 and
+    again in step 8a counts twice, which can only overstate the ratio (conservative for the claim). [D21]
   - >-
     [CLAIM-34 no-efficacy robustness] [D14] Under SC_NO_EFFICACY, x_rec ranks in the top 25% of R by median J.
   - >-
