@@ -1,6 +1,6 @@
 # Think Tank Engine
 
-A Git-backed, file-based state machine for simulating global and regional resource allocation under hard physical, demographic and institutional constraints. Each iteration is a directory of typed handoff artifacts; a gatekeeper validates every handoff before the next stage runs.
+A Python / Pydantic v2, Git-backed state machine for fail-closed multi-agent workflow orchestration, quality evaluation, and tamper-evident auditing (`108` passing `pytest` tests). Each iteration is a directory of typed handoff artifacts; a deterministic gatekeeper validates every handoff before the next stage can execute.
 
 > **Ownership:** Architecture, contracts and gatekeeper designed by me; implementation accelerated with AI coding agents.
 
@@ -10,6 +10,25 @@ Agent 1 ingest ──► Gate 1.5 audit ──► Agent 2 model ──► Agent 
  01_world_state      01 → audited       02_mechanism_spec 03_sim_results        04_redteam_audit ─────────┘ shocks
  01_dataset.parquet                                                                                 feed next C2
 ```
+
+## Why This Architecture (Fail-Closed AI Orchestration)
+
+- **Typed handoff contracts (`contracts/c1..c4`)**: Pydantic v2 schemas enforce epistemic hygiene (source neutrality, skewed-distribution quantiles), tunable lever bounds, and SHA-256 upstream pins between stages.
+- **Fail-closed evaluation & release-blocker gates ([`contracts/lineage.py`](contracts/lineage.py))**: Enforces `Release blocker` claims and catches multi-clause claims that report `PASS` while an underlying clause fails `0/N` — demonstrated in `iter_006`, where `make seal ITER=006` automatically refused to seal on `CLAIM-12` and `CLAIM-38` ([`runs/iter_006_AUDIT_NOTE.md`](runs/iter_006_AUDIT_NOTE.md)).
+- **Adversarial red-team feedback loop**: Every `C4` red-team shock must be explicitly integrated into the next iteration's `C2` specification (`shock_integration`) or cross-artifact validation fails.
+- **Tamper-evident sealing & MCP observability**: `MANIFEST.sha256` detects post-seal edits, additions, or deletions (`make verify-seal`, `STRICT=1`), and [`mcp/telemetry_server.py`](mcp/telemetry_server.py) exposes read-only pipeline telemetry over FastMCP with path-traversal input validation.
+- **Operational workflow portability**: The same typed-contract + verification-gate + audit-manifest pattern applies directly to production ticket automation (`intake → investigation → action → resolution`) with reusable AI skills ([`.claude/skills/`](.claude/skills/), [`.agents/skills/`](.agents/skills/)).
+
+## Code Tour
+
+| Component | Entry Point | What It Demonstrates |
+|---|---|---|
+| Typed contracts | [`contracts/c1_world_state.py`](contracts/c1_world_state.py) – [`c4_redteam_audit.py`](contracts/c4_redteam_audit.py) | Pydantic v2 validation, cross-field invariants, epistemic hygiene |
+| Cross-artifact & claim gates | [`contracts/lineage.py`](contracts/lineage.py) | SHA-256 lineage pinning, shock-integration enforcement, release-blocker & multi-clause claim gating, `MANIFEST.sha256` sealing |
+| Gatekeeper CLI | [`contracts/validate.py`](contracts/validate.py) | Stage validation (`c1`–`c4`), `status --json`, `seal`, `verify-seal --strict`, `next-iter` |
+| MCP observability server | [`mcp/telemetry_server.py`](mcp/telemetry_server.py) | FastMCP stdio server exposing `list_iterations`, `get_stage_status`, `get_pareto_frontier`, `get_pipeline_status` |
+| Automated test suite | [`tests/test_lineage.py`](tests/test_lineage.py), [`tests/test_contracts.py`](tests/test_contracts.py) | 108 `pytest` tests covering contract rejections, tamper detection, claim-gate enforcement, and simulation regression checks |
+| Fail-closed diagnostic | [`reports/iter_006_diagnostic_summary.md`](reports/iter_006_diagnostic_summary.md) | Real example of the gatekeeper blocking an unsealable iteration (`iter_006`) |
 
 ## Layout
 | Path | Role / Runtime | Purpose |
@@ -27,8 +46,9 @@ Agent 1 ingest ──► Gate 1.5 audit ──► Agent 2 model ──► Agent 
 ## Quick start
 ```bash
 make setup          # .venv + requirements
-make test           # contract + lineage tests
-make status         # every iteration: gate results and the next action
+make test           # 108 contract, lineage, claim-gate, and sim tests
+make status         # every iteration: gate results, seal state, and next action
+make telemetry      # start local read-only MCP telemetry server (stdio)
 ```
 
 ## Gates
