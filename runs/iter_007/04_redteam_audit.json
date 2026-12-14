@@ -1,0 +1,144 @@
+{
+  "run_id": "iter_007",
+  "target_policy_id": "V0_tau0.00992907_F30_I1_cf4_sc1_k1_L0_cap2_sb0_rm0",
+  "vulnerabilities": [
+    {
+      "type": "cliff_edge",
+      "actor": "Leader (planner) selection and anyone reading the iter_007 pareto_frontier or the C5 comparison set as a recommendation list",
+      "mechanism": "The target H1 (F30_I1_cf4_sc1_k1, Rm=0) is a frontier label, not a releasable policy: Feas(0.90) is empty, every frontier entry carries feasible_k1_0900 = 0, and H1 is outside PF_all. It fails K1s (-0.1038), K4 (-0.127), K8 (K8c -0.3492 vs 0.75) and G12 (5/10 violations); it passes K1(0.90) and G38. Under the corrected iter_007 objective it does not beat the status quo in SC_CENTRAL: paired J(H1) - J(SQ) = +0.0545, 90% CI [-0.0190, 0.0831], rank 12/16 by median J (0.8545 vs SQ 0.8000). The labour configuration x_rec = H2 (F30_I0_cf8_sc1_k1) is significantly WORSE than SQ: +0.0716 [0.0016, 0.1370]. M05 (cf5) is +0.0401 [-0.0531, 0.0802]; M16 (H1 at Rm=2, not on the frontier) is -0.0066 [-0.0388, 0.0818]. The argmin of median J over R7 at 45.24 is F30_I0_cf2_sc1_k1 (0.7881), a member that fails K1 at 0.90 (access 0.8256). So none of the owner's comparison set is both feasible and an improvement. Reproducibility is not the problem: spec_sha256 ef88b300... equals sha256 of 02_mechanism_spec.yaml, seeds_run lists 101..164, code_ref is sim_iter_007.py@220b761, and an in-process re-run of seed 106 SQ reproduced SC_CENTRAL/SC_PANDEMIC O2 1476.057/1460.027, O2_pub 119.278/110.621 and O4 17.946/18.036 to the printed digits.",
+      "severity": "critical",
+      "evidence": "03_sim_results.json anomalies[0] [DECISION] NO FEASIBLE POLICY; [PARETO] (PF_all excludes H1 and H2); [INFEASIBILITY BOUNDARY] H1 4 failing gates; [COMPARISON C5 SC_CENTRAL] paired medians; [SHADOW PRICE SENSITIVITY p=45.24] rank order; [CLAIM-47] FAIL feasible members 0/16.",
+      "proposed_countermeasure": "Keep iter_007 unsealed and do not publish H1, H2 or M05 as recommendations. In iter_008 treat 'improves on SQ under the deciding J' (paired 90% CI of J(x) - J(SQ) below 0 in SC_CENTRAL) as a reported precondition beside Feas(0.90), so a frontier label that is worse than SQ cannot be read as a candidate."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "Formal home-care aides exiting the formal sector after a demand dip, and the planner's O2 accounting that books the resulting fall in paid care as a saving",
+      "mechanism": "CLAIM-12 does not fail because the matched-survivor charge is too small for the extra deaths; it fails because excess mortality durably shrinks the formal workforce and the paid care received by SURVIVORS, and O2 counts that as public money saved while survivors' replacement hours (informal, gray, private, family-IP) count as met and cost 0. Decomposition of all 83 [PERVERSE-MORTALITY] rows: O2 falls in 83/83, O1 and O3 rise (worse) in 80/83 and O4 in 62/83; the O2 term alone is 117% of the median J drop (-0.0632 of -0.0568 J); the post-death term rises a median 53.5 USD/hh-month while the alive part of O2 falls 73.0. A red-team probe (in-process runs of sim_iter_007.py, no files written) on SQ seed 106 splits the -16.03 USD O2 fall into public outlay -9.56 (C24 attributable outlay -9.18 = survivors alive in both runs -4.9 and lost months of the extra dead -4.2, against a post-death outlay charge of only +0.90) and shadow -7.37 (SU -63.09 vs post-death shadow +55.72; survivors' UN flat at 24.006 vs 23.932 h per alive-month). For the extra dead themselves the matched charge is adequate: over their lost months it charges 1.05x (seed 106), 1.20x (108), 1.07x (111) of their actual SC_CENTRAL unmet hours and 0.87x/0.95x of their actual outlay. The driver is hysteresis: for t >= 42, out_t falls 13% (106 SQ), 25% (108 SQ) and 19% (108 H1) while alive C24 members fall only 4.6-5.7%; formal_head falls 11%, 15% and 6%; survivors' attributable outlay per alive-month falls 7% (106) and 6% (108). Every matched cohort is drawn from that post-shock world, so the post-death charges of the roughly 790 deaths common to both runs inherit the lower outlay too. The status quo fails CLAIM-12 as well (4/10), so G12 measures the world model plus the accounting, not any policy. The rival hypothesis that deaths are selected within a match cell on an unmatched hazard covariate (the hazard has a 2.5x factor on last month's adverse event, ae_last, which is not in kappa4) is small in the probe: 5% of decedents vs 1% of alive-months had AE in t_d - 1, decedents' UN at t_d - 1 was not above their cohort's (50.1 vs 53.1 h, seed 106), and restricting the cohort to the decedent's AE status changed the 24-month forward UN by about 2-3%. Raising the shadow price makes things worse (violations 53 at p=0, 77 at 23.18, 84 at 39.64, 83 at 45.24; p_be12 is 'none in [0, 45.24]' for all 16 members), which is consistent with the shadow channel being unreplaced as well.",
+      "severity": "critical",
+      "evidence": "[CLAIM-12 no perverse mortality] FAIL 0/16, 83 violations; 83 [PERVERSE-MORTALITY] lines (O1-O4 decomposition); [SHADOW PRICE SENSITIVITY p=0..45.24] and break-even line; [PD MATCH] 98.87% of deaths matched at level 4, min |S_h| 5, 0 fallbacks; spec C.4 A127; sim_iter_007.py L2220-2222 (hazard m0_t*(1+2*[n=2])*(1+1.5*ae_last)); red-team probe on seeds 106, 108, 111 (SQ and H1).",
+      "proposed_countermeasure": "(1) Value the paid-care withdrawal the shock causes: charge in O2 every hour by which a household's informal, family-IP, gray or private-pay hours rise above its own pre-shock (t=23) baseline at an opportunity cost (23.18 USD/h, the OEWS aide wage already in the world state), so the hysteresis saving is no longer free. (2) Take the post-death counterfactual from the paired SC_CENTRAL run of the same seed (common random numbers) where one exists, instead of from post-shock survivors. (3) Report a CLAIM-12 decomposition into extra-death, survivor-outlay and survivor-UN terms, so the gate shows which channel fails."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "Planner objective J (weights and the O2 divisor) and every J-sign gate built on it (G12, G38, CLAIM-4, CLAIM-18)",
+      "mechanism": "The 0.20*(O2 - O2_SQ)/50 term was scaled for an O2 of 150-250 USD/hh-month. With the shadow term, O2 is about 1300 (SQ 1310.27, of which O2_shadow 1136.96 and O2_pub 160.34). Across seeds, SQ's O2 spread (p90 - median 221.8 USD) is worth 0.89 J, against about 0.02 J for O1's spread. So J is in effect the shadow cost of unmet need plus noise, and the 0.40/0.20/0.20 weights on O1, O3 and O4 are nominal. A 1.1% move in O2 (the 16 USD typical pandemic fall) outweighs the 0.007 J by which the pandemic worsens O1, O3 and O4. Re-scoring the 83 CLAIM-12 violations with O2 normalized like the other objectives (0.20*O2/O2_SQ, seed SQ value where the row exists) leaves about 13. The members with no violation left would be I1_cf7, I1_cf8, I0_cf4, I0_cf5, I0_cf7, I0_cf8 and M16 (7/16). This is approximate: it re-scores only the logged violation rows, and non-violating rows could also move. The same dominance makes G38's J clause a near coin flip (see the CLAIM-38 finding). The leader is also sensitive to the O2 weight: the argmin moves to I1_cf6 at an O2 weight of 0.10.",
+      "severity": "high",
+      "evidence": "[J COMPONENTS F20_I0_cf0_sc0_k0] O2 1310.2652|1532.0992, O2_shadow 1136.9613|1357.4888, O1 0.8106|0.8515; spec C.3 J formula and 'Double counting (value judgment, A125)'; [LEADER weight sensitivity]; recomputation over the 83 [PERVERSE-MORTALITY] rows.",
+      "proposed_countermeasure": "Normalize O2 like O1, O3 and O4 (0.20*O2/O2_SQ), or re-derive the divisor from the post-shadow O2 scale, as an owner value judgment recorded in the spec. Report J's seed variance by component so the effective weights are visible. Keep the shadow price at 45.24; the issue is scale, not price."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "State Medicaid payer cutting authorized hours (M_auth 0.85 or 0.95 from t=60), and agencies whose withdrawn hours are left unmet or replaced by family",
+      "mechanism": "With p_u0 = 45.24 = r_base_0, an authorization-cut hour that is not replaced is O2-neutral by construction, because Out falls by about the hour's public cost and SU rises by p_u,t. The component medians show this cancellation for H1 in SC_AUTH_CUT: dO2_pub -0.1923 J vs dO2_shadow +0.1921 J. For M05 it is -0.2044 vs +0.1940, and for H2 the two terms are of similar size. The J clause therefore rests on dO1 + dO3 + dO4, about +0.008 J (H1: +0.0054, -0.0004, +0.0028). Per-seed J noise is dominated by O2, so the clause is a near coin flip: 9/16 members pass in each scenario, and the failing sets differ. Only 4 members (I1_cf0, I0_cf2, I0_cf6, I0_cf8) fail both SC_AUTH_CUT and SC_AUTH_CUT95. H1 passes 6/10 and 7/10, at the 6-seed threshold, with p_be38 44.85 and 36.49. H2 fails (2/10, 5/10); M16 fails SC_AUTH_CUT95 (5/10). The spec's stated route (I_idx=1 plus credit making c_pub > p_u) is not the main driver: 5 of the 7 SC_AUTH_CUT failures are I_idx=0 members. A payer can therefore cut authorization 5-15%: access falls 0.11 for H1, yet the deciding J barely registers it, and in about half the seeds J improves.",
+      "severity": "high",
+      "evidence": "[CLAIM-38] FAIL J clause 9/16 and 9/16; [AUTH CUT SC_AUTH_CUT] and [AUTH CUT SC_AUTH_CUT95] component medians; [DETAIL CLAIM-38] for H1, H2, M16; [SHADOW PRICE SENSITIVITY break-even]; spec C.3 'Marginal reading'.",
+      "proposed_countermeasure": "Charge hours that a cut pushes from paid to family or informal care at the 23.18 USD/h opportunity cost (same rule as the CLAIM-12 fix), and normalize O2 (previous finding) so O1 and O4 harms register. Evaluate the J clause on a paired sign test over all 16 seeds with common random numbers, not on the 10 calibrated seeds, and report its power. Do not raise p_u0 to make the clause pass."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "State Medicaid payer (10% agency rate cut at t=36 plus index suspension at t=60) and agencies that drop Medicaid clients when the margin disappears",
+      "mechanism": "K1s (median Medicaid access >= 0.90) and K8c (access_sd0 >= 0.75) are tested in SC_IDX_SUSPEND_CUT, and no R7 member can pass them. The only lever that moves them is the agency credit c_f, and the 8.00 USD/h cap binds. The I_idx=1 K1s margins flatten: cf4 -0.1038, cf5 -0.0823, cf6 -0.0400, cf7 -0.0188, cf8 -0.0160. K8c's best margin is -0.0792 (I1_cf7) and gets worse at cf8 (-0.0851). At cf8, 52% (I1) and 49% (I0) of credited agency hours already sit at the cap, so the k lever goes inert. The 10% cut alone is about 4.5 USD/h at t=36, and after t=60 the frozen index adds each year's rate drift on top, so a cap of 8 cannot keep pace. I_idx=1 also builds agency participation on an index the payer controls. H1's access falls from 0.9064 before t=60 to 0.7468 after it (access_sd0 0.4008). H2 (I_idx=0) keeps 0.8555 before and 0.8781 after. So H1 is the most exposed to the payer's move, and the earlier onset (t=36, deferred from iter_006) is still untested. K1s, K8 and G12 fail for 16/16 members, so Feas(theta) is empty at every theta: the infeasibility comes from the gate design against a constraint the planner does not own.",
+      "severity": "high",
+      "evidence": "[INFEASIBILITY BOUNDARY] (i), (iv), (vi); [CREDIT CAP F30_I1_cf8_sc1_k1] share at cap 0.5242; [CREDIT CAP F30_I0_cf8_sc1_k1] 0.4871; [CLAIM-19] H1 access before/after t=60 0.9064/0.7468, H2 0.8555/0.8781; [HEAD-TO-HEAD H1 vs H2] SC_IDX_SUSPEND_CUT; spec C.7 and shock_integration medicaid_rate_index_suspension_onset_step DEFERRED.",
+      "proposed_countermeasure": "Either add a state-contingent lever: a fund-financed rate-gap top-up per agency Medicaid hour, max(0, r_base_t - r_mcd_t) on top of c_f, active only while the payer cuts or suspends the index, with its own cap and FA check. Or have the owner restate K1s and K8c as reported stress claims instead of feasibility gates, saying that the planner cannot offset a payer's rate policy with an 8 USD/h credit. Run the index suspension at onset 36 as well as 60."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "Home-care agencies collecting the case-cost credit on hours they would have delivered anyway (inframarginal credit), plus possible case-mix upcoding under k=1",
+      "mechanism": "Against SQ medians in SC_CENTRAL, each member buys unmet-need reductions at well above the 45.24 USD/h shadow price. H1 adds 98.6 USD/hh-month of O2_pub to cut UNphm by 1.33 h, about 74 USD per closed unmet hour. M05 adds 109.2 for 1.38 h (about 79). H2 adds 119.8 for 1.42 h (about 84). This is why the corrected J ranks them at or behind SQ. The credit is 15.2 (H1), 18.8 (M05) and 31.0 (H2) USD/hh-month. The targeting term k is inert for H1: against its k=0 twin, access changes 0.0001, access_sd0 0.0034, Credit 0 and J 0 in SC_CENTRAL. So k=1 adds the upcoding surface (deferred iter_006 shock, z_h assumed truthful) with no measured access gain in the central case. The additionality rule from iter_006 was also deferred. All of this is consistent with the credit paying mostly for hours that would have been delivered anyway (inframarginal).",
+      "severity": "high",
+      "evidence": "[J COMPONENTS] F20 (O2_pub 160.3365, UNphm 13.0714), F30_I1_cf4_sc1_k1 (258.9482, 11.7376), F30_I1_cf5_sc1_k1 (269.4905, 11.6962), F30_I0_cf8_sc1_k1 (280.1598, 11.6536); [K TWINS F30_I1_cf4_sc1_k1] SC_CENTRAL; [CREDIT CAP]; spec shock_integration agency_case_mix_upcoding_share and formal_hour_credit_additionality_rule DEFERRED.",
+      "proposed_countermeasure": "Pay the credit only on net-new Medicaid agency hours against each agency's t=23 baseline (additionality). Run the upcoding shock (50% of agencies inflate z_h from t=24) on the k=1 members, and drop k to 0 where the twin shows no access gain (parsimony)."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "Home-care agencies whose bandits learn on a flat, uncapped credit margin (pi^R) rather than on the cash they receive",
+      "mechanism": "By the F09 reading, agencies update all four Q tables on pi^R (flat c_f, no cap), while the cash they receive uses the capped cpay. Where the cap binds, agencies are rewarded for credit they never get. Median cash profit minus bandit reward per agency-month is -460.97 for I1_cf8, -100.54 for I0_cf8 (= x_rec H2) and -264.97 for I0_cf7. It is +97.34 for H1 (the k term pays more than the agents learn on) and -127.53 for M16 (pr_t < 1 after launch). Agencies that learned on cash would accept fewer Medicaid clients at high c_f than the model shows, so the access and access_sd0 values that make cf7/cf8 look closest to K1s and K8 are likely overstated. That is exactly the region where the infeasibility margins are smallest.",
+      "severity": "medium",
+      "evidence": "[CREDIT CAP F30_I1_cf8_sc1_k1], [CREDIT CAP F30_I0_cf8_sc1_k1], [CREDIT CAP F30_I0_cf7_sc1_k1], [CREDIT CAP F30_I1_cf4_sc1_k1], [CREDIT CAP F30_I1_cf4_sc1_k1_rm2]; spec C.8 'Agency bandit reward' and S-A8.",
+      "proposed_countermeasure": "Run a sensitivity tier in which bandits learn on pi^cash (keeping E-RNG decoupling through common random numbers on the arm draws), and report access, K1s and K8 margins for cf6-cf8 under both reward bases."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "Care fund at launch under SC_NO_BACKSTOP (no state backstop), with the households and agencies who get pro-rated credit when pr_t < 1",
+      "mechanism": "CLAIM-44 fails: minpr(M16) > 0 in only 5/10 SC_NO_BACKSTOP seeds. Res = 2*Ohat(M04) = 114,236 USD, where Ohat is the 120-month MEAN fund outlay, but the crunch comes at launch: M04's median pr_t at t=24 is 0.232, and fill times are only 1-12 months. M16 cures 2 seeds (115: 0 vs 2 shortfall months, 116: 0 vs 3). It only trims the t=24..60 shortfalls in 104 (6 vs 11 months), 111 (8 vs 11) and 112 (7 vs 10). It does nothing for late structural underfunding: in seed 110, 40 vs 41 months have pr < 1 over 24..143, and in seed 106 the shortfall comes after a T_launch of 36. Meanwhile the fill phase withholds all levers for FT months, so M16 costs J: J_ref(M16) - J_ref(M04) is +0.0824 [0.0306, 0.1151] in SC_NO_BACKSTOP and +0.0476 [-0.0121, 0.0846] in SC_CENTRAL. Access over 24..59 is only 0.8434 vs 0.8409. A 2-month mean-outlay reserve is therefore both too small for the launch spike and too blunt for the later shortfalls.",
+      "severity": "high",
+      "evidence": "[CLAIM-44 launch reserve] FAIL; [LAUNCH RESERVE M16 vs M04] per-seed table; [D20 NO-BACKSTOP AND REPEAL] median pr_t path at t=24 0.232 for F30_I1_cf4_sc1_k1; [COMPARISON C5 SC_NO_BACKSTOP]; spec C.9.",
+      "proposed_countermeasure": "Phase the credit in linearly over the first 12 months after launch instead of withholding all levers during a fill phase, size any reserve on the projected first-12-month peak outlay rather than the 120-month mean, and add an explicit late-horizon liquidity test (months with pr_t < 1 over t = 61..143)."
+    },
+    {
+      "type": "coalition_defection",
+      "actor": "RaaS vendor (single private robotics-as-a-service supplier) deciding whether to stay in the market",
+      "mechanism": "H1's objective depends on one private vendor staying. Median J is 0.7535 when the vendor survives to t=143 (20 seeds) and 0.8738 when it exits (29 seeds); H2's are 0.8171 and 0.9370. In SC_CENTRAL the vendor exits in 29/49 H1 seeds, mostly at t=36. H1's median J of 0.8545 is a mixture of those two regimes, and its edge over SQ exists only in the survival regime. A vendor that knows this can extract rents (price, rebate or add-on terms) by threatening to exit. That holdup threat is not modeled as a strategic move.",
+      "severity": "medium",
+      "evidence": "[VENDOR SURVIVAL H1], [VENDOR SURVIVAL H2], [VENDOR SURVIVAL SQ]; [CLAIM-15 vendor-exit resilience] FAIL exit rate 29/49.",
+      "proposed_countermeasure": "Report every J and gate conditional on vendor survival vs exit, and add a holdup shock in which the vendor raises its price at t=36 and exits only if the price is refused."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "Spec author and simulator (documentation consistency)",
+      "mechanism": "Three ambiguities. (a) The [IMPL] [F01] line writes UN_h,t = max(0, A_h,t - (D_hum + H_sub)), i.e. after M_auth, but spec C.3 says the binding reading is before M_auth (An_h,t). The code (sim_iter_007.py L3574) uses An_h, so results are consistent with the spec; only the reported text is wrong. A reader of 03 could think authorization cuts are not charged. (b) Spec A127 says conditioning the matched cohort on survival is 'conservative for CLAIM-12'. The probe shows that for the extra dead the charge overstates unmet hours (1.05-1.20x) but understates outlay (0.87-0.95x), and that every cohort is drawn from the post-shock world. The assumption is not conservative in the direction that decides the gate. (c) G12 is a hard gate that the status quo itself fails (4/10). The spec does not say whether a gate that no policy can affect is meant to decide feasibility.",
+      "severity": "low",
+      "evidence": "03 anomalies [IMPL] [F01] line; spec C.3 'Readings (binding)'; sim_iter_007.py L3570-3574; spec C.4 'Conditioning (A127)'; [DETAIL CLAIM-12] F20_I0_cf0_sc0_k0 4/10.",
+      "proposed_countermeasure": "Correct the [IMPL] text to An_h,t. Restate A127 with the probe evidence. Add a precondition that a release-blocking gate must be one some member of the policy set can move, by showing that G12 and K1s respond to at least one lever, before it decides feasibility."
+    }
+  ],
+  "next_iter_shocks": [
+    {
+      "parameter": "objective_o2_normalization",
+      "value": "ratio_to_sq",
+      "rationale": "Priority 1. Replace 0.20*(O2 - O2_SQ)/50 with 0.20*O2/O2_SQ (owner value judgment). O2 (about 1300 USD with the shadow term) now accounts for about 0.89 J of SQ's seed spread vs 0.02 J for O1. An approximate re-score cuts the CLAIM-12 violations from 83 to about 13 and should shrink the G38 noise."
+    },
+    {
+      "parameter": "objective_informal_replacement_opportunity_cost_usd_per_hour",
+      "value": 23.18,
+      "rationale": "Priority 2. Charge in O2 each household's informal, family-IP, gray and private-pay hours above its t=23 baseline at the OEWS aide wage (world-state value). This closes the channel behind CLAIM-12 (the pandemic shrinks the formal workforce, out_t falls 13-25% vs 5% fewer survivors, and the lost paid care is booked as a saving) and the CLAIM-38 cut-hour substitution."
+    },
+    {
+      "parameter": "suspension_contingent_rate_gap_credit",
+      "proposed_lever": true,
+      "value": "cpay_t = c_f + max(0, r_base_t - r_mcd_t) while M_rcut < 1 or the index is suspended; separate cap 8.00 + gap; fund FA checked",
+      "rationale": "Priority 3. K1s and K8c fail 16/16 in SC_IDX_SUSPEND_CUT because the 8.00 cap binds (52% of cf8 credited hours at the cap; K1s margins flatten at -0.016). Without a state-contingent lever, Feas is empty by construction; the alternative is for the owner to restate K1s and K8c as reported stress claims."
+    },
+    {
+      "parameter": "objective_post_death_charge_rule",
+      "value": "paired_sc_central_same_seed_counterfactual",
+      "rationale": "Priority 4. Take the post-death counterfactual from the household's own SC_CENTRAL path under common random numbers (fallback to the matched survivor cohort when no paired run exists), so the charge is not drawn from post-shock survivors whose paid care is about 6-7% lower."
+    },
+    {
+      "parameter": "care_fund_credit_ramp_in_months",
+      "proposed_lever": true,
+      "value": 12,
+      "rationale": "Priority 5. M04's median pr_t at t=24 is 0.232; a 2-month mean-outlay reserve (M16) cures 2/10 no-backstop seeds and costs +0.08 J. A linear 12-month ramp-in of the credit after t=24 aligns outlay with estate revenue without a fill phase."
+    },
+    {
+      "parameter": "agency_bandit_reward_basis",
+      "value": "cash_profit",
+      "rationale": "Priority 6. Agencies learn on an uncapped flat margin: cash minus reward is -461 USD/month at I1_cf8 and -101 at x_rec I0_cf8. Re-run cf6-cf8 with the bandits updated on pi^cash to see whether their K1s and K8 margins survive."
+    },
+    {
+      "parameter": "medicaid_rate_index_suspension_onset_step",
+      "value": 36,
+      "onset_step": 36,
+      "rationale": "Priority 7. Deferred from iter_006. H1 (I_idx=1) drops from 0.906 to 0.747 access when the index is suspended at t=60; the earlier onset is untested and is the larger exposure for I1 members."
+    },
+    {
+      "parameter": "agency_case_mix_upcoding_share",
+      "value": 0.5,
+      "onset_step": 24,
+      "rationale": "Priority 8. Deferred from iter_006. k=1 adds no access in H1's twin test (d access 0.0001) but opens an upcoding surface; test it, or set k=0 by parsimony."
+    },
+    {
+      "parameter": "formal_hour_credit_additionality_rule",
+      "proposed_lever": true,
+      "value": "net_new_agency_medicaid_hours_vs_t23_baseline",
+      "rationale": "Priority 9. Deferred from iter_006. The members pay 74-84 USD per closed unmet hour vs the 45.24 shadow price, which is consistent with mostly inframarginal credit."
+    },
+    {
+      "parameter": "raas_vendor_holdup_price_multiplier",
+      "multiplier": 1.5,
+      "onset_step": 36,
+      "rationale": "Priority 10. H1's J is 0.7535 when the vendor survives vs 0.8738 when it exits (29/49 exits). Test a strategic price hike at t=36, with exit only if refused."
+    }
+  ]
+}
