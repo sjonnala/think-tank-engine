@@ -34,6 +34,12 @@ STAGES: dict[str, tuple[str, type[BaseModel]]] = {
 DATASET_NAME = "01_dataset.parquet"
 MANIFEST_NAME = "MANIFEST.sha256"
 ITER_RE = re.compile(r"^iter_(\d{3})$")
+CLAIM_ID_RE = re.compile(r"\[(CLAIM-\d+)\b[^\]]*\]")
+CLAIM_RESULT_RE = re.compile(r"^\[(CLAIM-\d+)\b[^\]]*\]\s+(PASS|FAIL):(.*)$")
+UNVERIFIED_CLAUSE_RE = re.compile(
+    r"(?:\b(?:for|in)\s+0/[1-9]\d*\b|\b(?:unverified|not\s+(?:verified|checked|enforced|exercised|evaluated)|clause\s+omitted|skipped|omitted)\b)",
+    re.I,
+)
 
 
 # --------------------------------------------------------------------------- helpers
@@ -47,6 +53,37 @@ def sha256_file(path: Path) -> str:
 
 def iter_dir(root: Path, iter_num: str) -> Path:
     return root / "runs" / f"iter_{iter_num}"
+
+
+def audit_note_path(root: Path, iter_num: str) -> Path:
+    return root / "runs" / f"iter_{iter_num}_AUDIT_NOTE.md"
+
+
+def load_audit_note(root: Path, iter_num: str) -> dict[str, Any]:
+    """Read optional YAML frontmatter from runs/iter_XXX_AUDIT_NOTE.md."""
+    path = audit_note_path(root, iter_num)
+    if not path.is_file():
+        return {}
+    text = path.read_text(encoding="utf-8")
+    if not text.startswith("---\n"):
+        return {}
+    end = text.find("\n---", 4)
+    if end == -1:
+        return {}
+    try:
+        meta = yaml.safe_load(text[4:end]) or {}
+    except yaml.YAMLError:
+        return {}
+    if not isinstance(meta, dict):
+        return {}
+    acked = meta.get("acknowledged_claims") or []
+    if isinstance(acked, str):
+        acked = [acked]
+    return {
+        "path": str(path.relative_to(root)),
+        "status": str(meta["status"]) if meta.get("status") else None,
+        "acknowledged_claims": [str(c) for c in acked],
+    }
 
 
 def prev_iter_num(iter_num: str) -> Optional[str]:
@@ -144,7 +181,54 @@ def check_c2(root: Path, iter_num: str, obj: MechanismSpecContract) -> list[str]
     return errors
 
 
-def check_c3(root: Path, iter_num: str, obj: SimResultsContract) -> list[str]:
+def check_claim_gates(
+    spec: MechanismSpecContract,
+    obj: SimResultsContract,
+    *,
+    acknowledged_claims: set[str] | None = None,
+) -> list[str]:
+    """Fail if any Release blocker claim fails/is missing, or any PASS claim admits an unverified/0-of-N clause."""
+    errors: list[str] = []
+    acked = acknowledged_claims or set()
+
+    release_blockers: list[str] = []
+    for inv in spec.invariants_to_assert:
+        if "release blocker" in inv.lower():
+            m = CLAIM_ID_RE.search(inv)
+            if m and m.group(1) not in release_blockers:
+                release_blockers.append(m.group(1))
+
+    claim_results: dict[str, tuple[str, str]] = {}
+    for anom in obj.anomalies:
+        m = CLAIM_RESULT_RE.match(anom)
+        if not m:
+            continue
+        cid, verdict, rest = m.groups()
+        if cid not in claim_results or claim_results[cid][0] == "PASS":
+            claim_results[cid] = (verdict, rest)
+        if verdict == "PASS" and cid not in acked and UNVERIFIED_CLAUSE_RE.search(rest):
+            errors.append(
+                f"{cid}: reported PASS with an unverified or 0/N clause ({rest.strip()[:160]})."
+            )
+
+    for cid in release_blockers:
+        if cid in acked:
+            continue
+        if cid not in claim_results:
+            errors.append(f"{cid}: marked 'Release blocker' in spec but has no PASS/FAIL entry in anomalies.")
+        elif claim_results[cid][0] != "PASS":
+            errors.append(f"{cid}: marked 'Release blocker' in spec and failed ({claim_results[cid][0]}).")
+
+    return errors
+
+
+def check_c3(
+    root: Path,
+    iter_num: str,
+    obj: SimResultsContract,
+    *,
+    allow_audit_override: bool = True,
+) -> list[str]:
     errors: list[str] = []
     spec = _try_load(root, "c2", iter_num, errors, "C3 requires a valid mechanism spec")
     if isinstance(spec, MechanismSpecContract):
@@ -168,6 +252,12 @@ def check_c3(root: Path, iter_num: str, obj: SimResultsContract) -> list[str]:
                 stray_levers = sorted(set(pol.levers) - set(spec.lever_grid))
                 if stray_levers:
                     errors.append(f"{pol.policy_id}: levers {stray_levers} are not in spec.lever_grid.")
+        acked = (
+            set(load_audit_note(root, iter_num).get("acknowledged_claims", []))
+            if allow_audit_override and is_sealed(root, iter_num)
+            else set()
+        )
+        errors.extend(check_claim_gates(spec, obj, acknowledged_claims=acked))
 
     ws = _try_load(root, "c1", iter_num, errors, "C3 requires the iteration's world state")
     if isinstance(ws, WorldStateContract):
@@ -212,7 +302,13 @@ class StageResult:
         return self.present and not self.errors
 
 
-def validate_stage(root: Path, stage: str, iter_num: str, require_audited: bool = False) -> StageResult:
+def validate_stage(
+    root: Path,
+    stage: str,
+    iter_num: str,
+    require_audited: bool = False,
+    allow_audit_override: bool = True,
+) -> StageResult:
     filename, model_cls = STAGES[stage]
     path = iter_dir(root, iter_num) / filename
     if not path.exists():
@@ -226,6 +322,8 @@ def validate_stage(root: Path, stage: str, iter_num: str, require_audited: bool 
         errors.append(f"run_id mismatch: expected 'iter_{iter_num}', got '{obj.run_id}'")
     if stage == "c1":
         errors += check_c1(root, iter_num, obj, require_audited)
+    elif stage == "c3":
+        errors += check_c3(root, iter_num, obj, allow_audit_override=allow_audit_override)
     else:
         errors += LINEAGE[stage](root, iter_num, obj)
     return StageResult(stage, iter_num, True, errors)
@@ -251,7 +349,13 @@ def seal(root: Path, iter_num: str) -> list[str]:
         return [f"iter_{iter_num} is already sealed."]
     errors: list[str] = []
     for stage in STAGES:
-        r = validate_stage(root, stage, iter_num, require_audited=(stage == "c1"))
+        r = validate_stage(
+            root,
+            stage,
+            iter_num,
+            require_audited=(stage == "c1"),
+            allow_audit_override=False,
+        )
         errors += [f"{stage.upper()}: {e}" for e in r.errors]
     if errors:
         return errors
@@ -260,7 +364,7 @@ def seal(root: Path, iter_num: str) -> list[str]:
     return []
 
 
-def verify_seal(root: Path, iter_num: str) -> list[str]:
+def verify_seal(root: Path, iter_num: str, *, allow_audit_override: bool = True) -> list[str]:
     d = iter_dir(root, iter_num)
     mf = d / MANIFEST_NAME
     if not mf.exists():
@@ -279,6 +383,20 @@ def verify_seal(root: Path, iter_num: str) -> list[str]:
             errors.append(f"{name} was added after sealing.")
         elif recorded[name] != actual[name]:
             errors.append(f"{name} was modified after sealing.")
+    if (d / STAGES["c2"][0]).exists() and (d / STAGES["c3"][0]).exists():
+        try:
+            spec = load_stage(root, "c2", iter_num)
+            res = load_stage(root, "c3", iter_num)
+        except (FileNotFoundError, ValidationError, ValueError, yaml.YAMLError) as e:
+            errors.append(f"Claim-gate check failed to load c2/c3: {e}")
+        else:
+            assert isinstance(spec, MechanismSpecContract) and isinstance(res, SimResultsContract)
+            acked = (
+                set(load_audit_note(root, iter_num).get("acknowledged_claims", []))
+                if allow_audit_override
+                else set()
+            )
+            errors.extend(check_claim_gates(spec, res, acknowledged_claims=acked))
     return errors
 
 
@@ -314,9 +432,19 @@ def iteration_status(root: Path, iter_num: str) -> dict[str, Any]:
         nxt = NEXT_ACTION["seal"].format(n=iter_num)
     else:
         nxt = NEXT_ACTION["done"]
+    note = load_audit_note(root, iter_num)
     seal_errors = verify_seal(root, iter_num) if sealed else []
+    if sealed and not seal_errors:
+        status_label = note.get("status") or "sealed"
+    elif sealed and seal_errors:
+        status_label = "seal_broken"
+    else:
+        status_label = "open"
     return {
         "iteration": f"iter_{iter_num}",
+        "status": status_label,
+        "audit_note": note.get("path"),
+        "acknowledged_claims": note.get("acknowledged_claims", []),
         "stages": {s: {"present": r.present, "passed": r.passed, "errors": r.errors} for s, r in results.items()},
         "dataset_present": (iter_dir(root, iter_num) / DATASET_NAME).exists(),
         "sealed": sealed,

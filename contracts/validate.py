@@ -1,10 +1,10 @@
 """Gatekeeper CLI for the think-tank pipeline.
 
 Usage (run from anywhere; paths resolve to the repository root):
-    python contracts/validate.py <c1|c2|c3|c4> <ITER> [--require-audited]   # schema + lineage for one stage
+    python contracts/validate.py <c1|c2|c3|c4> <ITER> [--require-audited] [--strict]
     python contracts/validate.py status [ITER]                              # pipeline status / next action
     python contracts/validate.py seal <ITER>                                # freeze a completed iteration
-    python contracts/validate.py verify-seal <ITER>                         # detect edits to a sealed iteration
+    python contracts/validate.py verify-seal <ITER> [--strict]              # detect edits or claim-gate failures
     python contracts/validate.py next-iter                                  # create the next iteration dir
 
 Exit code 0 = pass, 1 = fail.
@@ -30,10 +30,18 @@ def _iter_arg(value: str) -> str:
     return value
 
 
-def cmd_stage(stage: str, iter_num: str, require_audited: bool) -> int:
+def cmd_stage(stage: str, iter_num: str, require_audited: bool, strict: bool) -> int:
     if require_audited and stage != "c1":
         sys.exit("[FAIL] --require-audited applies to c1 only")
-    r = lineage.validate_stage(ROOT, stage, iter_num, require_audited=require_audited)
+    if strict and stage != "c3":
+        sys.exit("[FAIL] --strict applies to c3 or verify-seal only")
+    r = lineage.validate_stage(
+        ROOT,
+        stage,
+        iter_num,
+        require_audited=require_audited,
+        allow_audit_override=not strict,
+    )
     path = f"runs/iter_{iter_num}/{lineage.STAGES[stage][0]}"
     if r.passed:
         print(f"[PASS] {stage.upper()} validated (schema + lineage): {path}")
@@ -54,10 +62,13 @@ def cmd_status(iter_num: str | None, as_json: bool) -> int:
         print(json.dumps(report, indent=2))
         return 0
     for st in report:
-        seal = "sealed" if st["sealed"] else "open"
+        seal = st.get("status", "sealed" if st["sealed"] else "open")
         if st["sealed"] and not st["seal_intact"]:
             seal = "SEAL BROKEN"
         print(f"{st['iteration']}  [{seal}]")
+        if st.get("audit_note"):
+            acked = ", ".join(st.get("acknowledged_claims") or []) or "none"
+            print(f"  note: {st['audit_note']} (acknowledged: {acked})")
         for stage, s in st["stages"].items():
             mark = "PASS" if s["passed"] else ("FAIL" if s["present"] else " -- ")
             print(f"  {stage.upper()} {mark}")
@@ -80,14 +91,21 @@ def cmd_seal(iter_num: str) -> int:
     return 0
 
 
-def cmd_verify_seal(iter_num: str) -> int:
-    errors = lineage.verify_seal(ROOT, iter_num)
+def cmd_verify_seal(iter_num: str, strict: bool) -> int:
+    errors = lineage.verify_seal(ROOT, iter_num, allow_audit_override=not strict)
     if errors:
         print(f"[FAIL] iter_{iter_num} seal check:")
         for e in errors:
             print(f"  - {e}")
         return 1
-    print(f"[PASS] iter_{iter_num} matches its manifest")
+    note = lineage.load_audit_note(ROOT, iter_num)
+    if not strict and note.get("status"):
+        print(
+            f"[PASS] iter_{iter_num} matches its manifest "
+            f"[status: {note['status']}; override in {note['path']}]"
+        )
+    else:
+        print(f"[PASS] iter_{iter_num} matches its manifest")
     return 0
 
 
@@ -124,13 +142,18 @@ def main(argv: list[str]) -> int:
         return 1
     cmd = args[0]
     if cmd in lineage.STAGES and len(args) == 2:
-        return cmd_stage(cmd, _iter_arg(args[1]), "--require-audited" in flags)
+        return cmd_stage(
+            cmd,
+            _iter_arg(args[1]),
+            "--require-audited" in flags,
+            "--strict" in flags,
+        )
     if cmd == "status":
         return cmd_status(_iter_arg(args[1]) if len(args) > 1 else None, "--json" in flags)
     if cmd == "seal" and len(args) == 2:
         return cmd_seal(_iter_arg(args[1]))
     if cmd == "verify-seal" and len(args) == 2:
-        return cmd_verify_seal(_iter_arg(args[1]))
+        return cmd_verify_seal(_iter_arg(args[1]), "--strict" in flags)
     if cmd == "next-iter":
         return cmd_next_iter("--force" in flags)
     if cmd == "new-iter" and len(args) == 2:

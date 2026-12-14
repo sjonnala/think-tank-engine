@@ -1,0 +1,184 @@
+{
+  "run_id": "iter_002",
+  "target_policy_id": "SC_CENTRAL_V500_tau0.025_F20_I1_cf0",
+  "vulnerabilities": [
+    {
+      "type": "cliff_edge",
+      "actor": "planner_leader (leader-selection rule, model_type section 11 steps 5 and 7)",
+      "mechanism": "The selected policy x* has no measurable objective gain over the status quo. SQ is excluded only because it fails K1 (SQ agency Medicaid acceptance 0.6483 < 0.80); x* passes K1 through r_mcd_index = 1 and is otherwise indistinguishable from SQ. Its median J is 0.8000 against J(SQ) = 0.80 by construction, K4 was dropped because no combo reaches a 5% O1 cut, and O1 is slightly worse than SQ (0.6653 vs 0.6635). The choice of V = 500 over V = 0 rests on a 0.004 J gap inside the bootstrap CI: the indistinguishable set I contains V0_tau0.025_F20_I1_cf0 and x*_pars is that V = 0 policy. x* sits first on the Pareto frontier by fiat although the results state it is dominated at 16 seeds, and its metrics are 57-seed medians placed next to 14-seed medians of the other entries (e.g. O4 13.81 vs about 14.9), so frontier comparisons mix seed sets. K2 (CI lower bound <= 0) is easier to pass with fewer seeds, so 16-seed combos face a weaker safety test than the 64-seed shortlist.",
+      "severity": "critical",
+      "evidence": "[LEADER] Tier B: x* median J 0.8000, I = [V500_tau0.025_F20_I1_cf0, V0_tau0.025_F20_I1_cf0], x*_pars = V0_tau0.025_F20_I1_cf0; [CLAIM-1] O1(x*) <= 0.95*O1(SQ) in 0/57 seeds; [CLAIM-3] median O2(x*) - O2(SQ) = 0.06 USD; [CLAIM-18] J_ref(x*) > J_ref(SQ) in 16/32 estate-shock pairs; [PARETO] 'x* is not non-dominated at 16 seeds'; [CH5] SQ acceptance 0.6483; frontier n_seeds 57 for x* vs 14 for every other entry.",
+      "proposed_countermeasure": "Leader rule: when the CI of J(x) - J(x*) contains 0, select the parsimonious member (lowest V, then tau, then O2), and report a policy as an improvement only if the 90% paired CI of J(x) - J(SQ) lies below 0. Build the frontier from one common seed set (all candidates at the same calibrated seeds) and drop the 'x* listed first regardless of dominance' rule. Run K2 at equal seed counts for all compared combos."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "Any actor whose decisions shorten survival of high-need (n=2) cohort members: the planner choosing among levers, agencies triaging acuity, or a payer slowing authorizations",
+      "mechanism": "J scores deaths as improvements. O1 and O3 are shares over surviving C24 member-months and O4 is per surviving member-month, so when frail members die their future unmet hours, outlays and adverse events leave both numerator and denominator. O2 falls with every death. Under SC_PANDEMIC (3x mortality for 6 months), J_ref(x*) is LOWER than in SC_CENTRAL in 11/14 seeds: O2 falls 3-20 USD per household-month (up to 0.08 J) while O4 rises by at most 0.5 per 1000 (about 0.007 J), and in seeds 112 and 115 O4 itself falls because the survivors are healthier. Any lever or follower behaviour that concentrates mortality among high-need members therefore improves the planner's score. The leader optimizes a metric for which excess deaths are a feature.",
+      "severity": "critical",
+      "evidence": "[CLAIM-12 no perverse mortality] FAIL: J_ref(x*, PANDEMIC) >= J_ref(x*, CENTRAL) in 3/14 seeds; [PERVERSE-MORTALITY] seed 111: J_ref 0.7106 vs 0.7846 (O2 118.81 vs 138.78); seed 112: O4 19.978 vs 20.815 (lower under the pandemic); spec section 11 O1/O3/O4 definitions over C24 member-months 'until death'.",
+      "proposed_countermeasure": "Close the survivor-bias loophole in the objective: after a C24 member dies, count each remaining month to t=143 as fully unmet need in O1 (weight omega*H_ADL + (1-omega)*H_oth at the last need level) and as a catastrophic month in O3 if the member was bottom-half income; compute O4 per 1000 C24 members over the fixed horizon (denominator |C24|*120) and add excess deaths vs SQ as a separate hard constraint. Add an invariant: J_ref under SC_PANDEMIC must be >= J_ref under SC_CENTRAL for the same seed and combo."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "home_care_agency (10 agencies) and the planner's K1 metric",
+      "mechanism": "K1 measures the share of agency Medicaid REQUEST hours accepted (step 8b), not whether Medicaid households get care. x* raises acceptance from 0.648 (SQ) to 0.886 via the cost-plus index, yet cohort unmet need does not fall (K4 ratio 0.9968, O1 0.6653 vs 0.6635). Agency aide capacity is fixed in the short run (aides re-choose sector with probability 0.15 per month and the aide pool never grows), so newly accepted Medicaid hours are served by agency aides who would otherwise serve private AG/AG_R clients: an accounting swap from private to public payer that the K1 proxy rewards. The metric can also be satisfied by suppressing its denominator: requests are only the hours left after IP matching, and households facing waitlists drift to GRAY/NONE at their next review, which shrinks requested hours and lifts the acceptance ratio. If requests fall below 1% of authorized Medicaid hours the code sets acceptance = 1.0 and K1 passes outright.",
+      "severity": "high",
+      "evidence": "[CH5] SQ agency Medicaid acceptance 0.6483; x* K1_median_acceptance 0.8856 with K4_median_O1_ratio 0.9968; spec section 11 'if requested < 0.01 * authorized Medicaid hours, set it to 1.0 and flag acceptance_undefined = 1'; pipelines/sim/sim_iter_002.py line 1971 acc_undef rule.",
+      "proposed_countermeasure": "Replace K1 by an outcome constraint: median medicaid_access_rate (delivered/authorized hours of eligible MCD households, counting households that left MCD after a waitlist month as unserved) >= 0.90, plus a no-crowd-out test that unmet need among private AG/AG_R cohort households is not higher than at SQ (paired CI). Remove the acceptance = 1.0 default; treat undefined acceptance as a K1 failure."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "home_care_agency coalition (a majority of the 10 agencies, or a trade association filing cost reports)",
+      "mechanism": "With I_idx = 1 the Medicaid agency rate is cost-plus: r_mcd_t = max(r_base_t, (1 + beta_ben)*max(F, 23.18*(1 + g_t)) + o_hr_med). The two cost inputs are controllable by agencies in practice but exogenous in the sim. (a) o_hr_med is the MEDIAN agency overhead: in reality the state must take it from cost reports, so if 6 of 10 agencies pad reported overhead by D USD/h, every Medicaid agency hour pays D more, a pure transfer with no audit or markup cap in the rule. (b) g_t rises with agency excess demand (Dag - Sag)/Sag, so agencies that ration offered capacity (fewer scheduled shifts per aide) raise g_t, which lifts both their private prices and the indexed Medicaid rate. The index has no ceiling, so Sup_t (fund-financed r_mcd_t - r_base_t per hour) is open-ended. The sim cannot detect this because the true o_hr_k enters the rule and agencies have no reporting action. SC_COLLUSION (markup only) already shows a 5.75% price rise at x*, and its argmin flips to I_idx = 0.",
+      "severity": "high",
+      "evidence": "Spec section 4 Medicaid agency rate rule and o_hr_med definition; agent_classes.home_care_agency has no cost-reporting action; [CLAIM-14] paired price ratio COLLUSION/CENTRAL at x* 1.0575, argmin J under SC_COLLUSION = V500_tau0.025_F20_I0_cf0; x* formal_wage_late 26.57 vs base median 23.18.",
+      "proposed_countermeasure": "Index to an external benchmark the agencies do not report (e.g. the OEWS aide median and a fixed overhead allowance at the A63 midpoint 10 USD/h) instead of agency-reported median overhead; cap annual index growth (e.g. at 1.05x r_base_t); audit cost reports with a clawback on padding. In iter_003 give agencies a reported-overhead action and a capacity-withholding action so the leader is tested against them."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "planner_leader (K3 funding-adequacy constraint and the coarse tau grid)",
+      "mechanism": "K3 (median FA >= 1) can only be met by the estate earmark. Any fund-financed instrument (I_idx = 1 supplement, voucher, credit) with tau = 0 gives FA = 0, so every feasible non-SQ combo carries tau >= 0.025, the lowest nonzero grid point. At x*, Rev is 99.73 USD per household-month against fund outlays of about 0.26 USD per household-month (FA 378.6), so the earmark raises about 378 times what the fund spends. Applied to the 2,000 synthetic households this is about 2.39M USD a year, all from estates above the 2-3M USD exemption (ch1_topdecile_rev_share 1.0). A tau near 0.000066 would satisfy K3 at x*'s outlay. Because O2 is gross and excludes Rev, J does not see the excess tax, the domicile exits it induces (20 per run at tau = 0.025, 36.5 at 0.05) or the accumulating idle fund. The general-revenue backstop G_t already guarantees solvency, so K3 constrains which lever mix is allowed without measuring a real funding risk. An idle earmarked fund of this size also invites capture: a legislature or providers can redirect it to uses the planner never evaluated.",
+      "severity": "high",
+      "evidence": "x* metrics: rev_phm 99.73, ch1_funding_adequacy_FA 378.6, exits_dom 20, ch1_topdecile_rev_share 1.0; V0_tau0.050: FA 1902, exits_dom 36.5; lever_grid tau in {0, 0.025, 0.05}; no tau = 0 combo on the frontier although SQ (tau = 0) passes K3 only via FA = +inf with zero outlay; spec section 6 Fund identity with G_t backstop.",
+      "proposed_countermeasure": "Replace K3 with a band 1.0 <= median FA <= 1.5 (or size tau endogenously as the smallest grid value meeting FA >= 1 under SC_AVOID), use a finer tau grid within the world-state bounds (e.g. {0, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05}), and add the deadweight of the earmark (Rev lost to exits and avoidance, plus an explicit excess-burden term) to J or report it as a constraint so that over-taxation is not free."
+    },
+    {
+      "type": "coalition_defection",
+      "actor": "Top-wealth elder households (W0_h >= W_nat90) and their estate planners",
+      "mechanism": "All earmark revenue comes from estates above the exemption, a small set of households, so the tax base is a coalition of a few hundred actors with a shared exit option. At tau = 0.025, 20 domicile exits per run occur with h_dom drawn from [0, 0.002]; under SC_AVOID (eps_av 0.9) FA at x* drops from 378.6 to 245.1. The defect is hidden only because FA is 378x oversized. Once tau is resized toward the true funding need (previous vulnerability), the same exits and avoidance would push FA below 1 and force the general-revenue backstop, and the exit hazard is linear in tau with no lobbying, trust-planning ramp or anticipation before t = 24. Exits also remove wealthy, mostly self-paying members from the C24 cohort, which changes O1 for reasons unrelated to care delivery.",
+      "severity": "medium",
+      "evidence": "x* ch1_topdecile_rev_share 1.0, exits_dom 20; [CLAIM-10] SC_AVOID median FA(x*) 245.095, SC_ASSET 371.768; spec section 6 domicile exit hazard h_dom*(tau/0.05) applied from t >= 24 only.",
+      "proposed_countermeasure": "After resizing tau, stress it under SC_AVOID with a pre-announcement window (avoidance and exits starting at t = 12 when the earmark is announced, not at commitment) and require K3 to hold there; exclude exited households' months from cohort metrics through a fixed-denominator rule rather than dropping them."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "raas_vendor (single monopoly vendor)",
+      "mechanism": "The voucher's incidence falls mostly on the vendor. At V = 500 households' mean RaaS OOP per subscribed unit falls only from 517.17 to 458.34 USD (58.83) while the mean voucher paid per legitimate claim is 296.54 USD: about 20% pass-through to households, the rest captured by the vendor through its price bandit (vendor_price_mean 510 at x*) and the off-ledger rebate arm, which lets it buy subscriptions that exist mainly to generate claims. The vendor is a monopolist with an exit option, so the planner cannot discipline the price. Vendor margin at x* is 0.347 versus -0.076 at V = 0 (same tau/F/I/c_f, 16 seeds): the voucher turns a loss-making vendor profitable without improving O1, O3 or O4 (CH2 paid hours +0.41 among adopters, AE ratio 0.97).",
+      "severity": "high",
+      "evidence": "[CLAIM-5 voucher incidence with rebates] FAIL: mean RaaS OOP per subscribed unit V=0 517.17, V=500 458.34; mean vpay per legitimate claim 296.54; x* ch3_vendor_margin 0.3467 vs V0_tau0.025_F20_I1_cf0 -0.0760; x* vendor_price_mean 510.0; [CH2] SC_CENTRAL paid-hours change 0.4062.",
+      "proposed_countermeasure": "Tie the voucher to a price reference: pay only for subscriptions priced at or below the vendor's pre-commit (t = 23) price indexed by c_full, or pay a fixed share of price rather than a flat amount; prohibit and audit OOP rebates (treat a detected rebate as fraud for clawback and debarment); report pass-through (household OOP change / vpay) as a constraint >= 0.5."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "raas_vendor (fraud-rate bandit, ghost claims)",
+      "mechanism": "Voucher fraud runs as a one-shot bust-out. The vendor's fr bandit plays fr = 1.0 in 33.8% of post-commit quarters. Claims are paid before audit, and on first detection the 2x clawback covers only the households whose claims were audited and caught, not the other fraudulent claims paid that month or earlier. With 10% audits, about 90% of a ghost wave is kept. Debarment is the only sanction, and it costs the vendor little because 70% of runs end in vendor exit anyway. Result: debarment in 91% of seeds and net leakage equal to 80% of gross fraudulent payments (leak_net 0.093 vs leak_gross 0.117 USD per household-month). The amount is small only because the ghost pool is small; it scales linearly with the number of voucher-eligible non-subscribers, so a larger catchment or a higher V raises the one-shot gain.",
+      "severity": "medium",
+      "evidence": "[CLAIM-13] fr arm shares in SC_CENTRAL [0.331, 0.237, 0.094, 0.338] for (0, 0.25, 0.5, 1.0); x* debarment_rate 0.912, vendor_exit_rate 0.702, leak_gross 0.1174, leak_net 0.0934; spec section 6 clawback scope 'for that household'.",
+      "proposed_countermeasure": "On first detection, claw back 2x the extrapolated fraud (audited fraud rate times all claims paid, full history) rather than only the detected households; pay a household's first voucher claim only after a 1-month verification lag (proof of an installed, active unit); require a vendor performance bond sized to one month of maximum voucher outlay."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "Model structure (aide labour supply calibration) that limits every leader choice",
+      "mechanism": "Aide capacity is hard-wired below need: N_a = ceil(0.6*D0*(1 + slack)/(0.8*140)) with D0 the t=0 need hours and slack in [-0.15, 0.10]. The 0.6 factor is a code constant that is not in the assumption register, and no aide ever enters or leaves after t=0 (except the SC_GRAY_SHOCK removal) while the population ages into need. Aggregate human-care capacity is therefore capped at roughly 64-83% of t=0 need and shrinks relative to need over time. O1 sits near 0.64-0.67 for all 46 frontier combos. K4 (5% O1 cut) is infeasible everywhere and is dropped, so a calibration constant, not policy, decides the coverage frontier. Levers can only reshuffle a fixed pool across AGENCY/IP/GRAY/OUTSIDE (CH6 shows c_f = 8 raises formal headcount 24%, largely by pulling from GRAY and OUTSIDE).",
+      "severity": "high",
+      "evidence": "pipelines/sim/sim_iter_002.py lines 929-930 (d0 = 0.6 * H0[n_need].sum(); N_a = ceil(d0*(1+slack)/(0.8*H_A))); spec section 3 'no aide entry after t=0'; frontier O1 range 0.640-0.665; [LEADER] K4 dropped in Tier A and Tier B; [CH6 SC_CENTRAL] d_head 0.2446.",
+      "proposed_countermeasure": "Register the supply-to-need ratio as an assumption with a range (e.g. [0.5, 1.0]) or anchor it to a King County aide-headcount figure from Agent 1; add monthly aide attrition with entry from a labour pool whose size responds to the formal wage relative to outside options, so that coverage can respond to levers; re-test K4 under both."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "Gray-market aides and households (model gray price clip and frozen kappa_G*)",
+      "mechanism": "The gray market does not clear: p_gray is clipped at 1.6*23.18 = 37.088 USD/h and averages 35.78 at x*, so it is at or near the ceiling for most of the post-commit window and excess gray demand turns into unmet hours rather than a higher price. The gray disutility kappa_G* (about 10.4 USD/h, near the +15 clip) is frozen at its burn-in value. After commitment the gray aide share drifts to 0.428 and the gray hour share to 0.462, above the upper end of the calibration prior (s_tgt <= 0.40) and inside the 40-60% band where CH4 is undecided. SC_GRAY_HIGH calibrates only 10/16 seeds. The x* ranking is not robust to SC_GRAY_SHOCK (rank 8/24). O1 and O3 therefore depend on two modeller clips rather than on a market response.",
+      "severity": "medium",
+      "evidence": "x* p_gray_mean 35.78 vs cap 37.088; kappa_G_star 10.37; sg_mean 0.428; gray_hour_share 0.462; [CALIBRATION SC_GRAY_HIGH] calibrated 10/16, kappa_G* median 4.79; [DECISION ROBUSTNESS] SC_GRAY_SHOCK 8/24 NOT robust.",
+      "proposed_countermeasure": "Widen or remove the p_gray ceiling (test 1.5x the current cap) and report the share of months at the clip; let kappa_G respond to detection and enforcement (or sweep it as an A-parameter) rather than freezing it; add a calibration check that the post-commit gray share stays within the prior range at SQ."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "State budget authority (Medicaid payer)",
+      "mechanism": "x*'s only advantage over SQ is r_mcd_index = 1. SC_MCD_CUT assumes the state cuts the base agency rate 10% at t = 36 but keeps paying the index floor, so x* keeps 0.856 acceptance while SQ falls to 0.137. That is internally inconsistent: a payer cutting rates under budget pressure is the actor most likely to suspend an open-ended cost-plus index at the same time. If the index is suspended mid-horizon (I_idx forced to 0 at t = 60, with or without the base cut), x* reverts to SQ acceptance (0.648, or about 0.14 with the cut), fails K1 and still carries the earmark and voucher costs. The decision then rests on a lever the planner does not control after commitment.",
+      "severity": "high",
+      "evidence": "[CLAIM-16] x* median acceptance under SC_MCD_CUT 0.8562; [CH5] SQ acceptance SC_CENTRAL 0.6483, SC_MCD_CUT 0.1371; spec section 9 SC_MCD_CUT 'the I_idx = 1 cost floor still applies'.",
+      "proposed_countermeasure": "Add a scenario in which the index is suspended at t = 60 (jointly with the base cut), weight it in J_w, and require K1 to hold under it; prefer policies whose access gain does not depend on a single reversible payment rule (e.g. IP-sector capacity, which the state funds at a fixed contract rate)."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "raas_vendor exit rule (absorbing exit after 12 months of losses)",
+      "mechanism": "The voucher lever acts on a market that mostly disappears: the single vendor exits in 70% of x* seeds (69% of all SC_CENTRAL runs) and 12-month retention among cheap adopters is 0 even with zero copay. Whether V = 500 helps or hurts in a given seed depends on the timing of one bandit's exit, which turns the V dimension of the grid into seed noise. That is why V500 and V0 are indistinguishable in I and why the leader's tie-break picks the voucher. The policy keeps the fraud and incidence exposure of a 500 USD voucher for a service that usually ceases to exist.",
+      "severity": "medium",
+      "evidence": "x* vendor_exit_rate 0.702, ch3_retention12 0.0; [CH3] vendor exit share SC_CENTRAL all runs 0.687, SC_CH3_COPAY0 retention12 0.0000; [CLAIM-15 vendor-exit resilience] FAIL 20/32 exited; [LEADER] I contains V0 and V500.",
+      "proposed_countermeasure": "Make the voucher conditional (paid only while the vendor has been active and audited for 12 months, or phased in only after the vendor's break-even is shown), and in iter_003 add a second vendor or an entry rule so that exit does not delete the instrument; report J conditional on vendor survival."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "Calibration filter and reproducibility audit (Agent 3 outputs)",
+      "mechanism": "Reproducibility check passes: 03_sim_results.spec_sha256 (2fa5a9a6...dc2f) equals the SHA-256 of 02_mechanism_spec.yaml, seeds_run equals sweep_grid.seeds 101..164, and 16 Tier F re-runs were bitwise identical. Remaining risk is selection: seeds 110 and 113 are excluded as uncalibrated in 14 of 15 scenarios, and SC_GRAY_HIGH loses 6/16 seeds. Because calibration depends on burn-in gray share and labour-market tightness, the excluded seeds are systematically the tight-labour or high-gray worlds, exactly where coverage policy matters most. Leader statistics are conditioned on the easier worlds.",
+      "severity": "low",
+      "evidence": "spec_sha256 2fa5a9a6409c62dfec3027adcfa47d545ae251b932b0d99c890cf19fed67dc2f matches sha256sum of runs/iter_002/02_mechanism_spec.yaml; [CALIBRATION SC_CENTRAL] uncalibrated [110, 113, 127, 133, 134, 145, 157]; [CALIBRATION SC_GRAY_HIGH] uncalibrated [102, 105, 108, 109, 110, 116]; [CODE] Tier F re-runs bitwise identical.",
+      "proposed_countermeasure": "Report every leader statistic on all seeds alongside the calibrated subset and flag any decision that changes; log which calibration criterion each excluded seed failed."
+    }
+  ],
+  "next_iter_shocks": [
+    {
+      "parameter": "r_mcd_index_suspension",
+      "value": 0,
+      "onset_step": 60,
+      "rationale": "Force I_idx = 0 from t = 60 (alone and jointly with the SC_MCD_CUT 0.9 base-rate multiplier from t = 36) to test whether x*'s K1 advantage survives a payer that suspends the cost-plus index. Uses the existing r_mcd_index lever."
+    },
+    {
+      "parameter": "agency_reported_overhead_padding",
+      "value": 0.3,
+      "onset_step": 24,
+      "rationale": "Give each agency a reported-overhead action o_rep_k = o_hr_k*(1 + pad), pad in {0, 0.1, 0.2, 0.3} by bandit (zone-joint under SC_COLLUSION); the index uses the median of o_rep_k; cost-report audit probability per agency-quarter with clawback of padded supplement. Also add a capacity-withholding arm that lowers offered Sag to inflate g_t. Needs new model variables (reported overhead, audit probability) not in the world state."
+    },
+    {
+      "parameter": "funding_adequacy_upper_bound",
+      "value": 1.5,
+      "rationale": "Replace K3 (FA >= 1) with 1.0 <= median FA <= 1.5 and refine the tau grid inside the existing world-state bounds [0, 0.05], e.g. {0, 0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05}, so the earmark is sized to outlay instead of being 378x oversized. Uses the existing estate_transfer_care_earmark_pct lever."
+    },
+    {
+      "parameter": "aide_supply_need_ratio",
+      "value": 0.9,
+      "rationale": "The code constant 0.6 in N_a = ceil(0.6*D0*(1+slack)/(0.8*140)) is unregistered and caps coverage. Make it an A-parameter sampled over [0.5, 1.0] (0.9 as the stress arm) or anchor it to a King County aide-headcount figure. Needs a new world-state variable if anchored to data (none exists in 01_world_state.json); otherwise a new assumption-register entry."
+    },
+    {
+      "parameter": "aide_monthly_attrition_hazard",
+      "value": 0.03,
+      "onset_step": 0,
+      "rationale": "Stress value, not an estimate: each aide leaves with prob 0.03/month and is replaced by an entrant from a labour pool whose entry probability rises with (formal wage - outside wage), so formal headcount can respond to levers and erode without them. Needs a new world-state variable (aide turnover/entry) that does not exist in 01_world_state.json."
+    },
+    {
+      "parameter": "cohort_mortality_accounting",
+      "value": "post_death_months_full_unmet_fixed_O4_denominator",
+      "rationale": "After a C24 member dies, count each remaining month to t=143 as fully unmet in O1 and as catastrophic in O3 (if bottom-half income); compute O4 per |C24|*120 member-months. Add an invariant that J_ref(SC_PANDEMIC) >= J_ref(SC_CENTRAL) per seed and combo. Objective rule only; no new world-state variable."
+    },
+    {
+      "parameter": "voucher_clawback_scope",
+      "value": "extrapolated_all_paid_claims",
+      "multiplier": 2.0,
+      "rationale": "On first detection the vendor repays 2x (audited fraud rate in the detection month times all voucher claims ever paid), not only the detected households. Replaces the fixed design A73; no new world-state variable."
+    },
+    {
+      "parameter": "voucher_payment_lag_months",
+      "proposed_lever": true,
+      "value": 1,
+      "rationale": "New lever in {0, 1, 2}: a household's voucher claims are paid only after the unit has been verified active for this many months, so ghost claims are audited before payment. Not in the world-state tunable_levers."
+    },
+    {
+      "parameter": "voucher_price_reference_cap",
+      "proposed_lever": true,
+      "value": 1.0,
+      "rationale": "New lever: voucher paid only if p_Rt <= cap * p_R at t=23 (pre-commit price, indexed to c_full changes); OOP rebates treated as fraud for clawback. Targets the 20% pass-through in CLAIM-5. Not in the world-state tunable_levers."
+    },
+    {
+      "parameter": "leader_selection_rule",
+      "value": "parsimony_within_I_and_significant_gain_vs_SQ_common_seed_frontier",
+      "rationale": "When the 90% CI of J(x) - J(x*) contains 0, choose the parsimonious member (lowest V, tau, then O2); declare an improvement only if the CI of J(x) - J(SQ) lies below 0; build the Pareto frontier and K2 from one common calibrated seed set. Spec rule; no new world-state variable."
+    },
+    {
+      "parameter": "medicaid_access_constraint_metric",
+      "value": "medicaid_access_rate_ge_0.90_and_no_private_crowd_out",
+      "rationale": "Replace K1 (acceptance of request hours, with acceptance := 1.0 when requests vanish) by delivered/authorized hours of eligible MCD households (waitlist leavers counted unserved) >= 0.90 plus a paired test that unmet need of private AG/AG_R cohort households is not higher than at SQ. Uses existing model outputs; no new world-state variable."
+    },
+    {
+      "parameter": "p_gray_cap",
+      "multiplier": 1.5,
+      "rationale": "Raise the gray price ceiling from 1.6*23.18 = 37.088 to 1.5x that (55.63 USD/h) and report the share of months at the clip; tests whether the gray market's failure to clear drives O1. Modelling constant; no new world-state variable."
+    },
+    {
+      "parameter": "kappa_G_star",
+      "multiplier": 0.5,
+      "onset_step": 48,
+      "rationale": "Halve the frozen gray disutility at t = 48 (e.g. platform-mediated gray work lowers search and legal cost) to test x*, which is not robust to SC_GRAY_SHOCK (rank 8/24), against a gray-sector expansion rather than a contraction. Calibration constant; no new world-state variable."
+    }
+  ]
+}
