@@ -154,3 +154,74 @@ def test_real_iter_001_still_valid():
     """The committed iter_001 artifacts must keep passing after contract changes."""
     assert lineage.validate_stage(ROOT, "c1", "001", require_audited=True).errors == []
     assert lineage.validate_stage(ROOT, "c2", "001").errors == []
+
+
+def test_release_blocker_blocks_c3_seal_and_verify_seal(repo):
+    s = spec()
+    s["invariants_to_assert"].append("[CLAIM-12 no perverse mortality] Release blocker: must pass.")
+    r = results()
+    r["anomalies"].append("[CLAIM-12 no perverse mortality] FAIL: 3 violations.")
+    d = write_iteration(repo, c2=s, c3=r)
+
+    assert any("CLAIM-12" in e for e in errors(repo, "c3"))
+    assert _cli(repo, "c3", "001").returncode == 1
+    assert _cli(repo, "seal", "001").returncode == 1
+    assert not lineage.is_sealed(repo, "001")
+
+    # Even if a manifest were written manually, verify-seal catches the failing release blocker.
+    entries = [f"{digest}  {name}" for name, digest in lineage.manifest_entries(d).items()]
+    (d / lineage.MANIFEST_NAME).write_text("\n".join(entries) + "\n", encoding="utf-8")
+    assert _cli(repo, "verify-seal", "001").returncode == 1
+
+
+def test_multiclause_unverified_claim_blocks_c3_seal_and_verify_seal(repo):
+    r = results()
+    r["anomalies"].append(
+        "[CLAIM-38 no Goodhart] PASS: K1 ok; J_ref(AUTH_CUT) >= J(CENTRAL) in most seeds for 0/14 members."
+    )
+    d = write_iteration(repo, c3=r)
+
+    assert any("CLAIM-38" in e for e in errors(repo, "c3"))
+    assert _cli(repo, "seal", "001").returncode == 1
+    entries = [f"{digest}  {name}" for name, digest in lineage.manifest_entries(d).items()]
+    (d / lineage.MANIFEST_NAME).write_text("\n".join(entries) + "\n", encoding="utf-8")
+    assert _cli(repo, "verify-seal", "001").returncode == 1
+
+
+def test_audit_note_override_and_strict_mode(repo):
+    s = spec()
+    s["invariants_to_assert"].append("[CLAIM-12 no perverse mortality] Release blocker: must pass.")
+    r = results()
+    r["anomalies"].extend([
+        "[CLAIM-12 no perverse mortality] FAIL: 89 violations.",
+        "[CLAIM-38 no Goodhart] PASS: K1 ok; J_ref >= J for 0/14 members.",
+    ])
+    d = write_iteration(repo, c2=s, c3=r)
+    (repo / "runs" / "iter_001_AUDIT_NOTE.md").write_text(
+        "---\niteration: iter_001\nstatus: sealed_with_known_blocker_claim12\n"
+        "acknowledged_claims:\n  - CLAIM-12\n  - CLAIM-38\n---\n# Note\n",
+        encoding="utf-8",
+    )
+    # Audit note never bypasses `seal` on an unsealed iteration.
+    assert _cli(repo, "seal", "001").returncode == 1
+
+    # On an already-sealed iteration, acknowledged claims pass default checks, while --strict still fails.
+    entries = [f"{digest}  {name}" for name, digest in lineage.manifest_entries(d).items()]
+    (d / lineage.MANIFEST_NAME).write_text("\n".join(entries) + "\n", encoding="utf-8")
+    assert _cli(repo, "verify-seal", "001").returncode == 0
+    assert _cli(repo, "c3", "001").returncode == 0
+    assert _cli(repo, "verify-seal", "001", "--strict").returncode == 1
+    assert _cli(repo, "c3", "001", "--strict").returncode == 1
+    st = lineage.iteration_status(repo, "001")
+    assert st["status"] == "sealed_with_known_blocker_claim12"
+    assert st["acknowledged_claims"] == ["CLAIM-12", "CLAIM-38"]
+
+
+def test_real_iter_005_seal_and_status_metadata():
+    assert lineage.verify_seal(ROOT, "005") == []
+    strict_errs = lineage.verify_seal(ROOT, "005", allow_audit_override=False)
+    assert any("CLAIM-12" in e for e in strict_errs)
+    assert any("CLAIM-38" in e for e in strict_errs)
+    st = lineage.iteration_status(ROOT, "005")
+    assert st["status"] == "sealed_with_known_blocker_claim12"
+    assert st["audit_note"] == "runs/iter_005_AUDIT_NOTE.md"

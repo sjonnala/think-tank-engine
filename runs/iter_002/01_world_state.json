@@ -1,0 +1,290 @@
+{
+  "run_id": "iter_002",
+  "domain": "Wealth Transfer + Domestic Elder-Care RaaS in Seattle, WA",
+  "epistemic_status": "audited",
+  "sources": [
+    {
+      "source_id": "fed_dfa_2026",
+      "publisher": "Board of Governors of the Federal Reserve System (Distributional Financial Accounts)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Central bank statistical release (vintage 2026:Q2 in raw CSV); no commercial or advocacy stake in elder-care or RaaS. Caveat: DFA is model-based (Z.1 aggregates allocated using triennial SCF distributions, interpolated quarterly) and is revised, so point estimates carry unpublished estimation error. National, not Seattle-specific."
+    },
+    {
+      "source_id": "census_acs_king_county",
+      "publisher": "U.S. Census Bureau ACS 5-Year Estimates (via Esri Living Atlas FeatureServer) & TIGERweb",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Federal statistical survey; no stake in the outcome. Caveats: ACS vintage not recorded by the ingest (nominal dollars of an unstated 5-year window); values are tract-level medians top-coded at 250,001; 63 of 494 tracts have suppressed 65+ medians; statistics are unweighted across tracts and measure income, not wealth. Covers all of King County, not Seattle city only."
+    },
+    {
+      "source_id": "bls_oews_seattle_2025",
+      "publisher": "U.S. Bureau of Labor Statistics (OEWS May 2024/2025, Seattle-Tacoma-Bellevue MSA, SOC 31-1120)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Federal employer payroll survey; no stake in the outcome. Caveats: wage figures are hard-coded constants in the ingest script with no raw OEWS file in the repo and an ambiguous vintage (May 2024 or 2025), so they were not verified by this audit. Excludes self-employed, gray-market and unpaid family caregivers. Auditor (iter_002): its mean (22.85) contradicts the verified OEWS May 2025 mean (23.80) for the same occupation and area; only the median (23.18) matches."
+    },
+    {
+      "source_id": "carescout_cost_of_care_2025",
+      "publisher": "CareScout / Genworth Cost of Care Survey (WA / Seattle MSA)",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "commercial_stake",
+      "cui_bono_note": "Benefits a long-term-care insurance and care-navigation business: a high perceived out-of-pocket cost of care supports demand for LTC insurance and paid navigation. The survey prices licensed-agency rates, not private-hire or informal care, so it sits at the high end. A high human-care baseline also flatters RaaS substitution economics."
+    },
+    {
+      "source_id": "raas_industry_projections_2026",
+      "publisher": "Domestic Elder-Care Robotics & RaaS Market Benchmarks (2024-2026)",
+      "source_type": "projection",
+      "incentive_bias": "commercial_stake",
+      "cui_bono_note": "Benefits robotics vendors and their investors, who gain from believed claims of high caregiver-hour substitution and low subscription cost, and who understate maintenance, SLA, liability and churn costs. The publisher is unnamed (no report, URL or document in the repo) and its values are hard-coded in the ingest script, so this is effectively an unattributed placeholder."
+    },
+    {
+      "source_id": "wa_dshs_hcs_rates_2026",
+      "publisher": "Washington State DSHS, Aging and Long-Term Support Administration (All HCS Rates, current as of 2026-07-01)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Administrative rate schedule published by the Medicaid payer; it records what the state actually pays, not a forecast. The payer has a fiscal stake in low rates, but a published schedule is a fact, not a claim. URL https://www.dshs.wa.gov/sites/default/files/ALTSA/msd/documents/All_HCS_Rates.pdf accessed 2026-12-13."
+    },
+    {
+      "source_id": "bls_oews_seattle_may2025",
+      "publisher": "U.S. Bureau of Labor Statistics, OEWS May 2025, Seattle-Tacoma-Bellevue MSA (area 0042660)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Federal employer payroll survey; no stake in the outcome. Excludes self-employed, household-hired and unpaid family caregivers. URL https://data.bls.gov/oes/#/area/0042660/2025 accessed 2026-12-13."
+    },
+    {
+      "source_id": "seattle_ols_min_wage_2026",
+      "publisher": "City of Seattle Office of Labor Standards (memo dated 2025-09-30)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Statutory wage floor set by CPI-W indexation; a legal fact, not an estimate. Applies within Seattle city limits only. URL https://www.seattle.gov/documents/Departments/LaborStandards/Memo_2026_Seattle_MW_Increase.pdf accessed 2026-12-13."
+    },
+    {
+      "source_id": "seiu775_cdwa_ta_2025_2027",
+      "publisher": "SEIU 775 (union) summary of the 2025-2027 Consumer Direct Care Network Washington tentative agreement",
+      "source_type": "advocacy_or_media",
+      "incentive_bias": "political_advocacy",
+      "cui_bono_note": "The union that negotiated the contract publishes the wage table; it benefits from members and legislators believing wages rose. The figures are contract terms, but this is a tentative-agreement summary, not the ratified CBA. URL https://seiu775.org/cdwata2025/ accessed 2026-12-13. Auditor (iter_002): re-tagged empirical_secondary -> advocacy_or_media; a union web summary of an unratified tentative agreement is an interested party's publication, not a primary contract or state budget document. Promotable if matched to the ratified CBA or OFM/DSHS rate documents."
+    },
+    {
+      "source_id": "kim_2021_pca_nonagency_acs",
+      "publisher": "Kim, J.J. (2021), Innovation in Aging, doi:10.1093/geroni/igab049 (ACS 2014-2018 microdata)",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Peer-reviewed academic estimate from federal survey microdata; no commercial stake. National, a share of WORKERS not of paid HOURS, 2014-2018 vintage, and the author notes ACS likely undercounts household employees. URL https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8719739/ accessed 2026-12-13."
+    }
+  ],
+  "hard_invariants": {
+    "king_county_tract_median_hh_income_usd": {
+      "min": 25083.0,
+      "max": 250001.0,
+      "mean": 131427.2449,
+      "median": 126203.5,
+      "p90": 195620.9,
+      "distribution": "right_skewed_empirical",
+      "unit": "usd_per_year",
+      "source_id": "census_acs_king_county",
+      "is_skewed_domain": true
+    },
+    "king_county_tract_median_hh_income_65plus_usd": {
+      "min": 13523.0,
+      "max": 250001.0,
+      "mean": 84732.4269,
+      "median": 80938.0,
+      "p90": 131198.0,
+      "distribution": "right_skewed_empirical",
+      "unit": "usd_per_year",
+      "source_id": "census_acs_king_county",
+      "is_skewed_domain": true
+    },
+    "us_boomer_plus_silent_networth_share_pct": {
+      "min": 63.12,
+      "max": 63.12,
+      "distribution": "empirical_point_estimate",
+      "unit": "percent_of_us_household_net_worth",
+      "source_id": "fed_dfa_2026",
+      "is_skewed_domain": true
+    },
+    "us_top10pct_networth_share_pct": {
+      "min": 68.92,
+      "max": 68.92,
+      "distribution": "empirical_point_estimate",
+      "unit": "percent_of_us_household_net_worth",
+      "source_id": "fed_dfa_2026",
+      "is_skewed_domain": true
+    },
+    "us_bottom50pct_networth_share_pct": {
+      "min": 2.3,
+      "max": 2.3,
+      "distribution": "empirical_point_estimate",
+      "unit": "percent_of_us_household_net_worth",
+      "source_id": "fed_dfa_2026",
+      "is_skewed_domain": true
+    },
+    "wa_medicaid_home_care_agency_rate_usd_per_hour": {
+      "min": 45.24,
+      "max": 45.24,
+      "distribution": "administrative_point_value_effective_2026_07_01",
+      "unit": "usd_per_hour",
+      "source_id": "wa_dshs_hcs_rates_2026",
+      "is_skewed_domain": false
+    },
+    "wa_medicaid_individual_provider_cde_rate_usd_per_hour": {
+      "min": 39.64,
+      "max": 39.64,
+      "distribution": "administrative_point_value_effective_2026_07_01",
+      "unit": "usd_per_hour",
+      "source_id": "wa_dshs_hcs_rates_2026",
+      "is_skewed_domain": false
+    },
+    "seattle_msa_home_care_aide_wage_oews_may2025_usd": {
+      "min": 23.18,
+      "max": 23.18,
+      "median": 23.18,
+      "distribution": "published_median_point_estimate_p10_p90_not_harvested",
+      "unit": "usd_per_hour",
+      "source_id": "bls_oews_seattle_may2025",
+      "is_skewed_domain": true
+    },
+    "seattle_msa_competing_low_wage_occupation_median_usd_per_hour": {
+      "min": 18.82,
+      "max": 25.0,
+      "median": 21.26,
+      "distribution": "range_of_three_occupation_medians_35-3023_41-2011_31-1131_unweighted_middle_value",
+      "unit": "usd_per_hour",
+      "source_id": "bls_oews_seattle_may2025",
+      "is_skewed_domain": true
+    },
+    "seattle_minimum_wage_2026_usd_per_hour": {
+      "min": 21.3,
+      "max": 21.3,
+      "distribution": "statutory_point_value_effective_2026_01_01",
+      "unit": "usd_per_hour",
+      "source_id": "seattle_ols_min_wage_2026",
+      "is_skewed_domain": false
+    }
+  },
+  "uncertain_priors": {
+    "seattle_annual_inhome_care_cost_usd": {
+      "min": 63333.33,
+      "max": 172500.0,
+      "mean": 104000.0,
+      "median": 102960.0,
+      "p90": 113000.0,
+      "distribution": "triangular",
+      "unit": "usd_per_year",
+      "source_id": "carescout_cost_of_care_2025",
+      "is_skewed_domain": true
+    },
+    "raas_mobile_unit_monthly_subscription_usd": {
+      "min": 50.0,
+      "max": 1000.0,
+      "mean": 275.0,
+      "median": 250.0,
+      "p90": 450.0,
+      "distribution": "lognormal",
+      "unit": "usd_per_month",
+      "source_id": "raas_industry_projections_2026",
+      "is_skewed_domain": true
+    },
+    "raas_caregiver_hours_substitution_ratio": {
+      "min": 0.0,
+      "max": 0.9,
+      "mean": 0.25,
+      "median": 0.22,
+      "p90": 0.4,
+      "distribution": "beta",
+      "unit": "fraction_of_human_care_hours",
+      "source_id": "raas_industry_projections_2026",
+      "is_skewed_domain": false
+    },
+    "wa_individual_provider_hourly_wage_usd": {
+      "min": 22.63,
+      "max": 27.44,
+      "distribution": "contract_wage_steps_base_2026_01_to_top_2027_01",
+      "unit": "usd_per_hour",
+      "source_id": "seiu775_cdwa_ta_2025_2027",
+      "is_skewed_domain": false
+    },
+    "personal_care_aide_nonagency_worker_share": {
+      "min": 0.2187,
+      "max": 0.2399,
+      "distribution": "acs_2014_2018_weighted_point_estimates_likely_undercount",
+      "unit": "fraction_of_pca_workers",
+      "source_id": "kim_2021_pca_nonagency_acs",
+      "is_skewed_domain": false
+    },
+    "seattle_msa_home_care_aide_hourly_wage_usd": {
+      "min": 19.32,
+      "max": 25.82,
+      "median": 23.18,
+      "p90": 25.82,
+      "distribution": "unverified_wage_band_p10_p90_truncated_at_p90",
+      "unit": "usd_per_hour",
+      "source_id": "bls_oews_seattle_2025",
+      "is_skewed_domain": true
+    }
+  },
+  "tunable_levers": {
+    "raas_means_tested_voucher_usd_per_month": {
+      "min": 0.0,
+      "max": 500.0,
+      "unit": "usd_per_month",
+      "source_id": "raas_industry_projections_2026",
+      "is_skewed_domain": false
+    },
+    "estate_transfer_care_earmark_pct": {
+      "min": 0.0,
+      "max": 0.05,
+      "unit": "fraction_of_transferred_estate_above_exemption",
+      "source_id": "fed_dfa_2026",
+      "is_skewed_domain": false
+    },
+    "human_caregiver_wage_floor_usd_per_hour": {
+      "min": 20.0,
+      "max": 35.0,
+      "unit": "usd_per_hour",
+      "source_id": "bls_oews_seattle_2025",
+      "is_skewed_domain": false
+    },
+    "r_mcd_index": {
+      "min": 0.0,
+      "max": 1.0,
+      "distribution": "binary_indicator",
+      "unit": "indicator_0_1_medicaid_rate_indexed_to_formal_cost",
+      "source_id": "wa_dshs_hcs_rates_2026",
+      "is_skewed_domain": false
+    },
+    "formal_hour_credit_usd": {
+      "min": 0.0,
+      "max": 8.0,
+      "distribution": "continuous_policy_range",
+      "unit": "usd_per_delivered_agency_or_medicaid_hour",
+      "source_id": "wa_dshs_hcs_rates_2026",
+      "is_skewed_domain": false
+    }
+  },
+  "counter_hypotheses": [
+    "CH1 (Wealth-transfer timing and concentration mismatch): The Boomer+Silent net-worth share (63.12%) is not a care-funding pool. US net worth is concentrated (top 10% hold 68.92%, bottom 50% hold 2.30%) and held mostly in housing and retirement accounts. The median King County 65+ household (tract-median 65+ income median of $80,938) will pay for care from income, home-equity extraction or Medicaid spend-down years before any estate passes. An estate-transfer care earmark therefore collects mostly from top-decile estates, arrives after the care need, and does almost nothing for median households. Falsified if, in a measured King County 65+ panel, at least 50% of households that need paid care can fund at least 12 months of agency care from liquid non-housing, non-retirement assets without Medicaid spend-down, or if at least 50% of earmark revenue would come from estates outside the national top wealth decile.",
+    "CH2 (ADL non-substitutability and acuity complementarity): Most paid home-care hours are hands-on help with activities of daily living (bathing, toileting, transfers, dressing). Current domestic robots cannot perform these safely or within licensing and liability rules. RaaS mainly substitutes monitoring and companionship time, which is low-wage or unpaid already, and its alerts generate more human visits. Net substitution of paid aide hours is therefore near zero or negative, not the 0.22 median the vendor projects. Falsified if a controlled deployment (randomized, or matched with comparison clients) of at least 12 months shows at least a 10% reduction in paid aide hours per client with no worse falls, hospitalizations or ER visits. Supported if the reduction is under 5% or paid hours rise.",
+    "CH3 (Behavioral inertia and unit-economics collapse): Elder uptake of in-home robots is limited by privacy aversion, low technology tolerance, cognitive decline and family gatekeeping. Retention also decays when hardware fails or the user's condition changes. Full cost of ownership (maintenance, SLA staffing, remote-operator labor, insurance and liability, device replacement) pushes sustainable pricing above the vendor-claimed $100-500/month band, so a means-tested voucher capped at $500/month buys low, churning utilization. Falsified if, among voucher-eligible households offered a subscription at or below $50/month, 12-month active retention is at least 50% and the vendor's audited gross margin is positive at that price. Supported if retention is under 30% even at zero out-of-pocket cost, or if break-even price exceeds $500/month.",
+    "CH4 (Gray-market share is a model artefact): iter_001 put 97% of paid hours in an unregulated gray sector, but ACS microdata put household employees plus independent contractors at about 22-24% of personal care aides nationally (Kim 2021), and Washington pays most Medicaid in-home care through a unionised individual-provider employer at a published rate. If the true non-agency share of paid hours is under 40%, the iter_001 finding that the wage floor is inert is an artefact of the gray-wage peg, not a property of the policy. Falsified if a King County measure of paid home-care hours (e.g. a household survey or payroll-tax match) shows at least 60% of paid hours outside agencies and the CDE.",
+    "CH5 (The Medicaid access cliff is a calibration artefact): iter_001 sampled the Medicaid agency base rate from [33, 40] USD/h, but DSHS pays home care agencies $45.24/h (T1019, rates as of 2026-07-01). At that rate agencies whose unit cost is near (1+benefits)*23.18 + overhead (~39 USD/h) accept Medicaid clients, so near-zero acceptance should not occur without a rate cut. Falsified if, at the published rate, King County agencies still report waitlisting most authorised Medicaid hours (e.g. DSHS unserved-hours data).",
+    "CH6 (Outside-option squeeze, not the Medicaid rate, limits aide supply): In May 2025 the Seattle MSA home-care aide median ($23.18/h, OEWS) sat $1.92/h above the cashier median ($21.26), $1.82/h below the nursing-assistant median ($25.00), and $1.88/h above Seattle's 2026 statutory minimum ($21.30, a later vintage). With so little premium for harder, certified work, a higher Medicaid agency rate (CH5) or a per-hour formal credit flows into agency margins or authorised hours but does not enlarge the aide workforce unless aide pay rises relative to retail, fast-food and CNA pay. Falsified if, within 12 months of a Medicaid agency-rate increase of at least 5%, King County home-care aide employment rises at least 5% while the aide-to-cashier median wage ratio is unchanged (within 2%). Supported if employment stays flat (under 1% growth) unless that ratio rises."
+  ],
+  "dataset_path": "runs/iter_002/01_dataset.parquet",
+  "checksum_sha256": "a175d354ee745e7dfcba077994d79d1feb20b5b6d9ef3dd6c6e1d7a523fe16d8",
+  "audit_notes": [
+    "Agent 1 (iter_002): iter_001 audited buckets carried forward unchanged; new figures harvested on 2026-12-13 by browser/page fetch because the ETL proxy blocks these hosts; each figure's table cell is recorded in the parquet 'harvest_provenance' metadata. OEWS May 2025 percentiles (p10/p90) were not harvested.",
+    "Gate 1.5 (iter_002): parquet sha256 re-checked and matches checksum_sha256; iter_001 buckets, sources and CH1-CH3 confirmed carried forward byte-identical; harvested values match the ingest HARVEST table and parquet harvest_provenance (arithmetic 11.31*4=45.24 and 9.91*4=39.64 checked). Values not re-fetched (no network in this gate).",
+    "DEMOTED seattle_msa_home_care_aide_hourly_wage_usd hard_invariants -> uncertain_priors: hard-coded constants with no raw OEWS file and ambiguous vintage, and its mean 22.85 contradicts the verified OEWS May 2025 mean 23.80; mean removed (it also sat below the median, implausible for wages). min 19.32 and p90/max 25.82 remain unverified; max equals p90, so the band is truncated at p90 and is not the support. Not widened, for lack of a verified basis.",
+    "seattle_msa_home_care_aide_wage_oews_may2025_usd: re-flagged is_skewed_domain true (wages are an income domain); Agent 1's false flag let a mean through with no p90. The mean 23.80 is removed and recorded here, and since mean > median the distribution is right-skewed. The interval [23.18, 23.80] mixed a median and a mean and was not a distribution range, so it is now a point estimate of the published median (23.18). GAP: OEWS May 2025 p10/p25/p75/p90 not harvested; do not infer dispersion from this metric.",
+    "seattle_msa_competing_low_wage_occupation_median_usd_per_hour: re-flagged is_skewed_domain true. Its 'median' (21.26, cashiers) is the middle of three occupation medians, unweighted by employment (49,190 / 30,470 / 16,530), and the bounds span occupation medians, not individual wages. The occupation set (35-3023, 41-2011, 31-1131) is an analyst choice of outside options, not a measurement.",
+    "Geography/vintage mismatch: OEWS figures are May 2025 Seattle-Tacoma-Bellevue MSA, but the $21.30 minimum wage is 2026 and binds only inside Seattle city limits (the fast-food MSA median 18.82 is below it). ACS covers all of King County and Kim 2021 is national. The domain label 'Seattle, WA' overstates locality.",
+    "RE-TAGGED seiu775_cdwa_ta_2025_2027 source_type empirical_secondary -> advocacy_or_media (incentive_bias political_advocacy unchanged); its metric is already in uncertain_priors. Removed the 'median' 23.54 from wa_individual_provider_hourly_wage_usd: it is the 2026-07-01 base step, not a median of IP wages. GAP: the distribution of IPs across career-hour steps is unknown. The [22.63, 27.44] bounds also mix dates (base 2026-01 to top step 2027-01).",
+    "wa_medicaid_*_rate metrics kept in hard_invariants: a published DSHS schedule records what the payer pays (payer has a fiscal stake in low rates, but the schedule is a fact). Treat as the t=0 base T1019 unit rate effective 2026-07-01, not as constant over the horizon; any add-ons (travel, training, admin) are not captured. Cross-check: the CareScout median $102,960/yr implies about $45.0/h at 44 h/week, close to the $45.24 Medicaid agency rate.",
+    "personal_care_aide_nonagency_worker_share kept in uncertain_priors: [0.2187, 0.2399] are national 2014-2018 point estimates of the share of WORKERS, which the author says is likely an undercount, not the King County share of paid HOURS. These bounds do not represent the uncertainty on the hours share; the modeler should run a wider sensitivity range and say so.",
+    "Levers: human_caregiver_wage_floor_usd_per_hour lower bound 20.0 is below the 2026 Seattle statutory minimum 21.30, so floors in [20, 21.30) are legally inert inside the city. Bounds were left unchanged (a lever-design call for Agent 2). The source_ids on r_mcd_index and formal_hour_credit_usd (wa_dshs_hcs_rates_2026) are nominal anchors: DSHS does not publish these policy ranges, which come from the iter_001 red-team proposal.",
+    "CH5 relies on an unsourced agency unit-cost estimate ((1+benefits)*23.18 + overhead, about $39/h); treat it as an assumption, not a measurement. CH4 leaves a 40-60% non-agency hours band in which it is neither supported nor falsified. Added CH6 (outside-option squeeze) built from the harvested OEWS and minimum-wage figures."
+  ]
+}
