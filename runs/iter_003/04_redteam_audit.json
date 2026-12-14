@@ -1,0 +1,174 @@
+{
+  "run_id": "iter_003",
+  "target_policy_id": "SC_CENTRAL_V250_tau0.015_F35_I0_cf0_L0_cap2",
+  "vulnerabilities": [
+    {
+      "type": "cliff_edge",
+      "actor": "Leader (planner) and its selection rule",
+      "mechanism": "The target is chosen only because hard constraint K4 (median O1(x)/O1(SQ) <= 0.95) makes SQ infeasible. On the planner's own scalarization the target is far WORSE than SQ: J 1.1825 vs J(SQ) 0.80, because O2 rises from 177.40 to 279.60 USD per household-month (+102, +58%) in exchange for a 5.7% cut in O1 (0.8009 -> 0.7554). By the spec's stated exchange rate (1 USD/hh-month = 1% relative O1 cut) that is about 18x over-payment. Feasibility itself is marginal: the target passes K4 at median 0.9441 against 0.95, while at the seed level the same 5% cut is reached in only 30 of 53 seeds for the indistinguishable x_rec (CLAIM-1). All 7 frontier entries sit at F = 35, the upper bound of the floor lever, so the frontier is truncated by the lever box rather than by an interior optimum. O1 also counts every post-death month of the 965 cohort deaths as fully unmet, which compresses O1 ratios toward 1 and forces the leader to the floor's bound to clear K4. Small changes in the O1 accounting, the K4 threshold or the seed set flip the decision between 'buy coverage at any price' and 'keep SQ'.",
+      "severity": "critical",
+      "evidence": "anomalies[33] LEADER final: J(x_rec)-J(SQ) paired median 0.3994, 90% CI [0.3669, 0.4307], SQ infeasible only by K4; anomalies[93] SQ O1 0.8009, O2 177.40; target metrics K4_median_O1_ratio 0.9441, J 1.1825; anomalies[40] CLAIM-1 30/53 seeds; anomalies[39] target not robust in any of the 18 stress scenarios (ranks 5-11 of 16, robust needs <= 4); every pareto_frontier entry has human_caregiver_wage_floor_usd_per_hour = 35.0.",
+      "proposed_countermeasure": "Report SQ as the decision whenever the paired CI of J(x)-J(SQ) lies above 0 and say that K4 is the sole driver; replace the median K4 test with a seed-share test (O1 ratio <= 0.95 in >= 80% of calibrated seeds) and also evaluate K4 on alive-month O1 only; widen the floor grid above 35 or state that the optimum is a corner solution."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "Simulation pipeline (Agent 3 outputs used by the leader)",
+      "mechanism": "Reproducibility fields are consistent: spec_sha256 in 03_sim_results.json equals the sha256 of 02_mechanism_spec.yaml (4b7da771...), and seeds_run lists the 64 spec seeds 101..164. However invariants_passed = false: the cohort-accounting invariant chat_h >= 0 fails in 8603 of 9408 runs because the Medicaid participation contribution is not capped at the month's Medicaid cost. Negative chat_h enters O2's post-death sum, so a death of a household with a large contribution LOWERS O2. This is the exact mortality-as-fiscal-saving channel that C05/A87 was meant to remove, and CLAIM-12 still reports 149 perverse-mortality violations. The leader's O2, J and K5 for every combo, including the target, are therefore computed with a known accounting defect. The run count also differs from the spec formula (9427 vs 9424).",
+      "severity": "high",
+      "evidence": "03_sim_results: invariants_passed false; anomalies[5] [CODE cohort accounting] FAIL in 8603 runs; anomalies[6] SPEC-CONFLICT chat_h < 0; anomalies[51] CLAIM-12 FAIL 149 violations; anomalies[95] 9427 vs formula 9424; spec section 11 O2 definition (a_h,t includes - contrib_h,t, uncapped).",
+      "proposed_countermeasure": "Cap contrib_h,t at the month's attributable Medicaid cost (or floor chat_h at 0) and rerun; do not seal a leader decision while invariants_passed is false."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "RaaS vendor (modelled as an epsilon-greedy bandit over fraud arms)",
+      "mechanism": "The vendor is debarred in 96% of seeds under the target. The vendor's bandits explore with epsilon = 0.10 (A59), so fraud arms are tried at random over 120 months, and each try faces a 10% per-claim audit, so detection is near certain. Debarment then stops all voucher outlay for the rest of the run. The target's V = 250 therefore looks cheap partly because a non-strategic vendor reliably gets itself debarred early. A strategic vendor facing a 2x-all-payments clawback plus debarment would play fr = 0 (or a rate low enough to evade a 10% audit). The voucher would then run all 120 months at full cost, and the fiscal ranking of V250 against its V0 twin (x_rec, statistically indistinguishable) could reverse. Vendor margin is -0.24 under the target against +0.079 at x_rec. The voucher's clawback-and-debarment regime is what destroys the vendor, and vendor exit (0.79 vs 0.58 at V0) removes RaaS for private payers too.",
+      "severity": "high",
+      "evidence": "target metrics debarment_rate 0.9623, vendor_exit_rate 0.7925, ch3_vendor_margin -0.2437; anomalies[52] fr arm shares [0.442, 0.256, 0.059, 0.242]; anomalies[68] x_rec vendor margin 0.0787; anomalies[33] I = {V0 twin, target}; spec A59 epsilon 0.10, section 6 debarment on first detection.",
+      "proposed_countermeasure": "Rerun the voucher combos with a strategic vendor (no exploration of fraud arms; fraud chosen by expected value against the audit and clawback rule) and report J of V250 against its V0 twin conditional on vendor survival and on no debarment."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "RaaS vendor (owners of a judgment-proof operating entity)",
+      "mechanism": "Clawback CB_t = 2 * fr_hat_t * (all voucher payments ever made) uses fr_hat_t from a single month's handful of audited claims. Take-up is tiny (TU12 = 0.013), so one fraudulent audited claim among a few gives fr_hat of 0.2-0.5 and claws back 40-100% of every legitimate payment ever made. The model assumes CB_t is collected in full. A real vendor running a -24% margin with a clawback larger than its equity dissolves the operating LLC, keeps the voucher payments already received and re-enters under a new entity (phoenixing). The model's net leakage is negative (leak_net -0.0786 USD/hh-month; clawback 0.151 = 2.35x gross leakage 0.064), so the planner's O2 books fraud as a net fiscal GAIN, a Goodhart artefact that rewards fraud-prone voucher designs.",
+      "severity": "medium",
+      "evidence": "target metrics leak_gross 0.0642, leak_net -0.0786, claw_phm 0.1510, tu12 0.0132, ch3_vendor_margin -0.2437; spec section 6 'Detection event and clawback [C10]' and vendor exit rule (agent_classes.raas_vendor).",
+      "proposed_countermeasure": "Model a clawback collection rate < 1 (capped at vendor cumulative profit) and a re-entry option for a debarred vendor; compute fr_hat over a trailing window with a minimum audited sample (e.g. >= 30 claims); require a performance bond sized to expected clawback."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "RaaS vendor",
+      "mechanism": "K6 (median pass-through >= 0.5) is measured per subscribed active unit, not per eligible household. The vendor meets it while defeating the voucher's purpose through three channels. (1) The screening arm (played 39% of the time) refuses new voucher subscriptions from n = 2 households, so subsidies flow to low-need households. (2) An uncapped add-on fee (0-100 USD) is excluded from the price-cap test. (3) Under the target's cap = 2.0 (the loosest setting), the price ceiling is 2x the vendor's OWN month-23 price, which it controls before commitment, so the cap does not bind (mean vendor price 534.6 USD against V = 250). Bottom-half take-up is 1.3% in year one, yet K6 passes at 0.768.",
+      "severity": "medium",
+      "evidence": "target metrics K6_median_PT 0.768, tu12 0.0132, vendor_price_mean 534.6, addon_share 0.0463, voucher_price_reference_cap 2.0; anomalies[76] screening arm shares [0.61, 0.39], add-on arm shares [0.373, 0.381, 0.246]; spec section 6 capref_t = cap * p_R,23 * c_full_t/c_full_23.",
+      "proposed_countermeasure": "Any-willing-subscriber rule (screening ban) as a lever; include add-on fees in the cap test; set the cap reference from an external price index or a pre-announcement month (t <= 11), not p_R,23; add a reach constraint (take-up among bottom-half households with need)."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "RaaS vendor (efficacy claims) feeding the planner's O1/O4 proxies",
+      "mechanism": "The target differs from x_rec only by V = 250, and the two are statistically indistinguishable on J (both in set I). The target's edge runs through RaaS substitution: paid human hours -12.1% among adopters and an adverse-event ratio of 0.854 against RaaS-disabled twins. Those effects come from the vendor-claimed substitution ratio s_h (P3, an unattributed vendor projection), from psi ~ U[0,1] and from an assumed adverse-event reduction a2 ~ U[0, 0.2]. Substituted hours count as met need at quality q_sub [0.6, 1.0] in O1. The vendor maximizes the proxy (claimed substituted hours) while actual ADL care delivered falls. Under SC_CH2 (psi = 0) the target drops to rank 9/16.",
+      "severity": "medium",
+      "evidence": "target metrics ch2_paid_hours_change -0.1214, ch2_ae_ratio 0.8544; anomalies[67] CH2 x_rec twins; anomalies[39] SC_CH2 target rank 9/16; spec section 5 (dH_h, p_ae with a2), A33, A35, A36, P3.",
+      "proposed_countermeasure": "Prefer x_rec (V = 0) as the spec's parsimony rule already does; do not list V > 0 first on the frontier without independent efficacy evidence; stress a2 = 0 and q_sub at its lower bound jointly."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "Family caregivers of Medicaid-eligible elders (via the IP / CDE channel)",
+      "mechanism": "With F = 35 and I_idx = 0, every Medicaid hour is delivered by Individual Providers. Each IP hour is paid at 35 USD, and the care fund tops up (1 + beta_ben) * (35 - ipw_j) per hour, with ipw_j in [22.63, 27.44]. In Washington, family members can be paid IPs for a relative. A family member already giving up to 60 informal hours a month has a strong incentive to register as the relative's IP and bill those same hours. Public outlay rises and O1 and medicaid_access_rate count the hours as new quality-1 formal coverage, but no additional care is delivered. The model treats family care (fam_h, A16) and IP aides as disjoint, so this conversion (a woodwork effect) is invisible, and the measured access gain (0.977) and IP share (0.397) are upper bounds.",
+      "severity": "high",
+      "evidence": "target metrics acc 0.0 (agency Medicaid acceptance), ip_hour_share 0.3971, K1_median_access 0.9774, g_backstop_phm 0.4104; spec section 6 Sup_t IP top-up term, section 8 step 8e informal care, A16 family availability [0.3, 0.6], A76.",
+      "proposed_countermeasure": "Model family-IP conversion explicitly (a share of fam_h = 1 Medicaid households convert informal hours to IP hours with zero net care gain) and report O1 net of converted hours; cap paid family-IP hours or require an assessed incremental-need test."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "Consumer Directed Employer (single IP employer of record) and Medicaid clients who cannot self-direct",
+      "mechanism": "At F = 35 with no rate index, the Medicaid agency rate 45.24 is below every agency's unit cost, so agency acceptance of Medicaid falls to 0 and 100% of Medicaid delivery runs through the single CDE/IP channel. The model matches IP aides to Medicaid households centrally by nearest distance, with no hiring friction. In reality the consumer must recruit and supervise the provider, and a single CDE is a point of failure (payroll or onboarding outage, contract transition). A temporary loss of IP capacity has no agency fallback, because agencies refuse Medicaid at any F above about 30 without the index, so Medicaid access collapses for the outage plus the re-matching period. Treating K1 access of 0.977 as robust is a cliff edge.",
+      "severity": "high",
+      "evidence": "target metrics acc 0.0, ip_hour_share 0.3971, price_med 64.69; anomalies[70] CH5 SQ agency acceptance 0.773; spec section 4 acceptance rule r_mcd_t >= u_kt, section 8 steps 8a-8b; A66 sh_ip [0.5, 0.8] is an assumption with no data anchor.",
+      "proposed_countermeasure": "Pair any F > 30 with I_idx = 1 or a statutory agency-IP rate parity so an agency fallback exists; stress a CDE capacity outage and a structural cap on the IP share of Medicaid hours."
+    },
+    {
+      "type": "coalition_defection",
+      "actor": "Competing employers of the same workers (nursing facilities, hospitals, retail and fast food) and the aides they lose",
+      "mechanism": "A 35 USD floor is 40% above the nursing-assistant median (25.00) and 86% above the fast-food median (18.82), yet the outside wage o_jt is held fixed (M_o = 1) in SC_CENTRAL. CNAs would leave nursing facilities for home care, and facilities and hospitals would answer with matching raises. That passes the cost onto an unmodeled third party (facility staffing, and through it Medicaid nursing-facility rates) and erodes the floor's relative-pay advantage that drives both retention and entry. Even the exogenous +15% SC_OUTSIDE shock cuts formal headcount to 0.869 of central and drops the target to rank 9/16.",
+      "severity": "high",
+      "evidence": "target metrics formal_wage_late 35.0, outside_wage_late 20.93; spec H8 medians 18.82 / 21.26 / 25.00, SC_OUTSIDE M_o 1.15; anomalies[56] CLAIM-17 FAIL ratio 0.8687; anomalies[39] SC_OUTSIDE target rank 9/16.",
+      "proposed_countermeasure": "Make the outside wage respond to the floor (spillover elasticity) and track nursing-facility staffing as a reported externality; test lower floors with the credit c_f or indexation instead of a corner floor."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "Prospective aides (entrants) and the aide entry rule",
+      "mechanism": "The floor's coverage gain is driven by entry, not retention: F = 35 vs F = 20 gives 474.5 more entrants while retention falls (Ret -89.5). Entry responds exponentially to the formal wage premium relF (gamma_ent in [0.5, 3.0], unanchored) and ignores whether formal hours are available. Under the target, the agency premium g sits at its lower clip (-0.10), meaning offered agency capacity exceeds demand. The pool is 590 persons, but only 213 are formal and most of the rest are in OUTSIDE. Entrants respond to a posted wage for jobs that are rationed (a Harris-Todaro queue), and entry is immediate, although Washington home care aides must complete training and certification. The measured supply response, and with it K4, rests on an entry rule that overstates the effective labour supply.",
+      "severity": "medium",
+      "evidence": "anomalies[73] CH7 SC_CENTRAL Ret -89.5, Ent 474.5, share_ret -0.3478; target metrics g_med -0.10, pool_late 590.3, formal_head_late 213.3, ents_per_month 16.69 vs seps_per_month 13.76; spec section 3A lambda_t = E0*exp(gamma_ent*(relF - relF_0)), A83.",
+      "proposed_countermeasure": "Base entry on expected formal earnings (wage x formal utilization) and add an entry certification lag; report the K4 margin at the low end of gamma_ent."
+    },
+    {
+      "type": "coalition_defection",
+      "actor": "Top-decile estate holders (about 10% of households supply 100% of earmark revenue)",
+      "mechanism": "All earmark revenue comes from top-decile estates, with a 53-month lag. This small, well-organised group can defect jointly: trusts and lifetime gifts lower B_h, domicile exit removes the base, and a ballot initiative or legislative repeal can set tau to 0. Washington's existing estate tax already gives this group the infrastructure for avoidance. The sampled avoidance elasticity eps_av is in [0, 0.5] at tau = 0.05, so at tau = 0.015 the model removes at most 15% of the base. Under SC_AVOID and SC_ASSET, FA falls to 0.882 and 0.866, outside the K3 band, and the general-revenue backstop G silently covers the gap. Because the IP top-ups are statutory, a repeal turns the fund-financed floor into an unfunded mandate.",
+      "severity": "high",
+      "evidence": "target metrics ch1_topdecile_rev_share 1.0, ch1_lag_months 53, K3_median_FA 1.2856, exits_dom 11, gifts 21; anomalies[49] CLAIM-10 FAIL SC_ASSET FA 0.866, SC_AVOID FA 0.882; spec A42 eps_av [0, 0.5], A72 h_dom [0, 0.002].",
+      "proposed_countermeasure": "Stress a repeal of tau at a fixed date and report coverage without the backstop; size the program to a base that does not hinge on about 200 estates (broader base or explicit appropriation)."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "State legislature and budget office (care-fund sweep and supplantation)",
+      "mechanism": "The fund runs a surplus (realized FA 1.286, idle fund 15.97 USD/hh-month) that a legislature can sweep in a downturn. Its main outflow is the IP floor top-up, which the fund pays in place of the Medicaid rate. The state can then freeze the negotiated IP contract wage ipw (held fixed in real terms by A76) and let the earmark absorb all wage growth: supplantation of the general fund by the earmark. Fund-paid top-ups also forgo the federal Medicaid match the same dollars would draw through r_ipb. The model's unlimited general-revenue backstop G makes both moves invisible, because coverage never depends on the fund being solvent.",
+      "severity": "medium",
+      "evidence": "target metrics idle_fund_phm 15.97, K3_median_FA 1.2856, g_backstop_phm 0.4104, dw_phm 8.70; spec section 6 care fund equation and backstop G_t, Sup_t IP top-up term, A76.",
+      "proposed_countermeasure": "Remove or cap the backstop in a stress run and pro-rate fund-paid supplements to the available balance; route the IP floor through the Medicaid IP rate (matched funds) with a maintenance-of-effort rule on r_base and ipw."
+    }
+  ],
+  "next_iter_shocks": [
+    {
+      "parameter": "vendor_fraud_arm_epsilon",
+      "value": 0.0,
+      "rationale": "Strategic vendor: no random exploration of fraud arms (fraud chosen greedily against the audit, clawback and debarment rule). Tests whether the target's fiscal edge depends on exploration-driven early debarment (debarment_rate 0.96). Design parameter (A59); no new world-state variable."
+    },
+    {
+      "parameter": "voucher_clawback_collection_rate",
+      "value": 0.25,
+      "rationale": "Only 25% of CB_t is collected (capped at the vendor's cumulative profit); the rest is unrecovered because the vendor dissolves or phoenixes. Removes the artefact leak_net < 0. NEW: needs a world-state variable (an empirical recovery rate for Medicaid fraud or overpayment determinations); none exists (H11/H12 are context-only improper-payment rates)."
+    },
+    {
+      "parameter": "ip_family_conversion_share",
+      "value": 0.5,
+      "rationale": "Half of family-available (fam_h = 1) Medicaid-eligible households convert their informal hours into paid IP hours billed by the family member, with zero net care added; report O1 net of converted hours. NEW: needs a world-state variable (share of WA IP hours delivered by family members) and a new model mechanic."
+    },
+    {
+      "parameter": "ip_channel_capacity_multiplier",
+      "multiplier": 0.5,
+      "onset_step": 48,
+      "rationale": "CDE outage or transition: IP capacity halved for months 48..53, then restored, with matches re-formed from scratch. Tests Medicaid access when agency acceptance is 0. NEW model parameter (no CDE throughput variable in the world state); no data anchor."
+    },
+    {
+      "parameter": "ip_medicaid_hour_share_max",
+      "value": 0.8,
+      "rationale": "Structural cap: at most 80% of Medicaid hours can be IP-delivered (clients who cannot recruit or self-direct need an agency). The remainder must go to agencies or the waitlist. NEW: needs a world-state variable (DSHS share of in-home Medicaid clients or hours served by IP vs agency); today only the assumption A66 exists."
+    },
+    {
+      "parameter": "outside_wage_floor_spillover_elasticity",
+      "value": 0.5,
+      "onset_step": 36,
+      "rationale": "Competing employers match part of the floor: M_o_t = 1 + 0.5*max(0, F - 25.00)/25.00 from t = 36 (1.20 at F = 35). NEW: needs a world-state variable (empirical wage-spillover elasticity of nursing-facility and low-wage employers to a sectoral floor) and an endogenous M_o."
+    },
+    {
+      "parameter": "aide_entry_relative_pay_basis",
+      "value": "expected_earnings",
+      "rationale": "Entry responds to expected formal earnings (wf_t times formal capacity utilization), not the posted wage premium alone, with an entry certification lag. Tests whether F = 35's K4 pass survives when formal jobs are rationed (g at the -0.10 clip). Spec mechanic change; no world-state anchor exists for gamma_ent (A83) or certification time, so one would be needed to calibrate it."
+    },
+    {
+      "parameter": "estate_transfer_care_earmark_pct",
+      "value": 0.0,
+      "onset_step": 60,
+      "rationale": "Repeal of the earmark at t = 60 (initiative or legislative), driven by the top-decile estates that supply 100% of revenue. Existing lever; no new variable."
+    },
+    {
+      "parameter": "care_fund_general_revenue_backstop_share",
+      "value": 0.0,
+      "onset_step": 24,
+      "rationale": "No general-revenue backstop (and no recovery from a sweep): fund-paid Sup_t and Credit_t are pro-rated to the available balance, and IP hours whose top-up cannot be paid are rationed. Exposes FA < 1 under SC_ASSET and SC_AVOID. New model parameter; no new world-state variable."
+    },
+    {
+      "parameter": "k4_coverage_constraint_rule",
+      "value": "seed_share_0.80_alive_months",
+      "rationale": "K4 passes only if O1(x)/O1(SQ) <= 0.95 in >= 80% of calibrated seeds, with O1 computed on alive months (post-death months reported separately). Also report SQ as the decision when the CI of J(x)-J(SQ) lies above 0. Leader-rule change; no new variable."
+    },
+    {
+      "parameter": "post_death_outlay_contribution_cap",
+      "value": "cap_contribution_at_month_medicaid_cost",
+      "rationale": "Fix the failing chat_h >= 0 invariant: contrib_h,t <= that month's attributable Medicaid cost, so a death never lowers O2. Accounting fix; no new variable."
+    },
+    {
+      "parameter": "voucher_vendor_screening_ban",
+      "proposed_lever": true,
+      "value": 1,
+      "rationale": "Proposed lever: the vendor must accept any voucher-eligible subscriber (screening arm disabled), and add-on fees count in the price-cap test. Pair it with a reach metric (bottom-half take-up). NEW lever not in the world state's tunable_levers."
+    },
+    {
+      "parameter": "raas_adverse_event_reduction_a2",
+      "value": 0.0,
+      "rationale": "RaaS gives no adverse-event reduction, jointly with q_sub at its lower bound 0.6. Tests whether the target's edge over its V0 twin survives without vendor-claimed efficacy. Existing assumption parameter (A36); no new variable, though an independent efficacy anchor is missing from the world state."
+    }
+  ]
+}
