@@ -5,11 +5,21 @@ A Python / Pydantic v2, Git-backed state machine for fail-closed multi-agent wor
 > **Ownership:** Architecture, contracts and gatekeeper designed by me; implementation accelerated with AI coding agents.
 
 ```
-Agent 1 ingest ──► Gate 1.5 audit ──► Agent 2 model ──► Agent 3 simulate ──► Agent 4 red-team ──► seal ──► iter_{n+1}
- (Antigravity)       (Claude)           (Claude)          (Antigravity)         (Claude)                  ▲
- 01_world_state      01 → audited       02_mechanism_spec 03_sim_results        04_redteam_audit ─────────┘ shocks
- 01_dataset.parquet                                                                                 feed next C2
+                         Deterministic Python Gatekeeper (contracts/validate.py + lineage.py)
+                     ┌────────────┬──────────────────┬──────────────────┬──────────────────┐
+                     ▼ [C1]       ▼ [C2]             ▼ [C3]             ▼ [C4]             ▼ [seal]
+Agent 1 ingest ──► Gate 1.5 ──► Agent 2 model ──► Agent 3 sim ──► Agent 4 red-team ──► Human PR Audit ──► iter_{n+1}
+ (Antigravity)     (auditor)      (Claude)        (Antigravity)      (Claude)         & MANIFEST.sha256       ▲
+ 01_world_state    01→audited   02_mech_spec     03_sim_results   04_redteam_audit ── (shocks feed C2) ──────┘
 ```
+
+## Human-in-the-Loop Orchestration: Real Catches → Hardened Guardrails
+
+AI coding agents are treated as untrusted workers inside deterministic engineering boundaries, not autonomous shippers. Three concrete defects caught during PR audits directly shaped the codebase:
+
+1. **Caught silent release-blocker bypass in `iter_005` → hardened [`contracts/lineage.py`](contracts/lineage.py)**: Code and artifact audit of `duet/iter-002-005` caught that `iter_005` had been sealed even though `CLAIM-12` (`Release blocker`, 89 violations) failed and `CLAIM-38` printed `PASS` while its second clause passed `0/14` members. Kept the 5 hashed files in `runs/iter_005/MANIFEST.sha256` immutable, recorded the historical override in [`runs/iter_005_AUDIT_NOTE.md`](runs/iter_005_AUDIT_NOTE.md) (`sealed_with_known_blocker_claim12`), and built deterministic `Release blocker` + multi-clause `0/N` claim gates into [`contracts/lineage.py`](contracts/lineage.py), [`contracts/validate.py`](contracts/validate.py), [`Makefile`](Makefile) (`STRICT=1`), and [`tests/test_lineage.py`](tests/test_lineage.py).
+2. **Proved fail-closed gating & audited 5 code-level ambiguities in `iter_006`**: The new claim gates automatically refused `make seal ITER=006` on `CLAIM-12` and `CLAIM-38`. Line-by-line review of [`pipelines/sim/sim_iter_006.py`](pipelines/sim/sim_iter_006.py) surfaced 5 spec/implementation ambiguities (K3 bisection targeting `1.0` instead of `1.5`, K8 `sd0 >= 0.80` enforced across all 3 cut scenarios, `$9.552/hr` credit spillover past the `$8` base cap, inverted signed-gap check in `CLAIM-45(a)`, and `k*z_h` agency profit coupling / `Rm=0`), mapped exact `iter_005` parameter keys for `iter_007` to prevent off-by-one list-index bugs, and kept `iter_006` explicitly unsealed ([`runs/iter_006_AUDIT_NOTE.md`](runs/iter_006_AUDIT_NOTE.md)) while preserving the verified `tau`-bisection code.
+3. **Enforced seal immutability & dependency discipline**: Caught that writing audit reports inside `runs/iter_005/` tripped `MANIFEST.sha256` tamper detection—separated diagnostic generators into [`pipelines/analysis/`](pipelines/analysis/) writing to [`reports/`](reports/)—and verified the `mesa>=3.3,<3.5` pin in [`requirements.txt`](requirements.txt) protecting `sim_iter_001` from Mesa 3.5's breaking read-only `Model.scenario` change.
 
 ## Why This Architecture (Fail-Closed AI Orchestration)
 
