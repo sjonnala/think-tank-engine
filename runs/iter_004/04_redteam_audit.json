@@ -1,0 +1,155 @@
+{
+  "run_id": "iter_004",
+  "target_policy_id": "SC_CENTRAL_V0_tau0.015_F30_I0_cf8_L0_cap2_sb0",
+  "vulnerabilities": [
+    {
+      "type": "cliff_edge",
+      "severity": "critical",
+      "actor": "Leader (planner) and its constraint-driven selection rule",
+      "mechanism": "The target is on the frontier only because SQ fails K1, K4 and K1s; on the planner's own scalarization it is much worse than SQ. J(x_rec) = 1.3464 vs J(SQ) = 0.80, paired median difference +0.5464, 90% CI [0.4659, 0.6009], verdict [SQ-PREFERRED], decision SQ. The cost is O2 291.13 vs about 148.6 USD per household-month (CLAIM-3 fiscal ceiling holds in only 25/50 seeds, median +144.14) for a cut in O1 from 0.811 to 0.773. The policy sits on the edge of the binary thresholds that make it feasible. At fixed F = 30 and tau = 0.015, J falls steadily as the credit falls (c_f 8 / 7 / 6 / 5: median J 1.415 / 1.376 / 1.292 / 1.254), while the K4 seed share falls from 0.83 to 0.75 (threshold 0.80) and the share of seeds with access >= 0.90 falls from 0.83 to 0.67. The leader therefore buys threshold compliance at the most expensive grid point (c_f grid {0, 4, 8} is too coarse to see the edge). The target is also not robust: it ranks 7-9 of 11 in every one of the 16 scenarios it is ranked in, never in the top 25%.",
+      "evidence": "03_sim_results anomalies [LEADER final], [CLAIM-3 fiscal ceiling] FAIL, [DECISION ROBUSTNESS], [PARETO reference SQ] (J 0.8000, O2 148.59); frontier metrics J 1.3464, K4_seed_share_O1_alive 0.90, K1_median_access 0.954. Probe runs (scratch copy of sim_iter_004.py under /tmp, SC_CENTRAL rules unless stated, the 12 calibrated seeds of 101..116, medians; not part of 03_sim_results): x_rec J 1.415, c_f = 7/6/5 J 1.376/1.292/1.254 with K4 share 0.83/0.75/0.75. Reproducibility check passed: spec_sha256 ba51b7d1... equals the sha256 of 02_mechanism_spec.yaml and seeds_run lists 101..164 (64 seeds).",
+      "proposed_countermeasure": "Do not present x_rec as a recommendation while its J CI lies above SQ. Report the cost of each binding constraint (the J gap between the constrained optimum and the next-cheapest combo that misses it by one threshold) and refine the c_f grid near the K4/K1 boundary. Replace the binary K4 seed share with a priced or graded coverage term, so that the value judgment it encodes is explicit in J."
+    },
+    {
+      "type": "tail_shock",
+      "severity": "high",
+      "actor": "Federal and state Medicaid payer (base-rate cut) and the 10 home-care agencies' acceptance rule",
+      "mechanism": "With I_idx = 0 the agency Medicaid rate is r_base, and each agency accepts Medicaid only if r_base*M_rcut >= u_kt = wbar*(1+beta_ben) + o_hr - c_f. At F = 30 the $8 credit is what clears this test, and the 10 agencies differ only by overhead +-10%, so acceptance is a near-simultaneous step function. The spec's SC_MCD_CUT (10% cut) leaves access at 0.927, but a 20% cut from t = 36 (within the range of the 2025 federal Medicaid financing cuts passed through to provider rates) drops agency-only households' access from 0.836 to 0.089. Overall Medicaid access falls from 0.940 to 0.751, access >= 0.90 holds in 3/12 seeds and the K4 share falls to 0.67. The target's K1 compliance rests on a rate cliff between a 10% and a 20% cut.",
+      "evidence": "Probe runs (scratch copy of sim_iter_004.py under /tmp, SC_CENTRAL rules unless stated, the 12 calibrated seeds of 101..116, medians; not part of 03_sim_results): SC_MCD_CUT with M_rcut 0.9 -> access 0.927, access_sd0 0.797; M_rcut 0.8 from t=36 -> access 0.751, access_sd0 0.089, agency Medicaid hours 1.28 -> 0.14 per hh-month, K4 share 0.67 (the 0.8 probe trips the 'hard constants' code check by design, since 0.9 is fixed in the spec). Anomaly [CLAIM-16 Medicaid cut] PASS only at 10%.",
+      "proposed_countermeasure": "Add a deeper base-rate cut arm. Model acceptance as a smooth share (heterogeneous agency cost draws or a logit), not a common threshold. Pair the credit with a contingent Medicaid-only add-on, or with I_idx = 1 protection triggered when r_base falls, and report access as a function of M_rcut."
+    },
+    {
+      "type": "goodhart_exploit",
+      "severity": "high",
+      "actor": "State Medicaid assessor (DSHS/ALTSA CARE assessment) controlling authorized hours",
+      "mechanism": "K1 and medicaid_access_rate divide delivered Medicaid hours by AUTHORIZED hours A_h = min(H_h, 200), which the model treats as fixed by need. In practice the payer sets authorizations through its assessment algorithm. A payer under fiscal pressure can tighten assessments: the ratio and K1 stay intact, J improves because O2 falls, and less care is delivered. A 15% authorization cut from t = 60 leaves x_rec's access at 0.943 (was 0.940; K1 passes) while delivered Medicaid hours fall 11.9% (4.245 -> 3.742 per hh-month) and O1_alive worsens (0.586 -> 0.601). O2 falls 308 -> 282, so median J IMPROVES from 1.415 to 1.277. The planner's metric rewards rationing by denominator.",
+      "evidence": "Probe runs (scratch copy of sim_iter_004.py under /tmp, SC_CENTRAL rules unless stated, the 12 calibrated seeds of 101..116, medians; not part of 03_sim_results): authorized hours x0.85 from t=60, x_rec vs x_rec; SQ shows the same direction (J 0.800 -> 0.722). Spec sec 6 'Authorized hours A_h = min(H_h, 200)'; sec 11 medicaid_access_rate definition.",
+      "proposed_countermeasure": "Measure access against assessed NEED (H_h of eligible households in mode MCD), not authorizations, or add a hard constraint on delivered Medicaid hours per eligible need-hour. Model authorization as a payer action with its own fiscal objective, and report authorization drift."
+    },
+    {
+      "type": "cliff_edge",
+      "severity": "high",
+      "actor": "Care fund (estate earmark) and the state treasury that funds the general-revenue backstop",
+      "mechanism": "tau* = 0.015 is the smallest grid value whose MEDIAN shadow FA reaches 1 (shadow FA 1.018, a 1.8% margin). Realized FA is widely dispersed: in the probe 6 of 12 calibrated seeds have FA < 1 (range 0.41-2.33), so the earmark covers outlay only in a coin-flip share of worlds, and the backstop silently pays the rest. The fund also starts empty (Fund_0 = 0) and earns only at death, while credits start at t = 24. Without the backstop, pr_t falls to 0 within the first three post-commit months in 8/12 seeds, then flickers between 0 and 1. Agencies price and accept Medicaid on pr_{t-1}, so acceptance toggles month to month. Access falls to 0.890 (K1 fails) and the K4 share to 0.67. Combined with SC_ASSET (estates -30% at t = 60), access is 0.868, K4 share 0.58, and access >= 0.90 holds in 2/12 seeds. A $2 higher floor (F = 32 at the same tau) already pushes median FA to 0.924, below K3.",
+      "evidence": "03_sim_results [CLAIM-24 earmark sizing] (x_rec shadow 1.018, realized 1.124), [CLAIM-33] FAIL (SC_NO_BACKSTOP access 0.8901, min pr_t 0; SC_REPEAL access 0.6241, rationed IP share 0.3976), [CLAIM-10] FAIL (SC_ASSET FA 0.780, SC_AVOID 0.804), ch1_topdecile_rev_share 1.0, ch1_lag_months 53. Probe runs (scratch copy of sim_iter_004.py under /tmp, SC_CENTRAL rules unless stated, the 12 calibrated seeds of 101..116, medians; not part of 03_sim_results): FA per seed; pr_t path t = 24..59 under bs = 0; SC_ASSET with bs = 0.",
+      "proposed_countermeasure": "Size tau* on a low quantile of shadow FA (for example p25 >= 1), not the median, and apply K3 to that quantile. Phase the credit in only once the fund holds a reserve (several months of outlay), or seed the fund. Smooth payments from the reserve instead of month-by-month pro-rating. Report the p10 FA and the backstop draw beside the median."
+    },
+    {
+      "type": "goodhart_exploit",
+      "severity": "high",
+      "actor": "Planner scalarization J (and any administrator scored on it): frail high-cost recipients' deaths",
+      "mechanism": "CLAIM-12 still fails under the D01 cap: tripling mortality for t = 36..41 (SC_PANDEMIC) LOWERS J for x_rec in 5 of 12 checked seeds. Examples: seed 104 J_ref 1.3764 vs 1.4219 central, seed 112 1.4737 vs 1.4925. Deaths remove the costliest recipients. The post-death O2 term is only the mean of the last 3 alive months' attributable outlay, and it falls short of the outlay a survivor would have drawn over the remaining horizon. O4 counts a death once and drops the deceased's future adverse events, so O4 itself can fall (seed 112: 13.29 vs 14.05). The more a policy spends per living recipient, the more each death 'saves' in J. The objective is therefore biased toward expensive policies looking better when frail clients die, and it cannot rank policies whose mortality effects differ.",
+      "evidence": "03_sim_results [CLAIM-12 no perverse mortality] FAIL: 85 violations over 11 members x 12 seeds; x_rec violations at seeds 102, 104, 107, 112, 113 (O2 231.72/239.33, 378.80/394.56, ...); O1 rises but O2 and sometimes O4 fall.",
+      "proposed_countermeasure": "Make J monotone in deaths. Use, as the post-death O2 term, the counterfactual remaining outlay (the SQ-run survivor cost of matched households) or normalize O2 per alive need-month. Weight deaths in O4 by remaining expected life-months, or add a large fixed death penalty. Keep CLAIM-12 as a release blocker."
+    },
+    {
+      "type": "rent_seeking",
+      "severity": "medium",
+      "actor": "Home-care agencies (2 per zone, fixed entry) capturing the formal-hour credit",
+      "mechanism": "The $8/h credit is paid to agencies on every delivered agency hour, private and Medicaid, and agencies set price = u*(1+m) with u net of the credit. Even without collusion the median markup rises from 0.15 at SQ to 0.225 at x_rec: agencies keep part of the credit. With only 2 agencies per zone and no entry, joint markup and withholding is the natural equilibrium, yet SC_COLLUSION was dropped in iter_004 (D15). With zone-joint bandits on, markup rises to 0.30, O2 rises 308 -> 321, J 1.415 -> 1.452, and the share of seeds with access >= 0.90 falls 0.83 -> 0.75. The credit's private-hour share is large: $25.9 of about $57 credit per hh-month goes to private-pay agency hours with no means test.",
+      "evidence": "Spec sec 4 u_kt = wbar*(1+beta_ben) + o_hr - pr_{t-1}*c_f; sec 9 SC_COLLUSION 'DROPPED in iter_004'. Frontier markup_med 0.2 vs SQ. Probe runs (scratch copy of sim_iter_004.py under /tmp, SC_CENTRAL rules unless stated, the 12 calibrated seeds of 101..116, medians; not part of 03_sim_results): collusion=True (zone-joint markup/padding/withholding bandits) for x_rec and SQ; credit split cred_priv 25.9, cred_agmcd 10.25, cred_ip 27.65, cred_fip 1.88 USD/hh-month.",
+      "proposed_countermeasure": "Pass the agency credit into aide wages, as already done for IPs (w_ip = ipw + c_f), with a wage-pass-through condition, or limit the credit to Medicaid and IP hours. Restore SC_COLLUSION for every R member with c_f > 0, and model agency entry."
+    },
+    {
+      "type": "goodhart_exploit",
+      "severity": "medium",
+      "actor": "Home-care agencies and private-pay clients (billed-hour inflation for the per-hour credit)",
+      "mechanism": "The credit pays c_f per DELIVERED agency hour, but the model sets billed = delivered with no verification. Section 4A audits only cost reports, and it moves no money at I_idx = 0. Private-pay clients have no reason to police billed hours (no EVV mandate outside Medicaid). An agency can round up visits, bill companionship as care, or share an inflated bill's credit with the client through a lower price. Each phantom hour is also scored in O1 as delivered quality-1 care. At x_rec, private agency hours are 3.24 per hh-month (SQ 0.66), so 10% inflation costs about $2.6/hh-month in credit and overstates the coverage gain behind K4.",
+      "evidence": "Spec sec 6 'Credit_t = pr_t*c_f_t*(delivered agency private hours + delivered agency Medicaid hours) + ...'; sec 4A (audit of o_rep only); frontier pad_det 5.0 but padding inert at I_idx = 0. Probe runs (scratch copy of sim_iter_004.py under /tmp, SC_CENTRAL rules unless stated, the 12 calibrated seeds of 101..116, medians; not part of 03_sim_results): priv_h 3.238 vs SQ 0.665 per hh-month; cred_priv 25.9 USD/hh-month.",
+      "proposed_countermeasure": "Make the credit conditional on EVV-verified hours, and add an hour-inflation arm to the agency bandits with an audit probability and a clawback (reuse the 4A structure). Cap credit-eligible hours per household-month at assessed need."
+    },
+    {
+      "type": "goodhart_exploit",
+      "severity": "medium",
+      "actor": "Families of Medicaid-eligible elders converting unpaid care into paid family-IP hours",
+      "mechanism": "At x_rec the family-IP wage is max(F, MW, 22.63 + c_f) = 30.63 USD/h vs 22.63 at SQ (+35%). Family pay rises from 5.14 to 7.28 USD/hh-month (+42%), and every family-IP hour counts as a delivered Medicaid hour in K1. Yet the conversion share phi_conv in [0.25, 0.75] is drawn once and ignores the wage, so the woodwork response to a 35% raise is zero by construction. CH9 is 'falsified in-sim' only because of this. A wage-elastic conversion would raise O2 and K1-counted 'access' with no new care, since the family member was already giving those hours.",
+      "evidence": "03_sim_results [D20 DIAGNOSTICS] FamPay 7.2771 vs SQ 5.1417; fip_share_mcd 0.058; [CH9] 'falsified in-sim'; spec sec 4 w_fip rule; sec 3 conv_h = [u_conv < phi_conv] drawn at creation.",
+      "proposed_countermeasure": "Make conversion respond to the family-IP wage. Count only net-new hours (access_ex_fip) in K1. Cap paid family hours, or pay family IPs at the base step without the credit."
+    },
+    {
+      "type": "rent_seeking",
+      "severity": "medium",
+      "actor": "Middle-wealth elder households and elder-law planners (strategic Medicaid spend-down and estate avoidance)",
+      "mechanism": "x_rec makes Medicaid eligibility far more valuable: agency-only Medicaid households' access rises from 0.19 to 0.84 (access_sd0), and estates now face a 1.5% earmark. Both raise the return to divesting early: gifting, irrevocable trusts and Medicaid-compliant annuities outside the 60-month look-back. In the model, gifting is a fixed Bernoulli(p_gift <= 0.30) trait, allowed only within a one-year care-cost band above A_lim, so it cannot respond (gifts 19 at x_rec vs about 21 at SQ). A planning response would raise MedBase (eligibility grows) and cut MedRec and earmark Rev at the same time, so it hits O2 and FA together.",
+      "evidence": "03_sim_results x_rec access_sd0 0.8378 vs SQ 0.1937 ([CLAIM-35]); gifts 19.0; medrec_phm 2.25; spec sec 6 gifting rule and look-back. Probe runs (scratch copy of sim_iter_004.py under /tmp, SC_CENTRAL rules unless stated, the 12 calibrated seeds of 101..116, medians; not part of 03_sim_results): medbase 100.1 -> 128.4 USD/hh-month.",
+      "proposed_countermeasure": "Make gifting and trust use respond to the value of Medicaid eligibility and to tau. Report MedRec and Rev under a planning arm. Consider an earmark base that includes transfers inside the look-back window."
+    },
+    {
+      "type": "rent_seeking",
+      "severity": "medium",
+      "actor": "Nursing facilities and hospitals (competing employers of CNAs) shifting floor spillover costs back to Medicaid",
+      "mechanism": "F = 30 sits 20% above the nursing-assistant median (25.00), so competing employers raise wages (M_sp up to 1.0589 at x_rec). The resulting externality ext = 5.57 USD/hh-month is reported but excluded from O2. Nursing facilities are mostly Medicaid-paid, so they will lobby for nursing-facility rate add-ons to match the home-care floor, and part of ext returns as public outlay outside the model's ledger. Under an outside-wage shock the target already loses 16% of formal headcount (CLAIM-17 FAIL).",
+      "evidence": "03_sim_results ext_phm 5.5725, msp_max 1.0589, [CLAIM-17 outside-option shock] FAIL (0.8382), [CLAIM-31] e_sp >= 0.30 subset share 0.88; spec sec 4 'Reported externality (not in O2)'.",
+      "proposed_countermeasure": "Add the Medicaid-financed share of ext_t to O2, and test e_sp above the P12-scaled upper end. Report J with and without that share."
+    }
+  ],
+  "next_iter_shocks": [
+    {
+      "parameter": "medicaid_agency_base_rate_cut_multiplier",
+      "multiplier": 0.8,
+      "onset_step": 36,
+      "rationale": "Deeper base-rate cut (M_rcut_t = 0.8 for t >= 36) than SC_MCD_CUT's 0.9; probes the agency-acceptance cliff (access 0.940 -> 0.751 in a probe). Existing mechanic (M_rcut); no new world-state variable, though a sourced range for plausible state rate cuts would anchor it."
+    },
+    {
+      "parameter": "medicaid_authorized_hours_multiplier",
+      "multiplier": 0.85,
+      "onset_step": 60,
+      "rationale": "The payer tightens CARE assessments: A_h = 0.85*min(H_h, 200) from t = 60. Pair it with K1 measured against assessed need. NEW model variable (authorization as a payer action); needs a world-state anchor for assessed-hour trends."
+    },
+    {
+      "parameter": "care_fund_launch_reserve_months",
+      "proposed_lever": true,
+      "value": 6,
+      "rationale": "NEW lever: credits and fund-paid supplements start only once the fund holds 6 months of projected outlay (or a seeded reserve), and payments are smoothed from the reserve instead of month-by-month pro-rating. Tests the launch liquidity gap (pr_t = 0 in the first months in 8/12 probe seeds under bs = 0)."
+    },
+    {
+      "parameter": "earmark_sizing_fa_quantile",
+      "value": 0.25,
+      "rationale": "Leader-rule change: tau* = smallest TG value whose p25 (not median) shadow FA over calibrated seeds is >= 1, with K3 applied to the same quantile. Responds to realized FA < 1 in about half of probe seeds. No new variable."
+    },
+    {
+      "parameter": "objective_post_death_accounting_rule",
+      "value": "counterfactual_remaining_outlay_and_life_month_weighted_deaths",
+      "rationale": "Objective fix for CLAIM-12: the post-death O2 term is the counterfactual remaining outlay (not a 3-month mean), and O4 weights each death by expected remaining life-months, so J is monotone in deaths. Leader-rule change; no new variable."
+    },
+    {
+      "parameter": "agency_zone_joint_bandit_collusion",
+      "value": 1,
+      "onset_step": 0,
+      "rationale": "Restore SC_COLLUSION (zone-joint markup, padding and withholding bandits) for every R member with c_f > 0; the probe shows markup 0.225 -> 0.30 and O2 +13 at x_rec. Existing mechanic; no new variable."
+    },
+    {
+      "parameter": "formal_hour_credit_billing_inflation_share",
+      "value": 0.1,
+      "onset_step": 24,
+      "rationale": "Agencies bill 10% more credit-eligible hours than delivered (private hours unverified), with an audit-and-clawback arm. NEW model variable and mechanic; needs a world-state anchor (home-care billing or EVV discrepancy rates)."
+    },
+    {
+      "parameter": "ip_family_conversion_wage_elasticity",
+      "value": 1.0,
+      "rationale": "Conversion share responds to the family-IP wage: phi_conv_t = min(0.95, phi_conv*(w_fip_t/22.63)^1.0), re-evaluated for converting-eligible households each month. NEW model variable; no world-state elasticity exists."
+    },
+    {
+      "parameter": "medicaid_planning_gift_propensity_multiplier",
+      "multiplier": 2.0,
+      "onset_step": 24,
+      "rationale": "Strategic spend-down: p_gift doubled and the gifting band widened to any L_h + R_h above A_lim once the leader raises Medicaid's value (access_sd0 0.19 -> 0.84). Existing parameter (A70) with a new linkage; an anchor for planning responses would be needed."
+    },
+    {
+      "parameter": "formal_hour_credit_scope",
+      "proposed_lever": true,
+      "value": "medicaid_and_ip_hours_only",
+      "rationale": "NEW lever: pay the formal-hour credit only on Medicaid agency, pool-IP and (optionally) family-IP hours, not on private-pay hours ($25.9 of about $57 credit per hh-month). Tests whether K1 is met at lower O2."
+    },
+    {
+      "parameter": "formal_hour_credit_usd",
+      "value": "grid_0_2_4_5_6_7_8",
+      "rationale": "Refine the existing c_f lever grid near the K4/K1 boundary (probe: J 1.254 at c_f 5 vs 1.415 at 8, K4 share 0.75 vs 0.83). Existing lever; no new variable."
+    },
+    {
+      "parameter": "outside_wage_spillover_public_cost_share",
+      "value": 0.6,
+      "rationale": "Count 60% of the spillover externality ext_t in O2 as Medicaid-financed nursing-facility rate add-ons. NEW variable; needs a world-state anchor (Medicaid share of King County nursing-facility revenue or payer mix)."
+    }
+  ]
+}
