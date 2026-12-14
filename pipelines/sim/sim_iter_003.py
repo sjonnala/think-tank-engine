@@ -3189,7 +3189,7 @@ def run_full(workers: int, out_path: Path = OUTPUT_PATH) -> SimResultsContract |
         tV += [{"tier": "V", "sc": sc_new, "seed": SEEDS_A[0], "raas": True, "combos": [SQ]}]
     vruns = sw.run(tV, keep=False)
     n_V = len(vruns)
-    pad_keys = ("pad_share", "pad_det", "pad_excess_gross_phm", "pad_excess_net_phm", "pad_net_sup_share", "tier", "sc")
+    pad_keys = ("pad_share", "pad_det", "pad_excess_gross_phm", "pad_excess_net_phm", "pad_net_sup_share", "tier", "sc", "a_b", "a_ipw")
     reuse_txt = []
     for v in vruns:
         ref_sc = dict(reuse_pairs)[v["sc"]]
@@ -3257,8 +3257,8 @@ def run_full(workers: int, out_path: Path = OUTPUT_PATH) -> SimResultsContract |
     head = (f"[CODE] ALL CODE INVARIANTS PASSED in every run ({len(all_runs)} stored + {n_F} Tier F re-runs bitwise identical + "
             f"{n_V} reuse-verification runs): " if invariants_passed else "[CODE] Some CODE invariants FAILED (listed per run below); passed: ")
     anomalies.insert(0, head + "; ".join(passed_names) + ".")
-    anomalies.append("[CODE choice twin reuse] reuse rules verified bitwise (padding diagnostics excluded, they are filed in every "
-                     "scenario): " + "; ".join(reuse_txt) + f"; Tier F: {len(reruns) - len(repro_fail)}/{len(reruns)} re-runs "
+    anomalies.append("[CODE choice twin reuse] reuse rules verified bitwise (padding diagnostics and the stored H3 wage arrays excluded; padding is filed in every "
+                     "scenario, the arrays are kept only for SC_CENTRAL SQ): " + "; ".join(reuse_txt) + f"; Tier F: {len(reruns) - len(repro_fail)}/{len(reruns)} re-runs "
                      f"bitwise identical (the x16 pair also verifies the tau* = 0 Tier B reuse when tau*(x16) = 0).")
     anomalies.append(bench_txt)
 
