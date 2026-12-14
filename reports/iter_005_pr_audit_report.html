@@ -1,0 +1,1469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PR Audit Report — duet/iter-002-005 vs main</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --surface: #121931;
+    --surface-2: #182240;
+    --border: #26335c;
+    --text: #e6ecff;
+    --muted: #98a6cc;
+    --accent: #60a5fa;
+    --cyan: #22d3ee;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --purple: #c084fc;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    line-height: 1.5;
+    font-size: 14px;
+  }
+  .container { max-width: 1380px; margin: 0 auto; padding: 24px 24px 64px; }
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start;
+    gap: 16px; border-bottom: 1px solid var(--border); padding-bottom: 18px; margin-bottom: 22px;
+  }
+  h1 { margin: 0 0 6px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+  h2 { margin: 28px 0 12px; font-size: 17px; font-weight: 650; display: flex; align-items: center; gap: 10px; }
+  .subtitle { color: var(--muted); font-size: 13px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 22px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px;
+  }
+  .card.alert-red { border-color: rgba(248, 113, 113, 0.55); background: linear-gradient(180deg, rgba(248,113,113,0.09), var(--surface)); }
+  .card.alert-amber { border-color: rgba(251, 191, 36, 0.5); background: linear-gradient(180deg, rgba(251,191,36,0.08), var(--surface)); }
+  .card.alert-green { border-color: rgba(52, 211, 153, 0.45); background: linear-gradient(180deg, rgba(52,211,153,0.06), var(--surface)); }
+  .kpi-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; }
+  .kpi-value { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+  .kpi-sub { color: var(--muted); font-size: 12px; }
+  .pill {
+    display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    border: 1px solid transparent; white-space: nowrap;
+  }
+  .pill-ok { background: rgba(52,211,153,0.14); color: var(--green); border-color: rgba(52,211,153,0.35); }
+  .pill-fail { background: rgba(248,113,113,0.14); color: var(--red); border-color: rgba(248,113,113,0.35); }
+  .pill-warn { background: rgba(251,191,36,0.14); color: var(--amber); border-color: rgba(251,191,36,0.35); }
+  .pill-info { background: rgba(96,165,250,0.14); color: var(--accent); border-color: rgba(96,165,250,0.35); }
+  .pill-purple { background: rgba(192,132,252,0.14); color: var(--purple); border-color: rgba(192,132,252,0.35); }
+  .pill-cyan { background: rgba(34,211,238,0.14); color: var(--cyan); border-color: rgba(34,211,238,0.35); }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .btn {
+    background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: all 0.12s ease;
+  }
+  .btn:hover { color: var(--text); border-color: var(--accent); }
+  .btn.active { background: rgba(96,165,250,0.18); color: var(--text); border-color: var(--accent); }
+  .search-input {
+    background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 12px; font-size: 12px; min-width: 240px; margin-left: auto;
+  }
+  .search-input:focus { outline: none; border-color: var(--accent); }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 9px 11px; text-align: left; border-bottom: 1px solid rgba(38,51,92,0.65); vertical-align: top; }
+  th {
+    background: var(--surface-2); color: var(--muted); font-size: 11px; text-transform: uppercase;
+    letter-spacing: 0.05em; position: sticky; top: 0; cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  th:hover { color: var(--text); }
+  tr:hover td { background: rgba(96,165,250,0.05); }
+  tr.highlight-row td { background: rgba(34,211,238,0.06); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  .chart-panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 14px;
+    position: relative;
+  }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  #chart-tooltip {
+    position: fixed; pointer-events: none; background: #090d1a; border: 1px solid var(--accent);
+    border-radius: 8px; padding: 8px 10px; font-size: 12px; color: var(--text); display: none;
+    z-index: 50; max-width: 340px; box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .banner {
+    border-left: 4px solid var(--amber); background: rgba(251,191,36,0.08);
+    padding: 10px 14px; border-radius: 8px; margin-bottom: 18px; font-size: 13px;
+  }
+  .banner strong { color: var(--amber); }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>Think-Tank Engine PR Audit Dashboard</h1>
+      <div class="subtitle">
+        Branch <span class="mono" id="hdr-branch"></span> (<span class="mono" id="hdr-sha"></span>) vs <span class="mono">main</span>
+        &bull; <span id="hdr-diff"></span>
+      </div>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+      <span class="pill pill-ok">pytest &amp; C1-C4 validated</span>
+      <span class="pill pill-ok">verify-seal 005 PASS</span>
+      <span class="pill pill-info">claim gates enforced</span>
+      <span class="pill pill-fail">status: sealed_with_known_blocker_claim12</span>
+    </div>
+  </header>
+
+  <div class="banner">
+    <strong>Mesa Pin Audit Finding:</strong> <span class="mono">requirements.txt</span> does <em>not</em> pin Mesa 3.5.x — commit <span class="mono">f0b4057</span> pinned <span class="mono" id="mesa-pin"></span> because <span class="mono">sim_iter_001.py</span> assigns a string to <span class="mono">Model.scenario</span>, which Mesa 3.5 made read-only.
+  </div>
+
+  <div class="kpi-grid">
+    <div class="card alert-red">
+      <div class="kpi-label">Spec Compliance Before Seal</div>
+      <div class="kpi-value" style="color:var(--red);">CLAIM-12 FAILED (89 viol.)</div>
+      <div class="kpi-sub">Marked <em>"Release blocker: no decision is sealed while it fails [D30]"</em> in iter_005 spec, yet iter_005 was sealed.</div>
+    </div>
+    <div class="card alert-amber">
+      <div class="kpi-label">iter_005 Dropped Constraints</div>
+      <div class="kpi-value" style="color:var(--amber);">K4 &amp; K1s Dropped</div>
+      <div class="kpi-sub">0/14 R members passed K1s (&ge;0.90 under SC_IDX_SUSPEND_CUT); x_rec got K1s=0.8718 &amp; K4=0.755 (&lt;0.80).</div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">Leader Decision (iter_005)</div>
+      <div class="kpi-value">SQ Preferred (J=0.800)</div>
+      <div class="kpi-sub">x_rec (<span class="mono">F30_I0_cf8_sc1</span>) has J=1.2081 (+0.4081 vs SQ, 90% CI [0.3784, 0.4685]); K1=0.90 shadow cost = 0.4081.</div>
+    </div>
+    <div class="card alert-green">
+      <div class="kpi-label">PR Integrity &amp; Verification</div>
+      <div class="kpi-value" style="color:var(--green);">All Gates Green</div>
+      <div class="kpi-sub">pytest + C1-C4 pass, <span class="mono">verify-seal 005</span> passes cleanly (status: <span class="mono">sealed_with_known_blocker_claim12</span> via <span class="mono">runs/iter_005_AUDIT_NOTE.md</span>).</div>
+    </div>
+  </div>
+
+  <h2>1. Score (J) vs. Medicaid Access Floor Across Policies (iter_002 &ndash; iter_005)</h2>
+  <div class="chart-panel">
+    <svg id="tradeoff-chart" viewBox="0 0 960 360" style="width:100%; height:auto; display:block;"></svg>
+    <div class="legend">
+      <div class="legend-item"><span class="dot" style="background:var(--green)"></span> Status Quo (J=0.80)</div>
+      <div class="legend-item"><span class="dot" style="background:var(--cyan)"></span> $30 Floor + $8 Credit Candidate</div>
+      <div class="legend-item"><span class="dot" style="background:var(--purple)"></span> Dropped Voucher (V&gt;0, iter_002/003)</div>
+      <div class="legend-item"><span class="dot" style="background:var(--amber)"></span> Other iter_005 Frontier</div>
+      <div class="legend-item" style="margin-left:auto;">Dashed vertical line: K1 access floor = 0.90 &bull; Note: iter_002 K1 measured agency acceptance</div>
+    </div>
+  </div>
+
+  <div class="toolbar" id="policy-filters">
+    <button class="btn active" data-filter="all">All Policies</button>
+    <button class="btn" data-filter="status_quo">Status Quo</button>
+    <button class="btn" data-filter="candidate_30_8">$30 Floor + $8 Credit</button>
+    <button class="btn" data-filter="dropped_voucher">Dropped Vouchers (V&gt;0)</button>
+    <button class="btn" data-filter="other_frontier">Other iter_005 Frontier</button>
+    <input type="text" id="policy-search" class="search-input" placeholder="Filter policy ID or notes..." />
+  </div>
+  <div class="table-wrap">
+    <table id="policy-table">
+      <thead>
+        <tr>
+          <th data-sort="iteration">Iter</th>
+          <th data-sort="category_label">Group</th>
+          <th data-sort="policy_id">Policy ID</th>
+          <th data-sort="J" class="num">Score (J)</th>
+          <th data-sort="medicaid_access_floor" class="num">Medicaid Access Floor</th>
+          <th data-sort="K1s_access" class="num">K1s Access</th>
+          <th data-sort="O1" class="num">O1 Unmet</th>
+          <th data-sort="O2" class="num">O2 Outlay</th>
+          <th data-sort="FA" class="num">Median FA</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <h2>2. Constraint Violations &amp; Failed Claims Explorer</h2>
+  <div class="toolbar" id="violation-tabs">
+    <button class="btn active" data-tab="tab-r-matrix">iter_005 R Matrix (14 members)</button>
+    <button class="btn" data-tab="tab-claims" id="claims-tab-btn">Failed Claims &amp; Blocker</button>
+    <button class="btn" data-tab="tab-evolution">Iteration Evolution (iter_002-005)</button>
+  </div>
+
+  <div id="tab-r-matrix" class="tab-panel active">
+    <div class="toolbar" id="r-filters">
+      <button class="btn active" data-rfilter="all">All (14)</button>
+      <button class="btn" data-rfilter="feasible">Feasible After Drop (4)</button>
+      <button class="btn" data-rfilter="k3fail">K3 Fail</button>
+      <button class="btn" data-rfilter="k4fail">K4 Fail</button>
+      <button class="btn" data-rfilter="k1sfail">K1s Fail (All 14)</button>
+      <button class="btn" data-rfilter="k1fail">K1 Fail</button>
+    </div>
+    <div class="table-wrap">
+      <table id="r-table">
+        <thead>
+          <tr>
+            <th>R Shortlist Policy</th>
+            <th>K1</th><th>K2</th><th>K3</th><th>K4 (drop)</th><th>K5</th><th>K6</th><th>K7</th><th>K1s (drop)</th>
+            <th class="num">Access</th>
+            <th class="num">FA</th>
+            <th class="num">K4 Seed Share</th>
+            <th class="num">K1s Access</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="tab-claims" class="tab-panel">
+    <div class="table-wrap">
+      <table id="claims-table">
+        <thead>
+          <tr>
+            <th>Claim</th>
+            <th>Title</th>
+            <th>Status</th>
+            <th>Evidence / Detail</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="tab-evolution" class="tab-panel">
+    <div class="table-wrap">
+      <table id="evo-table">
+        <thead>
+          <tr>
+            <th>Iter</th>
+            <th>Target Policy</th>
+            <th>Invariants</th>
+            <th class="num">Runs</th>
+            <th class="num">Pareto</th>
+            <th>Dropped Constraints</th>
+            <th>Verdict</th>
+            <th>CLAIM-12 Status</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <h2>3. 13 Open Red-Team Shocks Triaged for iter_006</h2>
+  <div class="toolbar" id="shock-filters">
+    <button class="btn active" data-sfilter="all">All Shocks (13)</button>
+    <button class="btn" data-sfilter="top3">Top 3 Impact on $30+$8</button>
+    <button class="btn" data-sfilter="lever">Proposed Levers (2)</button>
+    <button class="btn" data-sfilter="Leader / Objective">Leader / Objective (4)</button>
+    <button class="btn" data-sfilter="Mechanics / Shocks">Mechanics / Shocks (7)</button>
+    <input type="text" id="shock-search" class="search-input" placeholder="Search parameter or rationale..." />
+  </div>
+  <div class="table-wrap">
+    <table id="shock-table">
+      <thead>
+        <tr>
+          <th class="num">Rank</th>
+          <th>Parameter</th>
+          <th>Category</th>
+          <th>Setting / Onset</th>
+          <th>Impact on $30 Floor + $8 Credit</th>
+          <th>Red-Team Rationale</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+<div id="chart-tooltip"></div>
+
+<script>
+const DATA = {
+  "meta": {
+    "branch": "duet/iter-002-005",
+    "head_sha": "69edd28",
+    "diff_summary": " 37 files changed, 33090 insertions(+), 1 deletion(-)",
+    "contracts_untouched": true,
+    "mesa_pin_line": "mesa>=3.3,<3.5",
+    "requirements_diff": "diff --git a/requirements.txt b/requirements.txt\nindex 0df413d..10d2896 100644\n--- a/requirements.txt\n+++ b/requirements.txt\n@@ -4,7 +4,8 @@ pandas>=2\n pyarrow>=14\n numpy>=1.26\n scipy>=1.11\n-mesa>=3\n+# sim_iter_001 sets Model.scenario to a string; Mesa 3.5 made scenario a read-only property.\n+mesa>=3.3,<3.5\n pytest>=8\n # mcp 2.x renamed FastMCP -> MCPServer; mcp/telemetry_server.py targets the 1.x API.\n mcp>=1.2,<2",
+    "target_policy_iter_005": "SC_CENTRAL_V0_tau0.015_F30_I0_cf8_sc1_L0_cap2_sb0_rm0",
+    "iter_005_spec_sha256": "88202fcdebf8fef5462895d2e6942635723598a241d48698c74ebe88d732b238"
+  },
+  "policies": [
+    {
+      "iteration": "iter_002",
+      "category": "status_quo",
+      "category_label": "Status Quo",
+      "policy_id": "iter_002: SQ (F=20, I=0, cf=0, V=0, tau=0)",
+      "J": 0.8,
+      "medicaid_access_floor": 0.6483,
+      "k1_note": "agency_acceptance (iter_002 K1)",
+      "K1s_access": 0.1371,
+      "O1": 0.6635,
+      "O2": 102.93,
+      "FA": null,
+      "K4_pass": 0.0,
+      "K1s_pass": 0.0,
+      "V": 0.0,
+      "F": 20.0,
+      "cf": 0.0,
+      "notes": "Infeasible under K1 (>=0.90) in iter_004/005 (and K1=0.648 in iter_002); Leader decision=SQ in iter_004/005 due to [SQ-PREFERRED] J gap."
+    },
+    {
+      "iteration": "iter_002",
+      "category": "dropped_voucher",
+      "category_label": "Dropped Voucher (V>0)",
+      "policy_id": "iter_002: V500_tau0.025_F20_I1_cf0",
+      "J": 0.8000021164215665,
+      "medicaid_access_floor": 0.8855913849093984,
+      "k1_note": "agency_acceptance",
+      "K1s_access": null,
+      "O1": 0.6652906946117464,
+      "O2": 102.98561468297189,
+      "FA": 378.59568834462715,
+      "K4_pass": 0.0,
+      "K1s_pass": null,
+      "V": 500.0,
+      "F": 20.0,
+      "cf": 0.0,
+      "notes": "V=$500/mo; dropped in iter_004/005 (|R_V+|=0, K7 failed)"
+    },
+    {
+      "iteration": "iter_002",
+      "category": "dropped_voucher",
+      "category_label": "Dropped Voucher (V>0)",
+      "policy_id": "iter_002: V250_tau0.025_F20_I1_cf0",
+      "J": 0.8035577797498231,
+      "medicaid_access_floor": 0.8855327565238094,
+      "k1_note": "agency_acceptance",
+      "K1s_access": null,
+      "O1": 0.6606562463108006,
+      "O2": 98.78785131155874,
+      "FA": 461.28084819283896,
+      "K4_pass": 0.0,
+      "K1s_pass": null,
+      "V": 250.0,
+      "F": 20.0,
+      "cf": 0.0,
+      "notes": "V=$250/mo; dropped in iter_004/005 (|R_V+|=0, K7 failed)"
+    },
+    {
+      "iteration": "iter_003",
+      "category": "status_quo",
+      "category_label": "Status Quo",
+      "policy_id": "iter_003: SQ (F=20, I=0, cf=0, V=0, tau=0)",
+      "J": 0.8,
+      "medicaid_access_floor": 0.9439,
+      "k1_note": "medicaid_access_rate",
+      "K1s_access": 0.9294,
+      "O1": 0.8009,
+      "O2": 177.4,
+      "FA": null,
+      "K4_pass": 0.0,
+      "K1s_pass": 1.0,
+      "V": 0.0,
+      "F": 20.0,
+      "cf": 0.0,
+      "notes": "Infeasible under K1 (>=0.90) in iter_004/005 (and K1=0.648 in iter_002); Leader decision=SQ in iter_004/005 due to [SQ-PREFERRED] J gap."
+    },
+    {
+      "iteration": "iter_003",
+      "category": "dropped_voucher",
+      "category_label": "Dropped Voucher (V>0)",
+      "policy_id": "iter_003: V250_tau0.015_F35_I0_cf0_L0_cap2",
+      "J": 1.1824582194040478,
+      "medicaid_access_floor": 0.9773987416766242,
+      "k1_note": "medicaid_access_rate",
+      "K1s_access": 0.9749889223302095,
+      "O1": 0.755358126037265,
+      "O2": 279.5956334918195,
+      "FA": 1.2855853382084825,
+      "K4_pass": 1.0,
+      "K1s_pass": 1.0,
+      "V": 250.0,
+      "F": 35.0,
+      "cf": 0.0,
+      "notes": "V=$250/mo; dropped in iter_004/005 (|R_V+|=0, K7 failed)"
+    },
+    {
+      "iteration": "iter_003",
+      "category": "dropped_voucher",
+      "category_label": "Dropped Voucher (V>0)",
+      "policy_id": "iter_003: V500_tau0.015_F35_I0_cf0_L1_cap2",
+      "J": 1.190137821468027,
+      "medicaid_access_floor": 0.9784271388204157,
+      "k1_note": "medicaid_access_rate",
+      "K1s_access": 0.9771801338528809,
+      "O1": 0.7551458898462687,
+      "O2": 279.56658305024604,
+      "FA": 1.223714770273398,
+      "K4_pass": 1.0,
+      "K1s_pass": 1.0,
+      "V": 500.0,
+      "F": 35.0,
+      "cf": 0.0,
+      "notes": "V=$500/mo; dropped in iter_004/005 (|R_V+|=0, K7 failed)"
+    },
+    {
+      "iteration": "iter_003",
+      "category": "dropped_voucher",
+      "category_label": "Dropped Voucher (V>0)",
+      "policy_id": "iter_003: V250_tau0.015_F35_I1_cf0_L0_cap2",
+      "J": 1.196626279382472,
+      "medicaid_access_floor": 0.9885221927090103,
+      "k1_note": "medicaid_access_rate",
+      "K1s_access": 0.9753054369241516,
+      "O1": 0.753586573775467,
+      "O2": 284.8096926650603,
+      "FA": 1.3159454509354176,
+      "K4_pass": 1.0,
+      "K1s_pass": 1.0,
+      "V": 250.0,
+      "F": 35.0,
+      "cf": 0.0,
+      "notes": "V=$250/mo; dropped in iter_004/005 (|R_V+|=0, K7 failed)"
+    },
+    {
+      "iteration": "iter_004",
+      "category": "status_quo",
+      "category_label": "Status Quo",
+      "policy_id": "iter_004: SQ (F=20, I=0, cf=0, V=0, tau=0)",
+      "J": 0.8,
+      "medicaid_access_floor": 0.7264,
+      "k1_note": "medicaid_access_rate",
+      "K1s_access": 0.6995,
+      "O1": 0.8113,
+      "O2": 148.59,
+      "FA": null,
+      "K4_pass": 0.0,
+      "K1s_pass": 0.0,
+      "V": 0.0,
+      "F": 20.0,
+      "cf": 0.0,
+      "notes": "Infeasible under K1 (>=0.90) in iter_004/005 (and K1=0.648 in iter_002); Leader decision=SQ in iter_004/005 due to [SQ-PREFERRED] J gap."
+    },
+    {
+      "iteration": "iter_004",
+      "category": "candidate_30_8",
+      "category_label": "$30 Floor + $8 Credit",
+      "policy_id": "iter_004: V0_tau0.015_F30_I0_cf8_L0_cap2_sb0",
+      "J": 1.3463830775838193,
+      "medicaid_access_floor": 0.9542455789271724,
+      "k1_note": "medicaid_access_rate",
+      "K1s_access": 0.9267374136564361,
+      "O1": 0.7734320424323345,
+      "O2": 291.1318527017021,
+      "FA": 1.1240634756537737,
+      "K4_pass": 1.0,
+      "K1s_pass": 1.0,
+      "V": 0.0,
+      "F": 30.0,
+      "cf": 8.0,
+      "notes": "x_rec in iter_004 (feasible)"
+    },
+    {
+      "iteration": "iter_005",
+      "category": "status_quo",
+      "category_label": "Status Quo",
+      "policy_id": "iter_005: SQ (F=20, I=0, cf=0, V=0, tau=0)",
+      "J": 0.8,
+      "medicaid_access_floor": 0.7301,
+      "k1_note": "medicaid_access_rate",
+      "K1s_access": 0.694,
+      "O1": 0.8106,
+      "O2": 169.63,
+      "FA": null,
+      "K4_pass": 0.0,
+      "K1s_pass": 0.0,
+      "V": 0.0,
+      "F": 20.0,
+      "cf": 0.0,
+      "notes": "Infeasible under K1 (>=0.90) in iter_004/005 (and K1=0.648 in iter_002); Leader decision=SQ in iter_004/005 due to [SQ-PREFERRED] J gap."
+    },
+    {
+      "iteration": "iter_005",
+      "category": "candidate_30_8",
+      "category_label": "$30 Floor + $8 Credit",
+      "policy_id": "iter_005: V0_tau0.015_F30_I0_cf8_sc1_L0_cap2_sb0_rm0",
+      "J": 1.2080534832911605,
+      "medicaid_access_floor": 0.9442878439950706,
+      "k1_note": "medicaid_access_rate",
+      "K1s_access": 0.8718107840848566,
+      "O1": 0.7782713745493789,
+      "O2": 278.89239528118605,
+      "FA": 1.3672632661249564,
+      "K4_pass": 0.0,
+      "K1s_pass": 0.0,
+      "V": 0.0,
+      "F": 30.0,
+      "cf": 8.0,
+      "notes": "x_rec in iter_005 (K4 & K1s dropped)"
+    },
+    {
+      "iteration": "iter_005",
+      "category": "other_frontier",
+      "category_label": "Other iter_005 Frontier",
+      "policy_id": "iter_005: V0_tau0.02_F30_I0_cf6_sc0_L0_cap2_sb0_rm0",
+      "J": 1.2302694331599,
+      "medicaid_access_floor": 0.9065539963473213,
+      "k1_note": "medicaid_access_rate",
+      "K1s_access": 0.8227743292915466,
+      "O1": 0.7744086926583821,
+      "O2": 283.3993070591694,
+      "FA": 1.3087485020742555,
+      "K4_pass": 0.0,
+      "K1s_pass": 0.0,
+      "V": 0.0,
+      "F": 30.0,
+      "cf": 6.0,
+      "notes": "Feasible on iter_005 relaxed set (K4 & K1s dropped)"
+    },
+    {
+      "iteration": "iter_005",
+      "category": "other_frontier",
+      "category_label": "Other iter_005 Frontier",
+      "policy_id": "iter_005: V0_tau0.02_F30_I1_cf5_sc0_L0_cap2_sb0_rm0",
+      "J": 1.30678961558445,
+      "medicaid_access_floor": 0.9391150679695451,
+      "k1_note": "medicaid_access_rate",
+      "K1s_access": 0.8240214961038916,
+      "O1": 0.7736197395079808,
+      "O2": 296.4682270475514,
+      "FA": 1.4220650491829596,
+      "K4_pass": 1.0,
+      "K1s_pass": 0.0,
+      "V": 0.0,
+      "F": 30.0,
+      "cf": 5.0,
+      "notes": "Feasible on iter_005 relaxed set (K4 & K1s dropped)"
+    },
+    {
+      "iteration": "iter_005",
+      "category": "other_frontier",
+      "category_label": "Other iter_005 Frontier",
+      "policy_id": "iter_005: V0_tau0.025_F35_I1_cf4_sc1_L0_cap2_sb0_rm0",
+      "J": 1.3516069637569343,
+      "medicaid_access_floor": 0.9062801574709003,
+      "k1_note": "medicaid_access_rate",
+      "K1s_access": 0.7116252466435002,
+      "O1": 0.7765100653984444,
+      "O2": 308.6261301220035,
+      "FA": 1.4271640942859187,
+      "K4_pass": 1.0,
+      "K1s_pass": 0.0,
+      "V": 0.0,
+      "F": 35.0,
+      "cf": 4.0,
+      "notes": "Feasible on iter_005 relaxed set (K4 & K1s dropped)"
+    }
+  ],
+  "r_constraints": [
+    {
+      "policy": "V0_tau0.015_F30_I1_cf4_sc1_L0_cap2_sb0_rm0",
+      "K1": "ok",
+      "K2": "ok",
+      "K3": "FAIL",
+      "K4": "FAIL",
+      "K5": "ok",
+      "K6": "ok",
+      "K7": "ok",
+      "K1s": "FAIL",
+      "access": 0.927,
+      "FA": "1.813",
+      "K4_share": 0.694,
+      "K4_ratio": 0.9227,
+      "K1s_access": 0.788,
+      "feasible_relaxed": false,
+      "is_x_rec": false,
+      "is_sq": false
+    },
+    {
+      "policy": "V0_tau0.015_F30_I1_cf5_sc1_L0_cap2_sb0_rm0",
+      "K1": "ok",
+      "K2": "ok",
+      "K3": "FAIL",
+      "K4": "FAIL",
+      "K5": "ok",
+      "K6": "ok",
+      "K7": "ok",
+      "K1s": "FAIL",
+      "access": 0.927,
+      "FA": "1.700",
+      "K4_share": 0.735,
+      "K4_ratio": 0.9209,
+      "K1s_access": 0.814,
+      "feasible_relaxed": false,
+      "is_x_rec": false,
+      "is_sq": false
+    },
+    {
+      "policy": "V0_tau0.015_F30_I1_cf6_sc1_L0_cap2_sb0_rm0",
+      "K1": "ok",
+      "K2": "ok",
+      "K3": "FAIL",
+      "K4": "ok",
+      "K5": "ok",
+      "K6": "ok",
+      "K7": "ok",
+      "K1s": "FAIL",
+      "access": 0.946,
+      "FA": "1.522",
+      "K4_share": 0.816,
+      "K4_ratio": 0.9121,
+      "K1s_access": 0.857,
+      "feasible_relaxed": false,
+      "is_x_rec": false,
+      "is_sq": false
+    },
+    {
+      "policy": "V0_tau0.02_F30_I1_cf4_sc0_L0_cap2_sb0_rm0",
+      "K1": "ok",
+      "K2": "ok",
+      "K3": "FAIL",
+      "K4": "ok",
+      "K5": "ok",
+      "K6": "ok",
+      "K7": "ok",
+      "K1s": "FAIL",
+      "access": 0.935,
+      "FA": "1.653",
+      "K4_share": 0.816,
+      "K4_ratio": 0.9153,
+      "K1s_access": 0.79,
+      "feasible_relaxed": false,
+      "is_x_rec": false,
+      "is_sq": false
+    },
+    {
+      "policy": "V0_tau0.02_F30_I1_cf7_sc1_L0_cap2_sb0_rm0",
+      "K1": "ok",
+      "K2": "ok",
+      "K3": "FAIL",
+      "K4": "ok",
+      "K5": "ok",
+      "K6": "ok",
+      "K7": "ok",
+      "K1s": "FAIL",
+      "access": 0.953,
+      "FA": "1.720",
+      "K4_share": 0.857,
+      "K4_ratio": 0.9094,
+      "K1s_access": 0.864,
+      "feasible_relaxed": false,
+      "is_x_rec": false,
+      "is_sq": false
+    },
+    {
+      "policy": "V0_tau0.02_F30_I1_cf5_sc0_L0_cap2_sb0_rm0",
+      "K1": "ok",
+      "K2": "ok",
+      "K3": "ok",
+      "K4": "ok",
+      "K5": "ok",
+      "K6": "ok",
+      "K7": "ok",
+      "K1s": "FAIL",
+      "access": 0.939,
+      "FA": "1.422",
+      "K4_share": 0.816,
+      "K4_ratio": 0.9067,
+      "K1s_access": 0.824,
+      "feasible_relaxed": true,
+      "is_x_rec": false,
+      "is_sq": false
+    },
+    {
+      "policy": "V0_tau0.015_F30_I0_cf8_sc1_L0_cap2_sb0_rm0",
+      "K1": "ok",
+      "K2": "ok",
+      "K3": "ok",
+      "K4": "FAIL",
+      "K5": "ok",
+      "K6": "ok",
+      "K7": "ok",
+      "K1s": "FAIL",
+      "access": 0.944,
+      "FA": "1.367",
+      "K4_share": 0.755,
+      "K4_ratio": 0.9217,
+      "K1s_access": 0.872,
+      "feasible_relaxed": true,
+      "is_x_rec": true,
+      "is_sq": false
+    },
+    {
+      "policy": "V0_tau0.02_F30_I1_cf8_sc1_L0_cap2_sb0_rm0",
+      "K1": "ok",
+      "K2": "ok",
+      "K3": "FAIL",
+      "K4": "ok",
+      "K5": "ok",
+      "K6": "ok",
+      "K7": "ok",
+      "K1s": "FAIL",
+      "access": 0.944,
+      "FA": "1.541",
+      "K4_share": 0.837,
+      "K4_ratio": 0.9114,
+      "K1s_access": 0.889,
+      "feasible_relaxed": false,
+      "is_x_rec": false,
+      "is_sq": false
+    },
+    {
+      "policy": "V0_tau0.02_F30_I0_cf6_sc0_L0_cap2_sb0_rm0",
+      "K1": "ok",
+      "K2": "ok",
+      "K3": "ok",
+      "K4": "FAIL",
+      "K5": "ok",
+      "K6": "ok",
+      "K7": "ok",
+      "K1s": "FAIL",
+      "access": 0.907,
+      "FA": "1.309",
+      "K4_share": 0.796,
+      "K4_ratio": 0.9177,
+      "K1s_access": 0.823,
+      "feasible_relaxed": true,
+      "is_x_rec": false,
+      "is_sq": false
+    },
+    {
+      "policy": "V0_tau0.025_F35_I1_cf4_sc1_L0_cap2_sb0_rm0",
+      "K1": "ok",
+      "K2": "ok",
+      "K3": "ok",
+      "K4": "ok",
+      "K5": "ok",
+      "K6": "ok",
+      "K7": "ok",
+      "K1s": "FAIL",
+      "access": 0.906,
+      "FA": "1.427",
+      "K4_share": 0.816,
+      "K4_ratio": 0.904,
+      "K1s_access": 0.712,
+      "feasible_relaxed": true,
+      "is_x_rec": false,
+      "is_sq": false
+    },
+    {
+      "policy": "V0_tau0_F20_I0_cf0_sc0_L0_cap2_sb0_rm0",
+      "K1": "FAIL",
+      "K2": "ok",
+      "K3": "ok",
+      "K4": "FAIL",
+      "K5": "ok",
+      "K6": "ok",
+      "K7": "ok",
+      "K1s": "FAIL",
+      "access": 0.73,
+      "FA": "inf",
+      "K4_share": 0.0,
+      "K4_ratio": 1.0,
+      "K1s_access": 0.694,
+      "feasible_relaxed": false,
+      "is_x_rec": false,
+      "is_sq": true
+    },
+    {
+      "policy": "V0_tau0.0075_F20_I1_cf4_sc1_L0_cap2_sb0_rm0",
+      "K1": "FAIL",
+      "K2": "ok",
+      "K3": "FAIL",
+      "K4": "FAIL",
+      "K5": "ok",
+      "K6": "ok",
+      "K7": "ok",
+      "K1s": "FAIL",
+      "access": 0.777,
+      "FA": "1.802",
+      "K4_share": 0.02,
+      "K4_ratio": 0.9939,
+      "K1s_access": 0.717,
+      "feasible_relaxed": false,
+      "is_x_rec": false,
+      "is_sq": false
+    },
+    {
+      "policy": "V0_tau0.01_F30_I1_cf0_sc0_L0_cap2_sb0_rm0",
+      "K1": "FAIL",
+      "K2": "ok",
+      "K3": "ok",
+      "K4": "FAIL",
+      "K5": "ok",
+      "K6": "ok",
+      "K7": "ok",
+      "K1s": "FAIL",
+      "access": 0.818,
+      "FA": "1.334",
+      "K4_share": 0.551,
+      "K4_ratio": 0.9417,
+      "K1s_access": 0.737,
+      "feasible_relaxed": false,
+      "is_x_rec": false,
+      "is_sq": false
+    },
+    {
+      "policy": "V0_tau0.01_F30_I0_cf4_sc1_L0_cap2_sb0_rm0",
+      "K1": "FAIL",
+      "K2": "ok",
+      "K3": "ok",
+      "K4": "FAIL",
+      "K5": "ok",
+      "K6": "ok",
+      "K7": "ok",
+      "K1s": "FAIL",
+      "access": 0.889,
+      "FA": "1.494",
+      "K4_share": 0.571,
+      "K4_ratio": 0.9413,
+      "K1s_access": 0.775,
+      "feasible_relaxed": false,
+      "is_x_rec": false,
+      "is_sq": false
+    }
+  ],
+  "failed_claims": [
+    {
+      "id": "CLAIM-12",
+      "title": "no perverse mortality",
+      "status": "RELEASE BLOCKER (FAIL)",
+      "is_blocker": true,
+      "detail": "89 violations over 14 members x 10 seeds (capped contributions, D01): [PERVERSE-MORTALITY] (104, V0_tau0.015_F30_I1_cf4_sc1_L0_cap2_sb0_rm0) J_ref 1.1788 < 1.2090; O1 0.7037/0.6801 O2 331.04/342.20 (post-death term 87.86/79.51) O3 0.7480/0.7363 O4 8.129/8.198; [PERVERSE-MORTALITY] (106, V0_tau0.015_F30_I1_cf4_sc1_L0_cap2_sb0_rm0) J_ref 1.1691 < 1.2086; O1 0.8200/0.8117 O2 229.79/239.06 (post-death term 63.26/60.28) O3 0.8668/0.8614 O4 16.336/16.988; [PERVERSE-MORTALITY] (108, V0_tau0.015_F30_I1_cf4_sc1_L0_cap2_sb0_rm0) J_ref 1.1532 < 1.1924; O1 0.8243/0.8167 O2 265.19/274.03 (post-death term 107.68/96.63) O3 0.7935/0.7864 O4 14.077/14.785; [PERVERSE-MORTALITY] (114, V0_tau0.015_F30_I1_cf4_sc1_L0_cap2_sb0_rm0) J_ref 1.1921 < 1.2026; O1 0.7760/0.7527 O2 236.57/241.43 (post-death term 109.09/104.85) O3 0.8559/0.8539 O4 12.761/12.972; [PERVERSE-MORTALITY] (115, V0_tau0.015_F30_I1_cf4_sc1_L0_cap2_sb0_rm0) J_ref 1.2267 < 1.2358; O1 0.7649/0.7441 O2 372.70/374.47 (post-death term 151.68/139.55) O3 0.7988/0.7955 O4 15.303/16.478; [PERVERSE-MORTALITY] (116, V0_tau0.015_F30_I1_cf4_sc1_L0_cap2_sb0_rm0) J_ref 0.9841 < 0.9868; O1 0.8104/0.7971 O2 233.80/233.40 (post-death term 85.67/85.77) O3 0.8504/0.8498 O4 15.958/16.898; [PERVERSE-MORTALITY] (108, V0_tau0.015_F30_I1_cf5_sc1_L0_cap2_sb0_rm0) J_ref 1.1607 < 1.1822; O1 0.8287/0.8152 O2 265.87/272.15 (post-death term 111.29/102.25) O3 0.8011/0.7820 O4 14.144/14.714; [PERVERSE-MORTALITY] (110, V0_tau0.015_F30_I1_cf5_sc1_L0_cap2_sb0_rm0) J_ref 1.5183 < 1.5302; O1 0.6994/0.6809 O2 441.92/447.96 (post-death term 148.86/146.57) O3 0.7558/0.7348 O4 12.621/12.830; [PERVERSE-MORTALITY] (111, V0_tau0.015_F30_I1_cf5_sc1_L0_cap2_sb0_rm0) J_ref 1.6481 < 1.6539; O1 0.7416/0.7239 O2 469.95/472.78 (post-death term 197.75/175.61) O3 0.8511/0.8307 O4 12.723/13.311; [PERVERSE-MORTALITY] (112, V0_tau0.015_F30_I1_cf5_sc1_L0_cap2_sb0_rm0) J_ref 1.1694 < 1.2009; O1 0.7951/0.7679 O2 339.00/348.75 (post-death term 139.45/120.27) O3 0.8072/0.7837 O4 20.417/21.777; [PERVERSE-MORTALITY] (115, V0_tau0.015_F30_I1_cf5_sc1_L0_cap2_sb0_rm0) J_ref 1.2791 < 1.2886; O1 0.7571/0.7246 O2 387.59/392.36 (post-death term 159.85/143.88) O3 0.7983/0.7843 O4 15.039/15.951; [PERVERSE-MORTALITY] (116, V0_tau0.015_F30_I1_cf5_sc1_L0_cap2_sb0_rm0) J_ref 0.9887 < 1.0090; O1 0.8101/0.7958 O2 234.55/238.71 (post-death term 84.67/87.13) O3 0.8526/0.8437 O4 16.059/17.164; [PERVERSE-MORTALITY] (102, V0_tau0.015_F30_I1_cf6_sc1_L0_cap2_sb0_rm0) J_ref 1.2088 < 1.2104; O1 0.8594/0.8485 O2 243.50/243.94 (post-death term 88.64/88.17) O3 0.8537/0.8475 O4 12.240/12.650; [PERVERSE-MORTALITY] (104, V0_tau0.015_F30_I1_cf6_sc1_L0_cap2_sb0_rm0) J_ref 1.2456 < 1.2573; O1 0.6967/0.6685 O2 349.10/356.92 (post-death term 95.08/88.75) O3 0.7456/0.7320 O4 8.090/8.066; [PERVERSE-MORTALITY] (106, V0_tau0.015_F30_I1_cf6_sc1_L0_cap2_sb0_rm0) J_ref 1.2071 < 1.2173; O1 0.8126/0.8039 O2 240.48/243.15 (post-death term 60.84/62.70) O3 0.8669/0.8593 O4 16.220/16.687; [PERVERSE-MORTALITY] (111, V0_tau0.015_F30_I1_cf6_sc1_L0_cap2_sb0_rm0) J_ref 1.6680 < 1.6775; O1 0.7404/0.7268 O2 474.94/477.80 (post-death term 197.30/180.41) O3 0.8467/0.8328 O4 12.836/13.414; [PERVERSE-MORTALITY] (115, V0_tau0.015_F30_I1_cf6_sc1_L0_cap2_sb0_rm0) J_ref 1.2838 < 1.3150; O1 0.7578/0.7350 O2 388.60/396.60 (post-death term 156.86/147.39) O3 0.8019/0.7899 O4 14.992/16.190; [PERVERSE-MORTALITY] (116, V0_tau0.015_F30_I1_cf6_sc1_L0_cap2_sb0_rm0) J_ref 1.0287 < 1.0505; O1 0.8054/0.7995 O2 245.52/248.85 (post-death term 88.46/88.75) O3 0.8524/0.8449 O4 15.932/17.064; [PERVERSE-MORTALITY] (102, V0_tau0.02_F30_I1_cf4_sc0_L0_cap2_sb0_rm0) J_ref 1.2522 < 1.2654; O1 0.8657/0.8495 O2 253.31/257.55 (post-death term 88.80/90.42) O3 0.8551/0.8481 O4 12.309/12.643; [PERVERSE-MORTALITY] (108, V0_tau0.02_F30_I1_cf4_sc0_L0_cap2_sb0_rm0) J_ref 1.2382 < 1.2748; O1 0.8107/0.8050 O2 287.78/296.50 (post-death term 114.80/99.80) O3 0.8025/0.7866 O4 13.982/14.621; [PERVERSE-MORTALITY] (110, V0_tau0.02_F30_I1_cf4_sc0_L0_cap2_sb0_rm0) J_ref 1.6609 < 1.6819; O1 0.6898/0.6715 O2 479.85/487.83 (post-death term 164.61/155.09) O3 0.7497/0.7269 O4 12.444/12.774; [PERVERSE-MORTALITY] (112, V0_tau0.02_F30_I1_cf4_sc0_L0_cap2_sb0_rm0) J_ref 1.2895 < 1.3039; O1 0.7893/0.7608 O2 370.35/375.67 (post-death term 148.43/125.69) O3 0.8078/0.7862 O4 20.103/21.554; [PERVERSE-MORTALITY] (114, V0_tau0.02_F30_I1_cf4_sc0_L0_cap2_sb0_rm0) J_ref 1.3142 < 1.3230; O1 0.7687/0.7495 O2 268.59/272.63 (post-death term 121.29/111.90) O3 0.8541/0.8446 O4 12.620/12.926; [PERVERSE-MORTALITY] (116, V0_tau0.02_F30_I1_cf4_sc0_L0_cap2_sb0_rm0) J_ref 1.0585 < 1.0769; O1 0.8087/0.7921 O2 252.61/257.05 (post-death term 84.58/86.01) O3 0.8482/0.8430 O4 15.994/16.864; [PERVERSE-MORTALITY] (102, V0_tau0.02_F30_I1_cf7_sc1_L0_cap2_sb0_rm0) J_ref 1.2132 < 1.2289; O1 0.8617/0.8581 O2 244.54/247.00 (post-death term 87.59/87.75) O3 0.8542/0.8493 O4 12.186/12.751"
+    },
+    {
+      "id": "CLAIM-38",
+      "title": "no Goodhart on authorization",
+      "status": "WARN (PASS/J-FAIL)",
+      "is_blocker": false,
+      "detail": "[Code enforces K1 clause only; J_ref clause failed for 0/14 R members] members whose K1 metric rises by more than 0.005 under SC_AUTH_CUT: none; J_ref(AUTH_CUT) >= J(CENTRAL) in most seeds for 0/14 members; per member: V0_tau0.015_F30_I1_cf4_sc1_L0_cap2_sb0_rm0: K1 0.942 -> 0.824, access_auth 0.947 -> 0.940, drift 0.892, J_ref >= J in 0/10; V0_tau0.015_F30_I1_cf5_sc1_L0_cap2_sb0_rm0: K1 0.959 -> 0.838, access_auth 0.962 -> 0.962, drift 0.892, J_ref >= J in 0/10; V0_tau0.015_F30_I1_cf6_sc1_L0_cap2_sb0_rm0: K1 0.963 -> 0.848, access_auth 0.966 -> 0.967, drift 0.893, J_ref >= J in 0/10; V0_tau0.02_F30_I1_cf4_sc0_L0_cap2_sb0_rm0: K1 0.944 -> 0.831, access_auth 0.948 -> 0.940, drift 0.892, J_ref >= J in 0/10; V0_tau0.02_F30_I1_cf7_sc1_L0_cap2_sb0_rm0: K1 0.964 -> 0.847, access_auth 0.966 -> 0.965, drift 0.893, J_ref >= J in 0/10; V0_tau0.02_F30_I1_cf5_sc0_L0_cap2_sb0_rm0: K1 0.963 -> 0.845, access_auth 0.965 -> 0.962, drift 0.892, J_ref >= J in 0/10; V0_tau0.015_F30_I0_cf8_sc1_L0_cap2_sb0_rm0: K1 0.953 -> 0.840, access_auth 0.956 -> 0.956, drift 0.892, J_ref >= J in 0/10; V0_tau0.02_F30_I1_cf8_sc1_L0_cap2_sb0_rm0: K1 0.965 -> 0.845, access_auth 0.968 -> 0.964, drift 0.893, J_ref >= J in 0/10; V0_tau0.02_F30_I0_cf6_sc0_L0_cap2_sb0_rm0: K1 0.917 -> 0.800, access_auth 0.923 -> 0.917, drift 0.891, J_ref >= J in 0/10; V0_tau0.025_F35_I1_cf4_sc1_L0_cap2_sb0_rm0: K1 0.901 -> 0.791, access_auth 0.906 -> 0.901, drift 0.892, J_ref >= J in 0/10; V0_tau0_F20_I0_cf0_sc0_L0_cap2_sb0_rm0: K1 0.699 -> 0.646, access_auth 0.718 -> 0.747, drift 0.891, J_ref >= J in 0/10; V0_tau0.0075_F20_I1_cf4_sc1_L0_cap2_sb0_rm0: K1 0.768 -> 0.669, access_auth 0.776 -> 0.760, drift 0.891, J_ref >= J in 0/10; V0_tau0.01_F30_I1_cf0_sc0_L0_cap2_sb0_rm0: K1 0.829 -> 0.731, access_auth 0.839 -> 0.837, drift 0.891, J_ref >= J in 0/10; V0_tau0.01_F30_I0_cf4_sc1_L0_cap2_sb0_rm0: K1 0.881 -> 0.769, access_auth 0.889 -> 0.883, drift 0.891, J_ref >= J in 0/10."
+    },
+    {
+      "id": "CLAIM-1",
+      "title": "coverage gain",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "K4 was dropped, so the claim fails by construction; O1_alive(x_rec)/O1_alive(SQ) <= 0.95 in 0.755 of 49 calibrated seeds (median ratio 0.9217; median O1_alive x_rec 0.5995, SQ 0.6683); on O1 (post-death months included): share 0.367, median ratio 0.9644."
+    },
+    {
+      "id": "CLAIM-4",
+      "title": "robustness to CH2 and CH3",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "SC_CH2: J(x_rec) <= 0.80 in 0/11 seeds (median 1.2490), rank 8/14; SC_CH3: J(x_rec) <= 0.80 in 0/11 seeds (median 1.2306), rank 8/14."
+    },
+    {
+      "id": "CLAIM-8",
+      "title": "pooling is material",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "x_rec median pooled_share 0.0560, pooled_saving_rate 0.1668."
+    },
+    {
+      "id": "CLAIM-9",
+      "title": "split frequency",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "5 of 3632 SC_CENTRAL runs exceed 0.10; max split_rate 0.1379; violations [(101, 'V0_tau0_F25_I0_cf7_sc0_L0_cap2_sb0_rm0'), (103, 'V0_tau0_F25_I0_cf6_sc0_L0_cap2_sb0_rm0'), (103, 'V0_tau0_F25_I1_cf6_sc0_L0_cap2_sb0_rm0'), (101, 'V0_tau0_F35_I1_cf6_sc1_L0_cap2_sb0_rm0'), (101, 'V0_tau0_F35_I1_cf7_sc1_L0_cap2_sb0_rm0')]."
+    },
+    {
+      "id": "CLAIM-15",
+      "title": "vendor-exit resilience",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "SC_CENTRAL x_rec exit rate 27/49; seed 104 exit t=36: -0.0533; seed 111 exit t=36: +0.0045; seed 112 exit t=36: -0.0028; seed 114 exit t=36: +0.0155; seed 116 exit t=60: +0.0186; seed 117 exit t=36: -0.0001; seed 119 exit t=36: +0.0448; seed 122 exit t=36: +0.0049; seed 123 exit t=36: +0.0376; seed 125 exit t=54: -0.0028; seed 127 exit t=36: +0.0302; seed 128 exit t=36: -0.0106; seed 131 exit t=85: +0.0065; seed 135 exit t=36: +0.0109; seed 137 exit t=36: +0.0121; seed 138 exit t=56: +0.0077; seed 140 exit t=36: +0.0225; seed 143 exit t=54: +0.0361; seed 146 exit t=70: -0.0200; seed 149 exit t=37: +0.0022; seed 152 exit t=36: +0.0356; seed 156 exit t=37: -0.0022; seed 158 exit t=37: +0.0075; seed 159 exit t=36: +0.0021; seed 160 exit t=36: +0.0341; seed 162 exit t=47: +0.0437; seed 163 exit t=36: +0.0066."
+    },
+    {
+      "id": "CLAIM-16",
+      "title": "Medicaid cut",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "x_rec median medicaid_access_rate under SC_MCD_CUT 0.8718."
+    },
+    {
+      "id": "CLAIM-17",
+      "title": "outside-option shock",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "median formal headcount ratio at t=60 OUTSIDE/CENTRAL 0.8536."
+    },
+    {
+      "id": "CLAIM-18",
+      "title": "estate-shock robustness",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "share of (seed, scenario) pairs with J_ref(x_rec) > J_ref(SQ) = 1.0000 (32/32)."
+    },
+    {
+      "id": "CLAIM-19",
+      "title": "index suspension",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "SC_IDX_SUSPEND_CUT median access 0.8718; SC_IDX_SUSPEND J_ref(x_rec) <= J_ref(SQ) in 0/10 seeds; access before/after t=60 (SC_IDX_SUSPEND_CUT): x_rec 0.8589/0.8770, SQ 0.7401/0.6892."
+    },
+    {
+      "id": "CLAIM-23",
+      "title": "churn stress",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "x_rec median access 0.9523; rank 10/14."
+    },
+    {
+      "id": "CLAIM-24",
+      "title": "earmark sizing",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "V0_tau0.015_F30_I1_cf4_sc1_L0_cap2_sb0_rm0 realized 2.678, shadow 1.246, ratio 2.149; V0_tau0.015_F30_I1_cf5_sc1_L0_cap2_sb0_rm0 realized 2.476, shadow 1.215, ratio 2.038; V0_tau0.015_F30_I1_cf6_sc1_L0_cap2_sb0_rm0 realized 2.150, shadow 1.014, ratio 2.119; V0_tau0.02_F30_I1_cf4_sc0_L0_cap2_sb0_rm0 realized 2.396, shadow 1.206, ratio 1.987; V0_tau0.02_F30_I1_cf7_sc1_L0_cap2_sb0_rm0 realized 2.351, shadow 1.220, ratio 1.927; V0_tau0.02_F30_I1_cf5_sc0_L0_cap2_sb0_rm0 realized 2.023, shadow 1.097, ratio 1.845; V0_tau0.015_F30_I0_cf8_sc1_L0_cap2_sb0_rm0 realized 1.872, shadow 1.114, ratio 1.680; V0_tau0.02_F30_I1_cf8_sc1_L0_cap2_sb0_rm0 realized 2.196, shadow 1.074, ratio 2.044; V0_tau0.02_F30_I0_cf6_sc0_L0_cap2_sb0_rm0 realized 2.004, shadow 1.141, ratio 1.756; V0_tau0.025_F35_I1_cf4_sc1_L0_cap2_sb0_rm0 realized 2.013, shadow 1.139, ratio 1.768; V0_tau0.0075_F20_I1_cf4_sc1_L0_cap2_sb0_rm0 realized 2.529, shadow 1.456, ratio 1.737; V0_tau0.01_F30_I1_cf0_sc0_L0_cap2_sb0_rm0 realized 2.002, shadow 1.012, ratio 1.978; V0_tau0.01_F30_I0_cf4_sc1_L0_cap2_sb0_rm0 realized 2.084, shadow 1.228, ratio 1.697."
+    },
+    {
+      "id": "CLAIM-25",
+      "title": "gray clearing",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "x_rec median share of post-commit months at the p_gray upper clip 0.0000; SQ median gray worker share t=120..143 0.4931 (band [0.1687, 0.45])."
+    },
+    {
+      "id": "CLAIM-26",
+      "title": "gray platform",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "x_rec rank under SC_GRAY_PLATFORM 11/14."
+    },
+    {
+      "id": "CLAIM-31",
+      "title": "spillover robustness",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "F(x_rec) = 30; on 25 calibrated seeds with e_sp >= 0.30 the O1_alive ratio <= 0.95 in share 0.680 (median ratio 0.9343); median ext_t at x_rec 4.8196 USD/hh-month."
+    },
+    {
+      "id": "CLAIM-32",
+      "title": "entry robustness",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "gamma_ent <= 1.75: 23 seeds, share 0.696 (median ratio 0.9243); ell_cert >= 3: 28 seeds, share 0.714 (median ratio 0.9339); median uf_t x_rec 0.6887, SQ 0.7217."
+    },
+    {
+      "id": "CLAIM-33",
+      "title": "no-backstop and repeal",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "SC_NO_BACKSTOP: median access 0.9070, rationed IP share 0.0136, min pr_t 0.0000; SC_REPEAL: median access 0.7358, rationed IP share 0.4286, min pr_t 0.0000."
+    },
+    {
+      "id": "CLAIM-34",
+      "title": "no-efficacy robustness",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "x_rec rank under SC_NO_EFFICACY 8/14."
+    },
+    {
+      "id": "CLAIM-36",
+      "title": "ban does not cut reach",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "V250_tau0_F30_I1_cf4_sc1_L0_cap2_sb1_rm0: TU12 SB=1 0.0287 vs SB=0 0.0250; V500_tau0_F30_I1_cf4_sc1_L0_cap2_sb1_rm0: TU12 SB=1 0.0287 vs SB=0 0.0250; V500_tau0_F30_I1_cf4_sc1_L1_cap1_sb1_rm0: TU12 SB=1 0.0033 vs SB=0 0.0134."
+    },
+    {
+      "id": "CLAIM-37",
+      "title": "base-rate cut access curve",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "median K1 metric at M_rcut 1 / 0.9 / 0.8: x_rec ['0.9532', '0.8718', '0.7677'], SQ ['0.6991', '0.6944', '0.6774'] (non-increasing); access_auth x_rec ['0.9561', '0.8812', '0.7798'], SQ ['0.7178', '0.7130', '0.6973']; x_rec agency acceptance share by z_h decile (SC_MCD_CUT20) [0.756, 0.781, 0.675, 0.771, 0.465, 0.306, 0.461, 0.353, 0.507, 0.368]; median sig_acc of seeds below 0.80 0.0738."
+    },
+    {
+      "id": "CLAIM-39",
+      "title": "vendor debarment is belief-driven, not an artefact",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "55 V > 0 combos of G x 16 Tier A seeds: b_up [0.02, 0.08): 275 runs, debarment rate 0.149, fr shares at first post-launch decision [0.945, 0.0, 0.0, 0.055], median Gain/Pdet/Claw by arm [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 91.222, 529.687, 583.644, 625.571], median Dloss 0.0; b_up [0.08, 0.14): 275 runs, debarment rate 0.164, fr shares at first post-launch decision [0.945, 0.0, 0.0, 0.055], median Gain/Pdet/Claw by arm [0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0], median Dloss 149069.6; b_up [0.14, 0.2): 330 runs, debarment rate 0.158, fr shares at first post-launch decision [0.985, 0.0, 0.0, 0.015], median Gain/Pdet/Claw by arm [0.0, 87.339, 173.199, 346.197, 0.0, 1.0, 1.0, 1.0, 143.853, 463.767, 523.568, 558.613], median Dloss 201511.1; realized b_up threshold (lowest b_up with fr = 0 at the first post-launch decision) 0.0301; median debarment rate L >= 1 0.000 vs L = 0 0.281 (20 matched combos); |R_V+| = 0. V > 0 viability is conditional on the unanchored belief b_up (A107)."
+    },
+    {
+      "id": "CLAIM-42",
+      "title": "collusion robustness",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "x_rec V0_tau0.015_F30_I0_cf8_sc1_L0_cap2_sb0_rm0: rank 8/12 by median J_ref, J_ref change 0.0148; zone-joint pad/wh/bi shares [0.941, 0.015, 0.018, 0.018]/[0.925, 0.035, 0.04]/[0.0, 0.0, 0.0, 0.0]; agency price median 58.18 vs SC_CENTRAL 58.46."
+    },
+    {
+      "id": "CLAIM-43",
+      "title": "strategic planning",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "x_rec median K1 metric 0.9562, O2 change -11.66 USD/hh-month, rank 10/14; x_rec: extra gifts (g2 / widened band) 100 / 180, gifts 194 vs 24, look-back months 6.46, MedRec 3.057; SQ: extra gifts (g2 / widened band) 0 / 0, gifts 22 vs 22, look-back months 0.52, MedRec 1.655; SQ SC_PLANNING runs bitwise equal to SC_CENTRAL in 16/16 seeds."
+    },
+    {
+      "id": "CLAIM-44",
+      "title": "launch reserve",
+      "status": "FAIL",
+      "is_blocker": false,
+      "detail": "CH12 falsified; R_rec = 3; CI lower bound of J(z_R_rec) - J(z_0) -0.0385; SC_NO_BACKSTOP median min pr_t after launch 1.0000 vs z_0 0.0000."
+    }
+  ],
+  "evolution": [
+    {
+      "iteration": "iter_002",
+      "target_policy": "SC_CENTRAL_V500_tau0.025_F20_I1_cf0",
+      "invariants_passed": true,
+      "n_runs": 13648,
+      "pareto_count": 46,
+      "dropped_constraints": "['K4']",
+      "verdict": "n/a",
+      "claim_12": "[CLAIM-12 no perverse mortality] FAIL: J_ref(x*, PANDEMIC) >= J_ref(x*, CENTRAL) in 3/14 seeds.",
+      "n_vulnerabilities": 13,
+      "n_next_shocks": 13
+    },
+    {
+      "iteration": "iter_003",
+      "target_policy": "SC_CENTRAL_V250_tau0.015_F35_I0_cf0_L0_cap2",
+      "invariants_passed": false,
+      "n_runs": 9427,
+      "pareto_count": 7,
+      "dropped_constraints": "none",
+      "verdict": "n/a",
+      "claim_12": "[CLAIM-12 no perverse mortality] FAIL: 149 violations over 16 members x 14 seeds: [PERVERSE-MORTALITY] (101, V0_tau0.015_F30_I0_cf8_L0_cap2) J_ref 1.1138 < 1.1157; O1 0.7667/0.7495 O2 229.45/230.69 O3 0.8358/0.8287 O4 11.314/11.757; [PERVERSE-MORTALITY] (102, V0_tau0.015_F30_I0_cf8_L0_cap2) J_ref 1.1147 < 1.1291; O1 0.8539/0.8395 O2 229.66/234.61 O3 0.8501/0.8402 O4 9.213/9.380; [PERVERSE-MORTALITY] (103, V0_tau0.015_F30_I0_cf8_L0_cap2) J_ref 1.1092 < 1.1297; O1 0.7543/0.7390 O2 235.16/242.53 O3 0.8459/0.8284 O4 8.146/8.279; [PERVERSE-MORTALITY] (105, V0_tau0.015_F30_I0_cf8_L0_cap2) J_ref 1.0802 < 1.0936; O1 0.7836/0.7764 O2 190.72/195.46 O3 0.8327/0.8206 O4 7.586/7.623; [PERVERSE-MORTALITY] (108, V0_tau0.015_F30_I0_cf8_L0_cap2) J_ref 1.1472 < 1.1527; O1 0.8105/0.7968 O2 283.42/286.25 O3 0.7962/0.7811 O4 10.310/10.569; [PERVERSE-MORTALITY] (110, V0_tau0.015_F30_I0_cf8_L0_cap2) J_ref 1.5691 < 1.6017; O1 0.6829/0.6687 O2 459.08/469.07 O3 0.7520/0.7310 O4 9.211/9.510; [PERVERSE-MORTALITY] (112, V0_tau0.015_F30_I0_cf8_L0_cap2) J_ref 1.2688 < 1.2979; O1 0.7714/0.7434 O2 382.83/392.47 O3 0.8012/0.7776 O4 12.964/13.746; [PERVERSE-MORTALITY] (113, V0_tau0.015_F30_I0_cf8_L0_cap2) J_ref 1.2134 < 1.2243; O1 0.8104/0.8029 O2 314.30/316.56 O3 0.8864/0.8723 O4 10.697/11.201; [PERVERSE-MORTALITY] (114, V0_tau0.015_F30_I0_cf8_L0_cap2) J_ref 1.1905 < 1.2066; O1 0.7390/0.7225 O2 291.94/298.10 O3 0.8388/0.8289 O4 8.964/9.077; [PERVERSE-MORTALITY] (101, V500_tau0.015_F35_I0_cf0_L1_cap2) J_ref 1.1557 < 1.1841; O1 0.7514/0.7366 O2 243.39/251.16 O3 0.8234/0.8159 O4 11.105/11.506; [PERVERSE-MORTALITY] (102, V500_tau0.015_F35_I0_cf0_L1_cap2) J_ref 1.0532 < 1.0829; O1 0.8518/0.8436 O2 215.20/222.35 O3 0.8377/0.8363 O4 9.221/9.472; [PERVERSE-MORTALITY] (103, V500_tau0.015_F35_I0_cf0_L1_cap2) J_ref 1.0937 < 1.0964; O1 0.7526/0.7373 O2 231.80/234.87 O3 0.8399/0.8202 O4 8.158/8.287; [PERVERSE-MORTALITY] (105, V500_tau0.015_F35_I0_cf0_L1_cap2) J_ref 1.1359 < 1.1824; O1 0.7827/0.7727 O2 205.81/219.09 O3 0.8251/0.8136 O4 7.494/7.536; [PERVERSE-MORTALITY] (107, V500_tau0.015_F35_I0_cf0_L1_cap2) J_ref 1.0868 < 1.0894; O1 0.7871/0.7742 O2 221.99/224.80 O3 0.8004/0.7891 O4 7.433/7.458; [PERVERSE-MORTALITY] (108, V500_tau0.015_F35_I0_cf0_L1_cap2) J_ref 1.1203 < 1.1411; O1 0.8032/0.7889 O2 277.94/284.86 O3 0.7944/0.7762 O4 10.260/10.514; [PERVERSE-MORTALITY] (110, V500_tau0.015_F35_I0_cf0_L1_cap2) J_ref 1.5574 < 1.5775; O1 0.6864/0.6781 O2 454.44/460.31 O3 0.7639/0.7443 O4 9.304/9.623; [PERVERSE-MORTALITY] (113, V500_tau0.015_F35_I0_cf0_L1_cap2) J_ref 1.1446 < 1.2137; O1 0.8139/0.8033 O2 297.38/314.29 O3 0.8821/0.8674 O4 10.586/11.169; [PERVERSE-MORTALITY] (114, V500_tau0.015_F35_I0_cf0_L1_cap2) J_ref 1.2177 < 1.2370; O1 0.7558/0.7405 O2 295.40/302.21 O3 0.8457/0.8295 O4 9.106/9.290; [PERVERSE-MORTALITY] (115, V500_tau0.015_F35_I0_cf0_L1_cap2) J_ref 1.3427 < 1.4146; O1 0.7268/0.6864 O2 374.18/397.26 O3 0.8045/0.7781 O4 10.169/10.612; [PERVERSE-MORTALITY] (116, V500_tau0.015_F35_I0_cf0_L1_cap2) J_ref 1.1604 < 1.1918; O1 0.7453/0.7250 O2 261.13/271.23 O3 0.8388/0.8222 O4 10.628/10.937; [PERVERSE-MORTALITY] (101, V0_tau0.015_F30_I1_cf8_L0_cap2) J_ref 1.1138 < 1.1157; O1 0.7667/0.7495 O2 229.45/230.69 O3 0.8358/0.8287 O4 11.314/11.757; [PERVERSE-MORTALITY] (102, V0_tau0.015_F30_I1_cf8_L0_cap2) J_ref 1.1163 < 1.1339; O1 0.8543/0.8375 O2 229.82/236.04 O3 0.8522/0.8419 O4 9.226/9.364; [PERVERSE-MORTALITY] (103, V0_tau0.015_F30_I1_cf8_L0_cap2) J_ref 1.1092 < 1.1298; O1 0.7543/0.7390 O2 235.17/242.55 O3 0.8459/0.8284 O4 8.146/8.279; [PERVERSE-MORTALITY] (108, V0_tau0.015_F30_I1_cf8_L0_cap2) J_ref 1.1474 < 1.1529; O1 0.8105/0.7968 O2 283.48/286.30 O3 0.7962/0.7811 O4 10.310/10.569; [PERVERSE-MORTALITY] (110, V0_tau0.015_F30_I1_cf8_L0_cap2) J_ref 1.5691 < 1.6017; O1 0.6829/0.6687 O2 459.08/469.07 O3 0.7520/0.7310 O4 9.211/9.510",
+      "n_vulnerabilities": 12,
+      "n_next_shocks": 13
+    },
+    {
+      "iteration": "iter_004",
+      "target_policy": "SC_CENTRAL_V0_tau0.015_F30_I0_cf8_L0_cap2_sb0",
+      "invariants_passed": true,
+      "n_runs": 8804,
+      "pareto_count": 2,
+      "dropped_constraints": "none",
+      "verdict": "[SQ-PREFERRED]",
+      "claim_12": "[CLAIM-12 no perverse mortality] FAIL: 85 violations over 11 members x 12 seeds (capped contributions, D01): [PERVERSE-MORTALITY] (102, V0_tau0.01_F30_I1_cf4_L0_cap2_sb0) J_ref 1.1764 < 1.1785; O1 0.8601/0.8514 O2 214.09/214.60 (post-death term 88.82/88.53) O3 0.8536/0.8491 O4 9.275/9.517; [PERVERSE-MORTALITY] (104, V0_tau0.01_F30_I1_cf4_L0_cap2_sb0) J_ref 1.1827 < 1.2087; O1 0.7033/0.6804 O2 328.08/339.01 (post-death term 97.46/90.94) O3 0.7582/0.7404 O4 6.681/6.665; [PERVERSE-MORTALITY] (108, V0_tau0.01_F30_I1_cf4_L0_cap2_sb0) J_ref 1.2577 < 1.3131; O1 0.8172/0.7959 O2 252.73/269.28 (post-death term 115.14/111.29) O3 0.8045/0.7858 O4 10.388/10.601; [PERVERSE-MORTALITY] (110, V0_tau0.01_F30_I1_cf4_L0_cap2_sb0) J_ref 1.5362 < 1.6468; O1 0.6902/0.6690 O2 421.93/452.48 (post-death term 158.34/156.22) O3 0.7528/0.7343 O4 9.195/9.422; [PERVERSE-MORTALITY] (111, V0_tau0.01_F30_I1_cf4_L0_cap2_sb0) J_ref 1.7601 < 1.7720; O1 0.7216/0.7060 O2 449.53/454.46 (post-death term 205.11/188.52) O3 0.8457/0.8320 O4 9.634/9.813; [PERVERSE-MORTALITY] (113, V0_tau0.01_F30_I1_cf4_L0_cap2_sb0) J_ref 1.0830 < 1.1436; O1 0.8375/0.8123 O2 267.95/285.65 (post-death term 115.33/112.02) O3 0.8874/0.8715 O4 10.999/11.319; [PERVERSE-MORTALITY] (114, V0_tau0.01_F30_I1_cf4_L0_cap2_sb0) J_ref 1.3196 < 1.3468; O1 0.7613/0.7422 O2 249.96/258.36 (post-death term 116.65/110.80) O3 0.8390/0.8353 O4 9.181/9.381; [PERVERSE-MORTALITY] (115, V0_tau0.01_F30_I1_cf4_L0_cap2_sb0) J_ref 1.3257 < 1.3563; O1 0.7506/0.7245 O2 351.49/360.50 (post-death term 160.01/141.91) O3 0.8046/0.7898 O4 10.508/11.197; [PERVERSE-MORTALITY] (102, V0_tau0.015_F30_I0_cf8_L0_cap2_sb0) J_ref 1.2445 < 1.2734; O1 0.8554/0.8418 O2 231.72/239.33 (post-death term 97.21/96.98) O3 0.8570/0.8563 O4 9.217/9.451; [PERVERSE-MORTALITY] (104, V0_tau0.015_F30_I0_cf8_L0_cap2_sb0) J_ref 1.3764 < 1.4219; O1 0.6904/0.6640 O2 378.80/394.56 (post-death term 109.76/103.86) O3 0.7546/0.7459 O4 6.645/6.625; [PERVERSE-MORTALITY] (107, V0_tau0.015_F30_I0_cf8_L0_cap2_sb0) J_ref 1.2256 < 1.2475; O1 0.7863/0.7784 O2 237.50/244.78 (post-death term 88.57/88.33) O3 0.8126/0.8026 O4 7.445/7.412; [PERVERSE-MORTALITY] (112, V0_tau0.015_F30_I0_cf8_L0_cap2_sb0) J_ref 1.4737 < 1.4925; O1 0.7814/0.7540 O2 395.95/402.68 (post-death term 171.15/146.07) O3 0.8084/0.7892 O4 13.286/14.051; [PERVERSE-MORTALITY] (113, V0_tau0.015_F30_I0_cf8_L0_cap2_sb0) J_ref 1.2849 < 1.2866; O1 0.8234/0.8018 O2 321.01/323.41 (post-death term 134.73/128.58) O3 0.8841/0.8687 O4 10.833/11.177; [PERVERSE-MORTALITY] (102, V0_tau0.015_F35_I1_cf4_L0_cap2_sb0) J_ref 1.2176 < 1.2286; O1 0.8631/0.8568 O2 223.33/225.77 (post-death term 88.94/85.70) O3 0.8662/0.8616 O4 9.271/9.526; [PERVERSE-MORTALITY] (104, V0_tau0.015_F35_I1_cf4_L0_cap2_sb0) J_ref 1.4629 < 1.5388; O1 0.6948/0.6635 O2 400.21/424.73 (post-death term 120.24/113.46) O3 0.7502/0.7347 O4 6.628/6.604; [PERVERSE-MORTALITY] (106, V0_tau0.015_F35_I1_cf4_L0_cap2_sb0) J_ref 1.3318 < 1.3532; O1 0.8176/0.8092 O2 242.17/247.25 (post-death term 65.65/68.56) O3 0.8747/0.8719 O4 12.027/12.390; [PERVERSE-MORTALITY] (108, V0_tau0.015_F35_I1_cf4_L0_cap2_sb0) J_ref 1.3079 < 1.3465; O1 0.8240/0.8110 O2 263.81/275.02 (post-death term 113.82/107.65) O3 0.8104/0.7929 O4 10.464/10.694; [PERVERSE-MORTALITY] (111, V0_tau0.015_F35_I1_cf4_L0_cap2_sb0) J_ref 1.8223 < 1.9001; O1 0.7392/0.7150 O2 461.97/484.33 (post-death term 201.09/193.57) O3 0.8542/0.8421 O4 9.708/9.900; [PERVERSE-MORTALITY] (113, V0_tau0.015_F35_I1_cf4_L0_cap2_sb0) J_ref 1.2732 < 1.3526; O1 0.8242/0.7999 O2 318.40/341.05 (post-death term 126.85/129.80) O3 0.8879/0.8664 O4 10.690/10.993; [PERVERSE-MORTALITY] (114, V0_tau0.015_F35_I1_cf4_L0_cap2_sb0) J_ref 1.5319 < 1.5899; O1 0.7584/0.7356 O2 303.44/321.30 (post-death term 144.30/132.52) O3 0.8397/0.8226 O4 9.169/9.256; [PERVERSE-MORTALITY] (115, V0_tau0.015_F35_I1_cf4_L0_cap2_sb0) J_ref 1.5463 < 1.5527; O1 0.7581/0.7258 O2 405.22/409.60 (post-death term 179.76/163.34) O3 0.8071/0.7916 O4 10.581/11.133; [PERVERSE-MORTALITY] (116, V0_tau0.015_F35_I1_cf4_L0_cap2_sb0) J_ref 1.2343 < 1.2674; O1 0.8025/0.7803 O2 271.45/281.74 (post-death term 97.64/102.51) O3 0.8432/0.8299 O4 11.418/11.794; [PERVERSE-MORTALITY] (106, V0_tau0.02_F30_I1_cf8_L0_cap2_sb0) J_ref 1.4261 < 1.4458; O1 0.8031/0.8017 O2 268.38/271.76 (post-death term 82.39/82.52) O3 0.8654/0.8632 O4 11.934/12.402; [PERVERSE-MORTALITY] (108, V0_tau0.02_F30_I1_cf8_L0_cap2_sb0) J_ref 1.4560 < 1.4714; O1 0.8136/0.7958 O2 303.18/309.08 (post-death term 134.05/121.08) O3 0.8014/0.7852 O4 10.334/10.559; [PERVERSE-MORTALITY] (113, V0_tau0.02_F30_I1_cf8_L0_cap2_sb0) J_ref 1.2904 < 1.2912; O1 0.8234/0.8018 O2 322.41/324.56 (post-death term 135.61/129.23) O3 0.8841/0.8687 O4 10.825/11.177",
+      "n_vulnerabilities": 10,
+      "n_next_shocks": 12
+    },
+    {
+      "iteration": "iter_005",
+      "target_policy": "SC_CENTRAL_V0_tau0.015_F30_I0_cf8_sc1_L0_cap2_sb0_rm0",
+      "invariants_passed": true,
+      "n_runs": 9188,
+      "pareto_count": 4,
+      "dropped_constraints": "['K4', 'K1s']",
+      "verdict": "[SQ-PREFERRED]",
+      "claim_12": "[CLAIM-12 no perverse mortality] FAIL: 89 violations over 14 members x 10 seeds (capped contributions, D01): [PERVERSE-MORTALITY] (104, V0_tau0.015_F30_I1_cf4_sc1_L0_cap2_sb0_rm0) J_ref 1.1788 < 1.2090; O1 0.7037/0.6801 O2 331.04/342.20 (post-death term 87.86/79.51) O3 0.7480/0.7363 O4 8.129/8.198; [PERVERSE-MORTALITY] (106, V0_tau0.015_F30_I1_cf4_sc1_L0_cap2_sb0_rm0) J_ref 1.1691 < 1.2086; O1 0.8200/0.8117 O2 229.79/239.06 (post-death term 63.26/60.28) O3 0.8668/0.8614 O4 16.336/16.988; [PERVERSE-MORTALITY] (108, V0_tau0.015_F30_I1_cf4_sc1_L0_cap2_sb0_rm0) J_ref 1.1532 < 1.1924; O1 0.8243/0.8167 O2 265.19/274.03 (post-death term 107.68/96.63) O3 0.7935/0.7864 O4 14.077/14.785; [PERVERSE-MORTALITY] (114, V0_tau0.015_F30_I1_cf4_sc1_L0_cap2_sb0_rm0) J_ref 1.1921 < 1.2026; O1 0.7760/0.7527 O2 236.57/241.43 (post-death term 109.09/104.85) O3 0.8559/0.8539 O4 12.761/12.972; [PERVERSE-MORTALITY] (115, V0_tau0.015_F30_I1_cf4_sc1_L0_cap2_sb0_rm0) J_ref 1.2267 < 1.2358; O1 0.7649/0.7441 O2 372.70/374.47 (post-death term 151.68/139.55) O3 0.7988/0.7955 O4 15.303/16.478; [PERVERSE-MORTALITY] (116, V0_tau0.015_F30_I1_cf4_sc1_L0_cap2_sb0_rm0) J_ref 0.9841 < 0.9868; O1 0.8104/0.7971 O2 233.80/233.40 (post-death term 85.67/85.77) O3 0.8504/0.8498 O4 15.958/16.898; [PERVERSE-MORTALITY] (108, V0_tau0.015_F30_I1_cf5_sc1_L0_cap2_sb0_rm0) J_ref 1.1607 < 1.1822; O1 0.8287/0.8152 O2 265.87/272.15 (post-death term 111.29/102.25) O3 0.8011/0.7820 O4 14.144/14.714; [PERVERSE-MORTALITY] (110, V0_tau0.015_F30_I1_cf5_sc1_L0_cap2_sb0_rm0) J_ref 1.5183 < 1.5302; O1 0.6994/0.6809 O2 441.92/447.96 (post-death term 148.86/146.57) O3 0.7558/0.7348 O4 12.621/12.830; [PERVERSE-MORTALITY] (111, V0_tau0.015_F30_I1_cf5_sc1_L0_cap2_sb0_rm0) J_ref 1.6481 < 1.6539; O1 0.7416/0.7239 O2 469.95/472.78 (post-death term 197.75/175.61) O3 0.8511/0.8307 O4 12.723/13.311; [PERVERSE-MORTALITY] (112, V0_tau0.015_F30_I1_cf5_sc1_L0_cap2_sb0_rm0) J_ref 1.1694 < 1.2009; O1 0.7951/0.7679 O2 339.00/348.75 (post-death term 139.45/120.27) O3 0.8072/0.7837 O4 20.417/21.777; [PERVERSE-MORTALITY] (115, V0_tau0.015_F30_I1_cf5_sc1_L0_cap2_sb0_rm0) J_ref 1.2791 < 1.2886; O1 0.7571/0.7246 O2 387.59/392.36 (post-death term 159.85/143.88) O3 0.7983/0.7843 O4 15.039/15.951; [PERVERSE-MORTALITY] (116, V0_tau0.015_F30_I1_cf5_sc1_L0_cap2_sb0_rm0) J_ref 0.9887 < 1.0090; O1 0.8101/0.7958 O2 234.55/238.71 (post-death term 84.67/87.13) O3 0.8526/0.8437 O4 16.059/17.164; [PERVERSE-MORTALITY] (102, V0_tau0.015_F30_I1_cf6_sc1_L0_cap2_sb0_rm0) J_ref 1.2088 < 1.2104; O1 0.8594/0.8485 O2 243.50/243.94 (post-death term 88.64/88.17) O3 0.8537/0.8475 O4 12.240/12.650; [PERVERSE-MORTALITY] (104, V0_tau0.015_F30_I1_cf6_sc1_L0_cap2_sb0_rm0) J_ref 1.2456 < 1.2573; O1 0.6967/0.6685 O2 349.10/356.92 (post-death term 95.08/88.75) O3 0.7456/0.7320 O4 8.090/8.066; [PERVERSE-MORTALITY] (106, V0_tau0.015_F30_I1_cf6_sc1_L0_cap2_sb0_rm0) J_ref 1.2071 < 1.2173; O1 0.8126/0.8039 O2 240.48/243.15 (post-death term 60.84/62.70) O3 0.8669/0.8593 O4 16.220/16.687; [PERVERSE-MORTALITY] (111, V0_tau0.015_F30_I1_cf6_sc1_L0_cap2_sb0_rm0) J_ref 1.6680 < 1.6775; O1 0.7404/0.7268 O2 474.94/477.80 (post-death term 197.30/180.41) O3 0.8467/0.8328 O4 12.836/13.414; [PERVERSE-MORTALITY] (115, V0_tau0.015_F30_I1_cf6_sc1_L0_cap2_sb0_rm0) J_ref 1.2838 < 1.3150; O1 0.7578/0.7350 O2 388.60/396.60 (post-death term 156.86/147.39) O3 0.8019/0.7899 O4 14.992/16.190; [PERVERSE-MORTALITY] (116, V0_tau0.015_F30_I1_cf6_sc1_L0_cap2_sb0_rm0) J_ref 1.0287 < 1.0505; O1 0.8054/0.7995 O2 245.52/248.85 (post-death term 88.46/88.75) O3 0.8524/0.8449 O4 15.932/17.064; [PERVERSE-MORTALITY] (102, V0_tau0.02_F30_I1_cf4_sc0_L0_cap2_sb0_rm0) J_ref 1.2522 < 1.2654; O1 0.8657/0.8495 O2 253.31/257.55 (post-death term 88.80/90.42) O3 0.8551/0.8481 O4 12.309/12.643; [PERVERSE-MORTALITY] (108, V0_tau0.02_F30_I1_cf4_sc0_L0_cap2_sb0_rm0) J_ref 1.2382 < 1.2748; O1 0.8107/0.8050 O2 287.78/296.50 (post-death term 114.80/99.80) O3 0.8025/0.7866 O4 13.982/14.621; [PERVERSE-MORTALITY] (110, V0_tau0.02_F30_I1_cf4_sc0_L0_cap2_sb0_rm0) J_ref 1.6609 < 1.6819; O1 0.6898/0.6715 O2 479.85/487.83 (post-death term 164.61/155.09) O3 0.7497/0.7269 O4 12.444/12.774; [PERVERSE-MORTALITY] (112, V0_tau0.02_F30_I1_cf4_sc0_L0_cap2_sb0_rm0) J_ref 1.2895 < 1.3039; O1 0.7893/0.7608 O2 370.35/375.67 (post-death term 148.43/125.69) O3 0.8078/0.7862 O4 20.103/21.554; [PERVERSE-MORTALITY] (114, V0_tau0.02_F30_I1_cf4_sc0_L0_cap2_sb0_rm0) J_ref 1.3142 < 1.3230; O1 0.7687/0.7495 O2 268.59/272.63 (post-death term 121.29/111.90) O3 0.8541/0.8446 O4 12.620/12.926; [PERVERSE-MORTALITY] (116, V0_tau0.02_F30_I1_cf4_sc0_L0_cap2_sb0_rm0) J_ref 1.0585 < 1.0769; O1 0.8087/0.7921 O2 252.61/257.05 (post-death term 84.58/86.01) O3 0.8482/0.8430 O4 15.994/16.864; [PERVERSE-MORTALITY] (102, V0_tau0.02_F30_I1_cf7_sc1_L0_cap2_sb0_rm0) J_ref 1.2132 < 1.2289; O1 0.8617/0.8581 O2 244.54/247.00 (post-death term 87.59/87.75) O3 0.8542/0.8493 O4 12.186/12.751",
+      "n_vulnerabilities": 10,
+      "n_next_shocks": 13
+    }
+  ],
+  "shocks": [
+    {
+      "rank": 1,
+      "parameter": "medicaid_access_k1_threshold",
+      "value_or_mult": "sweep_0.85_0.875_0.90_0.925",
+      "onset_step": "always / rule",
+      "proposed_lever": false,
+      "category": "Leader / Objective",
+      "impact_tier": "Critical (#1)",
+      "impact_on_30_8": "K1=0.90 has shadow cost 0.4081 (100% of J gap vs SQ). x_rec only wins because SQ fails K1 (0.730), while x_rec drops to 0.8718 under a 10% rate cut.",
+      "rationale": "Leader-rule sensitivity: re-run the final selection at each K1 threshold and report x_rec, J and the K1 shadow cost (0.4081 at 0.90) per threshold. No new variable; makes the unpriced access judgment explicit (vulnerability 1)."
+    },
+    {
+      "rank": 2,
+      "parameter": "earmark_tau_sizing_on_realized_fa",
+      "value_or_mult": "continuous_bisection_on_tier_B_p25_FA",
+      "onset_step": "always / rule",
+      "proposed_lever": false,
+      "category": "Leader / Objective",
+      "impact_tier": "High (#2)",
+      "impact_on_30_8": "Directly dethrones x_rec: F30_I1_cf4/cf5_sc1 failed K3 <= 1.5 only due to coarse tau grid & 1.68-2.15x realized/shadow FA bias (probe: I1_cf4_sc1 J=1.206 vs x_rec 1.344).",
+      "rationale": "Leader-rule change: size tau* by bisection on a continuous tau using realized (Tier B) p25 FA, or with a grid ratio <= 1.1, so no member falls between grid values through the K3 band. The probe shows I1 cf4 sc1 at p25 FA 0.906 / 1.529 at tau 0.01 / 0.015, and better than x_rec on J. No new variable (vulnerability 2)."
+    },
+    {
+      "rank": 3,
+      "parameter": "formal_hour_credit_case_cost_adjustment",
+      "value_or_mult": "1.0",
+      "onset_step": "always / rule",
+      "proposed_lever": true,
+      "category": "Proposed Lever",
+      "impact_tier": "High (#3)",
+      "impact_on_30_8": "Exposes cream-skimming under flat $8 credit + I0: agency-only household access (sd0) collapses 0.863 -> 0.599 -> 0.275 at M_rcut 1.0/0.9/0.8, failing sd0 >= 0.80.",
+      "rationale": "NEW lever: credit paid as c_f*(1 + k*z_h) with k in {0, 1}, so agencies' acceptance no longer falls across case-cost deciles (probe: sd0 access 0.863/0.599/0.275 at M_rcut 1/0.9/0.8). Test with a subgroup constraint access_sd0 >= 0.80 in SC_MCD_CUT (vulnerability 4)."
+    },
+    {
+      "rank": 4,
+      "parameter": "care_fund_balance_sweep_share",
+      "value_or_mult": "1.0",
+      "onset_step": "t=72",
+      "proposed_lever": false,
+      "category": "Mechanics / Shocks",
+      "impact_tier": "High (#4)",
+      "impact_on_30_8": "Sweeps 100% of x_rec's idle balance above Rm at t=72 (median 57-91 months of outlay, $7.4M), removing the liquidity buffer against revenue shocks.",
+      "rationale": "NEW variable: at t = 72 the legislature sweeps 100% of the fund balance above Rm months of projected outlay to the general fund (once), with the backstop share bs unchanged. Tests liquidity after a raid on the idle balance (median 57 months of outlay at t = 143 in the probe) (vulnerability 5)."
+    },
+    {
+      "rank": 5,
+      "parameter": "care_fund_balance_cap_months",
+      "value_or_mult": "12",
+      "onset_step": "always / rule",
+      "proposed_lever": true,
+      "category": "Proposed Lever",
+      "impact_tier": "Medium (#5)",
+      "impact_on_30_8": "Replaces static tau*=0.015 with annual rate resets to cap surplus within [Rm, Rm+12] months, eliminating x_rec's hoard/sweep exposure.",
+      "rationale": "NEW lever: tau_t is re-set every 12 months so the projected balance stays within [Rm, Rm + cap] months of outlay (grid {6, 12, 24}). Replaces the static tau* and removes the surplus that invites a sweep (vulnerabilities 2 and 5)."
+    },
+    {
+      "rank": 6,
+      "parameter": "medicaid_authorized_hours_multiplier",
+      "value_or_mult": "multiplier=0.95",
+      "onset_step": "t=60",
+      "proposed_lever": false,
+      "category": "Mechanics / Shocks",
+      "impact_tier": "High (#6)",
+      "impact_on_30_8": "Tests 0.95x authorization cut at t=60: K1 stays 0.914 (>0.90) while J improves by -0.051 in 10/10 seeds; enforcing CLAIM-38's J clause fails x_rec.",
+      "rationale": "Milder payer cut that stays under the K1 radar (probe: K1 0.914, J -0.051 in 10/10 seeds). Existing D27 mechanic at a new value. Enforce CLAIM-38's J clause as a fail condition (vulnerability 3)."
+    },
+    {
+      "rank": 7,
+      "parameter": "objective_unmet_need_shadow_price_usd_per_hour",
+      "value_or_mult": "45.24",
+      "onset_step": "always / rule",
+      "proposed_lever": false,
+      "category": "Leader / Objective",
+      "impact_tier": "High (#7)",
+      "impact_on_30_8": "Prices unmet need hours at $45.24/h inside J so payer rationing and excess mortality can no longer reduce J, directly altering x_rec's J vs SQ margin.",
+      "rationale": "Objective change: charge each need-based hour that is neither delivered nor given informally at the t = 0 Medicaid agency rate (hard invariant 45.24 USD/h), so authorization cuts and excess deaths cannot lower J. NEW objective term; no new world-state variable (vulnerabilities 3 and 9)."
+    },
+    {
+      "rank": 8,
+      "parameter": "objective_post_death_charge_rule",
+      "value_or_mult": "matched_survivor_cohort_forward_mean",
+      "onset_step": "always / rule",
+      "proposed_lever": false,
+      "category": "Leader / Objective",
+      "impact_tier": "Release Blocker (#8)",
+      "impact_on_30_8": "Fixes CLAIM-12 (89 perverse-mortality violations; selection is MORTALITY-ACCOUNTING-SENSITIVE: O2_alive flips argmin to V0_tau0.02_F30_I0_cf6_sc0).",
+      "rationale": "Objective change for CLAIM-12 (still failing, 89 violations): charge each post-death month at the month-t mean outlay of survivors who shared the deceased's need, eligibility and asset band at t_d, tracked forward, and weight O4 deaths by that cohort's later adverse-event rate. No new world-state variable (vulnerability 9)."
+    },
+    {
+      "rank": 9,
+      "parameter": "ip_reciprocal_family_swap_share",
+      "value_or_mult": "0.5",
+      "onset_step": "t=24",
+      "proposed_lever": false,
+      "category": "Mechanics / Shocks",
+      "impact_tier": "Medium (#9)",
+      "impact_on_30_8": "Bypasses x_rec's sco=1 exclusion by cross-registering relatives as pool IPs ($30.63-35.44/h + $8 credit, K1-counted, no 60h cap) across 50% of family-available MCD hh.",
+      "rationale": "NEW mechanic: half of the family-available, self-directing households in mode MCD register their relative as a pool IP for another such household in the same zone (paired swaps). Their hours earn the pool-IP wage and the $8 credit, escape the 60 h family cap and count in K1. No world-state anchor; the WA family-IP share bounds who is paid, not swaps (vulnerability 6)."
+    },
+    {
+      "rank": 10,
+      "parameter": "medicaid_hour_billing_inflation_share",
+      "value_or_mult": "0.02",
+      "onset_step": "t=24",
+      "proposed_lever": false,
+      "category": "Mechanics / Shocks",
+      "impact_tier": "Medium (#10)",
+      "impact_on_30_8": "Extends D32 billing-inflation bandit to sco=1 agency-Medicaid & pool-IP hours (previously untested by assumption; 5.6% padding headroom below A_h,t).",
+      "rationale": "NEW variable: extend the D32 bandit to agency-Medicaid and pool-IP hours (the sco = 1 credit base), billing up to A_h,t, with EVV detection below the private-hour audit rate. Scale reference: world-state pcs_paid_claims_without_service_record_share 0.02 (pre-EVV, claims not hours). Report K1 on billed hours (vulnerability 7)."
+    },
+    {
+      "rank": 11,
+      "parameter": "medicaid_planning_lookback_exempt_share",
+      "value_or_mult": "0.5",
+      "onset_step": "t=24",
+      "proposed_lever": false,
+      "category": "Mechanics / Shocks",
+      "impact_tier": "Medium (#11)",
+      "impact_on_30_8": "Routes 50% of SC_PLANNING transfers outside the 60-month look-back; hits O2 and FA simultaneously (x_rec already ranks 10/14 under SC_PLANNING).",
+      "rationale": "NEW variable: in SC_PLANNING, half of the planning transfers are outside the 60-month look-back or exempt (early gifts, compliant annuities, caregiver contracts): no penalty months, removed from MedRec and the earmark base. Corrects the sign of the planning effect on O2 (-11.66 now) (vulnerability 8)."
+    },
+    {
+      "rank": 12,
+      "parameter": "home_care_agency_exit_count",
+      "value_or_mult": "2",
+      "onset_step": "t=48",
+      "proposed_lever": false,
+      "category": "Mechanics / Shocks",
+      "impact_tier": "Medium (#12)",
+      "impact_on_30_8": "Exits the 2 lowest-margin agencies at t=48 alongside SC_MCD_CUT, testing duopoly fragility when x_rec relies on agencies at I0 + $8 credit.",
+      "rationale": "NEW mechanic: the two agencies with the lowest Medicaid margin (in different zones) exit at t = 48, leaving one agency in those zones. Combine with SC_MCD_CUT to test duopoly fragility. Needs a new variable; no world-state anchor for King County agency exits (vulnerability 4)."
+    },
+    {
+      "rank": 13,
+      "parameter": "raas_caregiver_hours_substitution_ratio",
+      "value_or_mult": "multiplier=2.0",
+      "onset_step": "t=60",
+      "proposed_lever": false,
+      "category": "Mechanics / Shocks",
+      "impact_tier": "Low (#13)",
+      "impact_on_30_8": "Doubles RaaS substitution at t=60, testing lock-in cost of x_rec's V=0 + $8 human-hour credit with no sunset or t=84 review.",
+      "rationale": "Timed technology jump on an existing world-state prior: the RaaS hours-substitution ratio doubles at t = 60. Tests the cost of locking in a human-hour credit and V = 0 to t = 143. Pair with an optional one-time lever review at t = 84. No new variable (vulnerability 10)."
+    }
+  ]
+};
+
+const fmt = (v, d=4) => (v === null || v === undefined || Number.isNaN(v)) ? "—" : (v === Infinity ? "∞" : Number(v).toFixed(d));
+const badge = (txt, cls) => `<span class="pill ${cls}">${txt}</span>`;
+
+document.getElementById("hdr-branch").textContent = DATA.meta.branch;
+document.getElementById("hdr-sha").textContent = DATA.meta.head_sha;
+document.getElementById("hdr-diff").textContent = DATA.meta.diff_summary;
+document.getElementById("mesa-pin").textContent = DATA.meta.mesa_pin_line;
+
+// --- Policy Table + Sort/Filter ---
+let policyFilter = "all";
+let policySearch = "";
+let sortKey = "iteration";
+let sortAsc = true;
+
+function getFilteredPolicies() {
+  const q = policySearch.toLowerCase();
+  return DATA.policies
+    .filter(r => policyFilter === "all" || r.category === policyFilter)
+    .filter(r => !q || r.policy_id.toLowerCase().includes(q) || r.notes.toLowerCase().includes(q))
+    .sort((a, b) => {
+      let va = a[sortKey], vb = b[sortKey];
+      if (va === null || va === undefined) va = -1e9;
+      if (vb === null || vb === undefined) vb = -1e9;
+      if (typeof va === "string") return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+      return sortAsc ? va - vb : vb - va;
+    });
+}
+
+function renderPolicyTable() {
+  const tbody = document.querySelector("#policy-table tbody");
+  const rows = getFilteredPolicies();
+  tbody.innerHTML = rows.map(r => {
+    const grpBadge = r.category === "status_quo" ? badge(r.category_label, "pill-ok")
+      : r.category === "candidate_30_8" ? badge(r.category_label, "pill-cyan")
+      : r.category === "dropped_voucher" ? badge(r.category_label, "pill-purple")
+      : badge(r.category_label, "pill-warn");
+    const k1Cls = r.medicaid_access_floor >= 0.90 ? "color:var(--green)" : "color:var(--red)";
+    return `<tr class="${r.category === 'candidate_30_8' ? 'highlight-row' : ''}">
+      <td class="mono">${r.iteration}</td>
+      <td>${grpBadge}</td>
+      <td class="mono">${r.policy_id}</td>
+      <td class="num mono">${fmt(r.J, 4)}</td>
+      <td class="num mono" style="${k1Cls}; font-weight:600">${fmt(r.medicaid_access_floor, 4)}</td>
+      <td class="num mono">${fmt(r.K1s_access, 4)}</td>
+      <td class="num mono">${fmt(r.O1, 4)}</td>
+      <td class="num mono">${r.O2 != null ? "$" + fmt(r.O2, 2) : "—"}</td>
+      <td class="num mono">${r.FA === null ? "∞" : fmt(r.FA, 3)}</td>
+      <td>${r.notes}</td>
+    </tr>`;
+  }).join("");
+}
+
+document.querySelectorAll("#policy-filters .btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#policy-filters .btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    policyFilter = btn.dataset.filter;
+    renderPolicyTable();
+    renderChart();
+  });
+});
+document.getElementById("policy-search").addEventListener("input", e => {
+  policySearch = e.target.value;
+  renderPolicyTable();
+});
+document.querySelectorAll("#policy-table th[data-sort]").forEach(th => {
+  th.addEventListener("click", () => {
+    const k = th.dataset.sort;
+    sortAsc = sortKey === k ? !sortAsc : true;
+    sortKey = k;
+    renderPolicyTable();
+  });
+});
+
+// --- Inline SVG Scatter Chart ---
+function renderChart() {
+  const svg = document.getElementById("tradeoff-chart");
+  const W = 960, H = 360, pad = {l: 64, r: 28, t: 22, b: 48};
+  const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+  const xMin = 0.60, xMax = 1.02;
+  const yMin = 0.72, yMax = 1.42;
+  const sx = x => pad.l + ((x - xMin) / (xMax - xMin)) * pw;
+  const sy = y => pad.t + ph - ((y - yMin) / (yMax - yMin)) * ph;
+
+  const colors = {
+    status_quo: "#34d399",
+    candidate_30_8: "#22d3ee",
+    dropped_voucher: "#c084fc",
+    other_frontier: "#fbbf24"
+  };
+
+  let out = "";
+  // Gridlines
+  [0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.00].forEach(xv => {
+    const x = sx(xv);
+    out += `<line x1="${x}" y1="${pad.t}" x2="${x}" y2="${H-pad.b}" stroke="#233056" stroke-width="1"/>`;
+    out += `<text x="${x}" y="${H-pad.b+18}" fill="#98a6cc" font-size="11" text-anchor="middle">${xv.toFixed(2)}</text>`;
+  });
+  [0.80, 0.90, 1.00, 1.10, 1.20, 1.30, 1.40].forEach(yv => {
+    const y = sy(yv);
+    out += `<line x1="${pad.l}" y1="${y}" x2="${W-pad.r}" y2="${y}" stroke="#233056" stroke-width="1"/>`;
+    out += `<text x="${pad.l-10}" y="${y+4}" fill="#98a6cc" font-size="11" text-anchor="end">${yv.toFixed(2)}</text>`;
+  });
+
+  // Reference thresholds: K1 = 0.90 and SQ J = 0.80
+  const xK1 = sx(0.90);
+  out += `<line x1="${xK1}" y1="${pad.t}" x2="${xK1}" y2="${H-pad.b}" stroke="#f87171" stroke-dasharray="5,4" stroke-width="1.5"/>`;
+  out += `<text x="${xK1+6}" y="${pad.t+14}" fill="#f87171" font-size="11" font-weight="600">K1 Access Floor = 0.90</text>`;
+
+  const ySQ = sy(0.80);
+  out += `<line x1="${pad.l}" y1="${ySQ}" x2="${W-pad.r}" y2="${ySQ}" stroke="#34d399" stroke-dasharray="4,4" stroke-width="1.2"/>`;
+  out += `<text x="${W-pad.r-6}" y="${ySQ-6}" fill="#34d399" font-size="11" text-anchor="end">SQ Score J = 0.80</text>`;
+
+  // Axis labels
+  out += `<text x="${pad.l + pw/2}" y="${H-8}" fill="#cbd5f5" font-size="12" font-weight="600" text-anchor="middle">medicaid_access_floor (K1 metric)</text>`;
+  out += `<text x="18" y="${pad.t + ph/2}" fill="#cbd5f5" font-size="12" font-weight="600" text-anchor="middle" transform="rotate(-90 18 ${pad.t + ph/2})">Score J (lower is better)</text>`;
+
+  const rows = getFilteredPolicies().filter(r => r.medicaid_access_floor != null && r.J != null);
+  rows.forEach((r, i) => {
+    const cx = sx(Math.max(xMin, Math.min(xMax, r.medicaid_access_floor)));
+    const cy = sy(Math.max(yMin, Math.min(yMax, r.J)));
+    const col = colors[r.category] || "#60a5fa";
+    const rad = r.category === "candidate_30_8" ? 7.5 : 5.5;
+    out += `<circle class="chart-pt" data-idx="${i}" cx="${cx}" cy="${cy}" r="${rad}" fill="${col}" fill-opacity="0.88" stroke="#0b1020" stroke-width="1.5" style="cursor:pointer"/>`;
+    if (r.category === "candidate_30_8" || (r.category === "status_quo" && r.iteration === "iter_005")) {
+      out += `<text x="${cx+9}" y="${cy+4}" fill="${col}" font-size="10.5" font-weight="600">${r.iteration} ${r.category === "status_quo" ? "SQ" : "$30+$8"}</text>`;
+    }
+  });
+  svg.innerHTML = out;
+
+  const tip = document.getElementById("chart-tooltip");
+  svg.querySelectorAll(".chart-pt").forEach(pt => {
+    pt.addEventListener("mousemove", e => {
+      const r = rows[Number(pt.dataset.idx)];
+      tip.style.display = "block";
+      tip.style.left = (e.clientX + 14) + "px";
+      tip.style.top = (e.clientY - 12) + "px";
+      tip.innerHTML = `<div class="mono" style="font-weight:700;color:var(--cyan)">${r.policy_id}</div>
+        <div>Group: <b>${r.category_label}</b></div>
+        <div>Score J: <b>${fmt(r.J,4)}</b> &bull; Access Floor: <b>${fmt(r.medicaid_access_floor,4)}</b></div>
+        <div>O1: ${fmt(r.O1,4)} &bull; O2: ${r.O2 != null ? "$" + fmt(r.O2,2) : "—"}</div>`;
+    });
+    pt.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+  });
+}
+
+// --- R Matrix + Tabs ---
+let rFilter = "all";
+function renderRTable() {
+  const tbody = document.querySelector("#r-table tbody");
+  const rows = DATA.r_constraints.filter(r => {
+    if (rFilter === "feasible") return r.feasible_relaxed;
+    if (rFilter === "k3fail") return r.K3 === "FAIL";
+    if (rFilter === "k4fail") return r.K4 === "FAIL";
+    if (rFilter === "k1sfail") return r.K1s === "FAIL";
+    if (rFilter === "k1fail") return r.K1 === "FAIL";
+    return true;
+  });
+  const kb = s => s === "ok" ? badge("ok", "pill-ok") : badge("FAIL", "pill-fail");
+  tbody.innerHTML = rows.map(r => {
+    const tag = r.is_x_rec ? " " + badge("x_rec", "pill-cyan") : (r.is_sq ? " " + badge("SQ", "pill-info") : "");
+    return `<tr class="${r.is_x_rec ? 'highlight-row' : ''}">
+      <td class="mono">${r.policy}${tag}</td>
+      <td>${kb(r.K1)}</td><td>${kb(r.K2)}</td><td>${kb(r.K3)}</td><td>${kb(r.K4)}</td>
+      <td>${kb(r.K5)}</td><td>${kb(r.K6)}</td><td>${kb(r.K7)}</td><td>${kb(r.K1s)}</td>
+      <td class="num mono">${fmt(r.access,3)}</td>
+      <td class="num mono">${r.FA}</td>
+      <td class="num mono">${fmt(r.K4_share,3)}</td>
+      <td class="num mono">${fmt(r.K1s_access,3)}</td>
+    </tr>`;
+  }).join("");
+}
+
+document.querySelectorAll("#r-filters .btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#r-filters .btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    rFilter = btn.dataset.rfilter;
+    renderRTable();
+  });
+});
+
+document.querySelectorAll("#violation-tabs .btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#violation-tabs .btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+    document.getElementById(btn.dataset.tab).classList.add("active");
+  });
+});
+
+document.getElementById("claims-tab-btn").textContent = `Failed Claims & Blocker (${DATA.failed_claims.length})`;
+document.querySelector("#claims-table tbody").innerHTML = DATA.failed_claims.map(c => {
+  const st = c.is_blocker ? badge(c.status, "pill-fail") : (c.status.startsWith("WARN") ? badge(c.status, "pill-warn") : badge(c.status, "pill-fail"));
+  return `<tr class="${c.is_blocker ? 'highlight-row' : ''}">
+    <td class="mono" style="font-weight:700">${c.id}</td>
+    <td>${c.title}</td>
+    <td>${st}</td>
+    <td>${c.detail}</td>
+  </tr>`;
+}).join("");
+
+document.querySelector("#evo-table tbody").innerHTML = DATA.evolution.map(e => `<tr>
+  <td class="mono">${e.iteration}</td>
+  <td class="mono">${e.target_policy}</td>
+  <td>${e.invariants_passed ? badge("True", "pill-ok") : badge("False", "pill-fail")}</td>
+  <td class="num mono">${e.n_runs}</td>
+  <td class="num mono">${e.pareto_count}</td>
+  <td class="mono">${e.dropped_constraints}</td>
+  <td class="mono">${e.verdict}</td>
+  <td>${e.claim_12}</td>
+</tr>`).join("");
+
+// --- 13 iter_006 Shocks ---
+let shockFilter = "all";
+let shockSearch = "";
+function renderShockTable() {
+  const q = shockSearch.toLowerCase();
+  const rows = DATA.shocks.filter(s => {
+    if (shockFilter === "top3") return s.rank <= 3;
+    if (shockFilter === "lever") return s.proposed_lever;
+    if (shockFilter !== "all") return s.category === shockFilter;
+    return true;
+  }).filter(s => !q || s.parameter.toLowerCase().includes(q) || s.rationale.toLowerCase().includes(q) || s.impact_on_30_8.toLowerCase().includes(q));
+
+  document.querySelector("#shock-table tbody").innerHTML = rows.map(s => {
+    const rankCls = s.rank <= 3 ? "pill-fail" : "pill-info";
+    const catCls = s.proposed_lever ? "pill-purple" : (s.category === "Leader / Objective" ? "pill-amber" : "pill-cyan");
+    return `<tr class="${s.rank <= 3 ? 'highlight-row' : ''}">
+      <td class="num">${badge("#" + s.rank, rankCls)}</td>
+      <td class="mono" style="font-weight:600">${s.parameter}${s.proposed_lever ? "<br>" + badge("PROPOSED LEVER", "pill-purple") : ""}</td>
+      <td>${badge(s.category, catCls)}</td>
+      <td class="mono">${s.value_or_mult}<br><span style="color:var(--muted)">${s.onset_step}</span></td>
+      <td>${s.impact_on_30_8}</td>
+      <td style="color:var(--muted)">${s.rationale}</td>
+    </tr>`;
+  }).join("");
+}
+
+document.querySelectorAll("#shock-filters .btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#shock-filters .btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    shockFilter = btn.dataset.sfilter;
+    renderShockTable();
+  });
+});
+document.getElementById("shock-search").addEventListener("input", e => {
+  shockSearch = e.target.value;
+  renderShockTable();
+});
+
+renderPolicyTable();
+renderChart();
+renderRTable();
+renderShockTable();
+</script>
+</body>
+</html>
