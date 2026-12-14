@@ -1,7 +1,7 @@
 {
   "run_id": "iter_005",
   "domain": "Wealth Transfer + Domestic Elder-Care RaaS in Seattle, WA",
-  "epistemic_status": "raw",
+  "epistemic_status": "audited",
   "sources": [
     {
       "source_id": "fed_dfa_2026",
@@ -134,35 +134,35 @@
       "publisher": "Washington State Register WSR 11-17-133, DSHS emergency rule reducing in-home personal care hours (filed 24 Aug 2011, effective 25 Aug 2011)",
       "source_type": "empirical_primary",
       "incentive_bias": "low_neutral",
-      "cui_bono_note": "The rule text itself, so the cut is a recorded fact rather than a claim. DSHS adopted it to meet the 2011-13 operating budget (2ESHB 1087); the agency had a fiscal motive for the cut but none for misstating its size. It sets authorized base hours by acuity group; it says nothing about delivered hours or about the litigation that followed (M.R. v. Dreyfus). Statewide, 2011. URL https://lawfilesext.leg.wa.gov/Law/WSR/2011/17/11-17-133.htm accessed 2026-12-14."
+      "cui_bono_note": "The rule text itself, so the cut is a recorded fact rather than a claim. DSHS adopted it to meet the 2011-13 operating budget (2ESHB 1087); the agency had a fiscal motive for the cut but none for misstating its size. It sets authorized base hours by acuity group; it says nothing about delivered hours or about the litigation that followed (M.R. v. Dreyfus). Statewide, 2011. URL https://lawfilesext.leg.wa.gov/Law/WSR/2011/17/11-17-133.htm accessed 2026-12-14. Auditor (iter_005): the 'average of ten percent' is the rule's stated design average over the 2011 caseload, a mean, not a median; the rule text does not show whether the cut was applied in full or for how long."
     },
     {
       "source_id": "oig_oei_07_08_00430",
       "publisher": "U.S. HHS Office of Inspector General, OEI-07-08-00430 'Inappropriate claims for Medicaid personal care services' (13 Dec 2010), report summary page",
       "source_type": "empirical_primary",
       "incentive_bias": "low_neutral",
-      "cui_bono_note": "Federal inspector general sampling paid Medicaid PCS claims, Sep 2006 - Aug 2007, nationally. The 2% 'no record of providing services' share is the closest measured analogue to billed-but-not-delivered hours, but it covers Medicaid claims before electronic visit verification, not privately paid hours under a tax credit. An inspector general looks for problems, so the sample frame may lean toward risk. URL https://oig.hhs.gov/reports/all/2010/inappropriate-claims-for-medicaid-personal-care-services accessed 2026-12-14."
+      "cui_bono_note": "Federal inspector general sampling paid Medicaid PCS claims, Sep 2006 - Aug 2007, nationally. The 2% 'no record of providing services' share is the closest measured analogue to billed-but-not-delivered hours, but it covers Medicaid claims before electronic visit verification, not privately paid hours under a tax credit. An inspector general looks for problems, so the sample frame may lean toward risk. URL https://oig.hhs.gov/reports/all/2010/inappropriate-claims-for-medicaid-personal-care-services accessed 2026-12-14. Auditor (iter_005): read from the summary page, not the report; shares are of CLAIMS, not hours or dollars (the $63M and $724M figures are not in the 2:18 ratio), and no sampling interval was harvested."
     },
     {
       "source_id": "kff_nf_2025",
       "publisher": "KFF, '5 key facts about nursing facilities and Medicaid' (28 May 2025), citing KFF State Health Facts (2024) and CMS National Health Expenditure Accounts (2023)",
       "source_type": "empirical_secondary",
       "incentive_bias": "low_neutral",
-      "cui_bono_note": "Nonprofit health-policy research organization summarizing CMS data; it has no stake in nursing facility rates, though its briefs often focus on Medicaid's role. 'Over 60%' is a resident (head-count) share and a lower bound; the 44% is a spending share for all institutional LTC, including ICFs and CCRCs. National, not Washington or King County. URL https://www.kff.org/medicaid/5-key-facts-about-nursing-facilities-and-medicaid/ accessed 2026-12-14."
+      "cui_bono_note": "Nonprofit health-policy research organization summarizing CMS data; it has no stake in nursing facility rates, though its briefs often focus on Medicaid's role. 'Over 60%' is a resident (head-count) share and a lower bound; the 44% is a spending share for all institutional LTC, including ICFs and CCRCs. National, not Washington or King County. URL https://www.kff.org/medicaid/5-key-facts-about-nursing-facilities-and-medicaid/ accessed 2026-12-14. Auditor (iter_005): neither figure is a share of nursing-facility revenue or wage costs; see us_medicaid_nursing_facility_payer_share_proxy."
     },
     {
       "source_id": "wa_dshs_wa_cares_2023",
       "publisher": "Washington DSHS news release 'WA Cares July 1 launch will mark critical milestone' (27 Jun 2023)",
-      "source_type": "empirical_primary",
+      "source_type": "advocacy_or_media",
       "incentive_bias": "political_advocacy",
-      "cui_bono_note": "The agency that runs the program announcing its own launch, so its framing is promotional. Only the statutory dates are used (contributions from 1 Jul 2023, benefits from 1 Jul 2026), which are law, not claims. It is a precedent for a state care fund building 36 months of reserves before paying benefits; it gives no reserve balance. URL https://dshs.wa.gov/node/35212 accessed 2026-12-14."
+      "cui_bono_note": "The agency that runs the program announcing its own launch, so its framing is promotional. Only the statutory dates are used (contributions from 1 Jul 2023, benefits from 1 Jul 2026), which are law, not claims. It is a precedent for a state care fund building 36 months of reserves before paying benefits; it gives no reserve balance. URL https://dshs.wa.gov/node/35212 accessed 2026-12-14. Auditor (iter_005): re-tagged empirical_primary -> advocacy_or_media; a program's own news release is press material, whatever statute it repeats. Promotable if matched to the RCW 50B.04 text."
     },
     {
       "source_id": "wa_cares_fund_how_it_works",
       "publisher": "WA Cares Fund (Washington DSHS / ESD / HCA), 'How the fund works' web page",
-      "source_type": "empirical_primary",
+      "source_type": "advocacy_or_media",
       "incentive_bias": "political_advocacy",
-      "cui_bono_note": "Program's own explainer, promotional in tone. The 0.58% premium rate and the $36,500 benefit are set in statute and are used only as context for the reserve lever. URL https://wacaresfund.wa.gov/node/26 accessed 2026-12-14."
+      "cui_bono_note": "Program's own explainer, promotional in tone. The 0.58% premium rate and the $36,500 benefit are set in statute and are used only as context for the reserve lever. URL https://wacaresfund.wa.gov/node/26 accessed 2026-12-14. Auditor (iter_005): re-tagged empirical_primary -> advocacy_or_media (program explainer page). No world-state metric uses it; its 0.58% premium rate is a parquet column only."
     }
   ],
   "hard_invariants": {
@@ -287,15 +287,6 @@
       "unit": "clients",
       "source_id": "wa_sao_2026_i1163_quality",
       "is_skewed_domain": false
-    },
-    "wa_2011_in_home_personal_care_average_hour_reduction": {
-      "min": 0.1,
-      "max": 0.1,
-      "median": 0.1,
-      "distribution": "rule_text_statewide_average_acuity_based_cut_2011",
-      "unit": "fraction_of_authorized_hours",
-      "source_id": "wa_wsr_11_17_133",
-      "is_skewed_domain": false
     }
   },
   "uncertain_priors": {
@@ -418,7 +409,7 @@
     "wa_2011_in_home_personal_care_hour_reduction_by_acuity": {
       "min": 0.06,
       "max": 0.18,
-      "median": 0.1,
+      "mean": 0.1,
       "distribution": "range_of_per_client_cuts_across_acuity_groups_average_0_10",
       "unit": "fraction_of_authorized_hours",
       "source_id": "wa_wsr_11_17_133",
@@ -440,11 +431,11 @@
       "source_id": "oig_oei_07_08_00430",
       "is_skewed_domain": false
     },
-    "medicaid_public_share_of_nursing_facility_wage_costs": {
+    "us_medicaid_nursing_facility_payer_share_proxy": {
       "min": 0.44,
       "max": 0.6,
-      "distribution": "range_spending_share_2023_to_resident_share_2024_national_lower_bounds_differ_in_basis",
-      "unit": "fraction",
+      "distribution": "range_spending_share_2023_all_institutional_ltc_to_resident_headcount_share_2024_reported_as_over_60pct_national_proxy_not_a_wage_cost_or_revenue_share",
+      "unit": "fraction_proxy_for_medicaid_share_of_nursing_facility_costs",
       "source_id": "kff_nf_2025",
       "is_skewed_domain": false
     },
@@ -547,7 +538,8 @@
     "CH8 (Voucher anti-fraud levers move cost onto vendors and invite gaming): The iter_002 red-team proposes paying a voucher only after a unit has been verified active for L months (voucher_payment_lag_months) and only while its price stays within a cap of a fixed pre-commitment price (voucher_price_reference_cap). A payment lag makes the vendor finance L months of hardware and service per new household. The households with the highest early churn are the frail, cognitively impaired and low-income ones the voucher targets, so vendors recover that cost by raising list prices, screening those households out, or leaving the voucher market: ghost claims fall, but so does take-up by the intended users. A cap tied to one reference date invites price rises before that date and a shift of cost into uncapped add-ons (installation, monitoring tiers, repair fees). Falsified if moving L from 0 to 2 months cuts 12-month voucher take-up among bottom-half-income eligible households by under 10% while ghost-claim payments fall by at least 50%, and if total household-plus-voucher outlay per active unit-month under a cap of 1.0 rises by under 5% against an uncapped arm. Supported if take-up falls by more than 20%, or if uncapped fees rise enough to offset the cap.",
     "CH9 (Paid IP hours formalize family care more than they add care): In Washington at least ~59% of individual providers were a parent or adult child of their client in 2018 (State Auditor, 24,000 of 41,000), and about half of Medicaid long-term-care clients are served by IPs. Policies that raise IP pay or Medicaid IP hours will therefore partly pay for hours that relatives already gave unpaid, so measured paid hours rise far more than total care received, and unmet need falls less than a model that treats every paid IP hour as new care predicts. Falsified if, in DSHS CARE assessment data, clients whose relative becomes their paid IP show a rise in total (paid plus informal) care hours close to the rise in paid hours, or if the family share of new IP hours after a wage increase is below 20%.",
     "CH10 (A screening ban moves vendor selection from sign-up to service quality and exit): voucher_vendor_screening_ban forces the vendor to accept every voucher-eligible subscriber and counts add-on fees in the price cap, but it does not fix the cost of serving frail, cognitively impaired, high-churn households. A vendor that can no longer refuse them at sign-up can still ration them after it: slower repair and replacement, minimum service tiers, waitlists, or leaving the voucher market altogether. Measured voucher sign-ups among bottom-half-income households then rise while active, working unit-months per eligible household rise far less, and the vendor's exit hazard rises. Falsified if, with the ban on versus off, 12-month active-unit retention among bottom-half-income voucher subscribers falls by under 5 percentage points, median repair time for those subscribers is within 10% of other subscribers, and the number of vendors accepting vouchers does not fall. Supported if retention falls by more than 15 points or vendors leave the voucher market.",
-    "CH11 (Access ratios hide authorization cuts): A state under budget pressure cuts authorized in-home hours rather than rates or eligibility; Washington did this in 2011 (an average 10% acuity-based cut, 6-18% by group, WSR 11-17-133). Any access metric with authorized hours in its denominator then stays flat or rises while delivered care falls, so a policy that looks access-neutral can hide a fall in care. Falsified if, after an authorization cut, delivered hours per client fall by less than one third of the cut (clients make up hours elsewhere) or unmet-need measures from assessments do not rise."
+    "CH11 (Access ratios hide authorization cuts): A state under budget pressure can cut authorized in-home hours instead of, or as well as, rates or eligibility; Washington adopted such a cut in 2011 (an average 10% acuity-based cut, 6-18% by acuity group, WSR 11-17-133). Any access metric with authorized or assessed hours in its denominator then stays flat or rises while care received falls, so a policy that looks access-neutral can hide a fall in care. Falsified if, after an authorization cut, total care hours per client (paid plus informal and private-pay) fall by less than one third of the cut, or if unmet-need measures that do not depend on the authorization (ADL limitations scored before the cut, or adverse events such as falls and avoidable hospitalizations) do not rise.",
+    "CH12 (A launch reserve trades a liquidity cliff for delayed access): Holding R months of projected outlay before any credit is paid postpones every credit while the fund fills. Because the earmark arrives only at death, filling R months of outlay takes about R / FA months of inflow, which is about 2.4R months at FA = 0.41, the low end of the iter_004 probe seeds, and an idle earmarked balance is a visible target for legislative reallocation or delay. The reserve is thus longest in exactly the low-FA worlds where it is needed, and households that would have used credits in the fill period get none. Falsified if, in the simulation under SC_NO_BACKSTOP, access over the first 36 post-commit months with a reserve of R >= 3 is at least as high as without one in at least half the calibrated seeds, or if the fill time is not longer in low-FA seeds."
   ],
   "dataset_path": "runs/iter_005/01_dataset.parquet",
   "checksum_sha256": "81c2c0c2bac6dbcfd1ede7336e0e05ad2cce84f6047f7872556db25c833fa892",
@@ -586,6 +578,20 @@
     "minimum_wage_spillover_reach_usd_per_hour [0, 3.0] kept, flagged: the $3 reach was measured against US state minimums in the study period (1979-2016), far below Seattle's 2026 $21.30, and the ingest did not record its price year. Do not read it as 2026 Seattle dollars; a reach that scales with the minimum would be wider. Not widened, because no scaling rule is in the source.",
     "New lever voucher_vendor_screening_ban [0, 1] is a binary design switch from the iter_003 red-team (shock 12), not vendor data; its source_id raas_industry_projections_2026 is a placeholder link, as for the other voucher levers. CH10 added: the ban may move vendor selection from sign-up to service quality and exit.",
     "CH9 (Agent 1) kept: falsifiable and consistent with the widened family-share band; its '~59%' is the central value of [0.5663, 0.6000] and its 'about half of Medicaid LTC clients' carries the denominator caveat above.",
-    "Agent 1 (iter_005): iter_004 audited buckets carried forward unchanged; new figures harvested on 2026-12-14 by page fetch. New levers: care_fund_launch_reserve_months [0, 36] (red-team iter_004 shock 3; the upper bound is WA Cares' 36-month contribution period before benefits) and formal_hour_credit_scope [0, 1] (shock 10). Anchors added for shocks: the 2011 WA authorized-hour cut (shock 2), Medicaid PCS claims without a service record (OIG 2010, a proxy for shock 7) and Medicaid's share of nursing facility residents and institutional LTC spending (KFF, national, shock 12). Not in the world state: a wage elasticity of family IP conversion (shock 8; no data)."
+    "Agent 1 (iter_005): iter_004 audited buckets carried forward unchanged; new figures harvested on 2026-12-14 by page fetch. New levers: care_fund_launch_reserve_months [0, 36] (red-team iter_004 shock 3; the upper bound is WA Cares' 36-month contribution period before benefits) and formal_hour_credit_scope [0, 1] (shock 10). Anchors added for shocks: the 2011 WA authorized-hour cut (shock 2), Medicaid PCS claims without a service record (OIG 2010, a proxy for shock 7) and Medicaid's share of nursing facility residents and institutional LTC spending (KFF, national, shock 12). Not in the world state: a wage elasticity of family IP conversion (shock 8; no data).",
+    "Gate 1.5 (iter_005): not sealed; parquet sha256 re-checked and matches checksum_sha256; iter_004 table identical in the new parquet (494 rows; 56 columns carried, 9 new constant columns) and its harvest_provenance carried unchanged; iter_004 seal verified and its sources, buckets, CH1-CH10 and audit notes confirmed carried forward unchanged; all 9 harvested values match the ingest HARVEST table and parquet harvest_provenance. Values not re-fetched (no network in this gate).",
+    "RE-TAGGED wa_dshs_wa_cares_2023 and wa_cares_fund_how_it_works source_type empirical_primary -> advocacy_or_media (incentive_bias political_advocacy kept): a program's own news release and explainer page are press material under the contract's definition, as for seiu775 in iter_002. The statutory dates and rates they repeat are probably right; promotable if matched to the RCW 50B.04 text. No metric moves (neither feeds hard_invariants). wa_cares_fund_how_it_works feeds no world-state metric.",
+    "DEMOTED and MERGED wa_2011_in_home_personal_care_average_hour_reduction (removed from hard_invariants) into wa_2011_in_home_personal_care_hour_reduction_by_acuity (uncertain_priors): the 10% is the rule's stated design average of a one-off 2011 cut over that year's caseload, a precedent for sizing the red-team's medicaid_authorized_hours_multiplier shock, not an invariant of the 2026 system; the two keys also stated one fact twice. The rule text does not show whether the cut was applied in full or for how long (the source note names the M.R. v. Dreyfus litigation).",
+    "wa_2011_in_home_personal_care_hour_reduction_by_acuity: 'median' 0.10 -> 'mean' 0.10. The rule says 'an average of ten percent' (a mean, client- or hour-weighted, not stated); no median was published. [0.06, 0.18] is the cross-section of cuts across acuity groups in one event, not uncertainty on the size of a future cut, and one 2011 event is not the 'assessed-hour trend' the red-team asked for. The red-team's 0.85 multiplier (a 15% cut) is inside the per-group range but above the 10% average: treat it as a stress value.",
+    "K1 caveat for shock medicaid_authorized_hours_multiplier: the red-team proposes measuring K1 against assessed need, but its shock imposes the cut by tightening CARE assessments, so assessed need falls with the cut and a K1 on assessed need hides it (the CH11 mechanism). Measure K1 against need fixed before the onset step (t = 60).",
+    "RENAMED medicaid_public_share_of_nursing_facility_wage_costs -> us_medicaid_nursing_facility_payer_share_proxy (uncertain_priors; bounds [0.44, 0.60] kept; distribution and unit relabelled). Neither figure measures a share of nursing-facility wage costs: 0.44 is Medicaid's 2023 share of all US institutional LTC spending (ICFs and CCRCs included); 0.60 is a 2024 head-count share of NF residents with Medicaid as primary payer that KFF reports as 'over 60%', so the max is itself a lower bound on a different quantity. Unverified auditor background, not data: Medicaid per-diem rates are below Medicare and private rates, so Medicaid's share of NF revenue, the closer basis for who funds a wage spillover, sits below its resident share. The band therefore does not bracket the target with known confidence. National, not WA or King County. Not widened, for lack of a sourced bound; run a wider sensitivity range for outside_wage_spillover_public_cost_share and register it as an assumption.",
+    "Scope caveat for shock outside_wage_spillover_public_cost_share: ext_t (iter_004 spec D08) sums over all OUTSIDE-pool persons, i.e. cashiers and retail as well as nursing assistants; the public share for non-NF employers is near 0, so applying an NF payer share to all of ext_t overstates the Medicaid-financed part.",
+    "pcs_paid_claims_without_service_record_share (0.02) kept in uncertain_priors, flagged: national Medicaid PCS claims Sep 2006 - Aug 2007, before electronic visit verification, from the OIG summary page; a share of CLAIMS, not hours or dollars ($63M vs $724M for the 18% is not a 2:18 ratio); no sampling interval harvested, so min = max does not represent uncertainty. Bias is two-sided: missing paperwork counts as no service (up), while billed hours backed by falsified records are not caught (down). The red-team's 10% formal_hour_credit_billing_inflation_share for unverified PRIVATE hours under a credit is a design value that this 2% does not anchor.",
+    "pcs_paid_claims_inappropriate_share_undocumented_qualifications (0.18) kept, flagged: a failure to document attendant qualifications, not phantom hours; do not use it as, or add it to, billing inflation.",
+    "state_care_fund_prefunding_months_precedent (36) kept in uncertain_priors, flagged: one precedent (n = 1) from an advocacy-tagged source. Unverified auditor background, not data: WA Cares ties eligibility to contribution years (3 of the last 6, or 10 years), so its 36-month gap before benefits matches a vesting rule, not a reserve sized in months of outlay; the source gives no reserve balance.",
+    "Lever care_fund_launch_reserve_months [0, 36]: unit mismatch flagged, bounds unchanged (a lever-design call for Agent 2). The red-team defines R as months of PROJECTED OUTLAY held before credits start; Agent 1's distribution field defines it as calendar months of earmark collection. With the earmark paid only at death, R months of outlay take about R / FA calendar months to fill (about 2.4R at FA = 0.41), so the readings diverge where the reserve matters. The 36 bounds a calendar delay (WA Cares), not a reserve in months of outlay; it is a design range and its source_id a nominal anchor. Integer-valued. CH12 added.",
+    "Lever formal_hour_credit_scope [0, 1]: binary switch (0 = all formal hours, 1 = Medicaid and IP hours only); source_id wa_dshs_hcs_rates_2026 is a nominal anchor. The red-team left family-IP hours optional and the switch does not say whether value 1 includes them; given CH9 the modeler must state it, or add a third state as an assumption.",
+    "CH11 edited: 'rather than rates or eligibility' -> 'instead of, or as well as' (one 2011 event does not show that states prefer hour cuts); its first falsifier now counts total care hours (paid plus informal and private-pay), because paid hours fall with the cut by construction and make-up hours elsewhere do not show in them; its unmet-need falsifier now uses measures that do not depend on the authorization.",
+    "Still unanchored, carried as assumptions: ip_family_conversion_wage_elasticity (shock 8; no data, as Agent 1 states), a WA or King County NF payer mix, and a billed-but-not-delivered rate for private-pay home care."
   ]
 }
