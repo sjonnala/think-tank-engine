@@ -1,0 +1,2001 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>iter_006 Diagnostic Report — Unsealed Policy &amp; 25-Scenario Tradeoff</title>
+<style>
+  :root {
+    --bg: #0b1020; --surface: #121931; --surface-2: #182240; --border: #26335c;
+    --text: #e6ecff; --muted: #98a6cc; --accent: #60a5fa; --cyan: #22d3ee;
+    --green: #34d399; --amber: #fbbf24; --red: #f87171; --purple: #c084fc;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.5; font-size: 13.5px; }
+  .container { max-width: 1420px; margin: 0 auto; padding: 24px 24px 64px; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 14px; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 20px; }
+  h1 { margin: 0 0 6px; font-size: 22px; font-weight: 700; }
+  h2 { margin: 28px 0 12px; font-size: 17px; font-weight: 650; }
+  .subtitle { color: var(--muted); font-size: 13px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-bottom: 20px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .card.alert-red { border-color: rgba(248,113,113,0.55); background: linear-gradient(180deg, rgba(248,113,113,0.09), var(--surface)); }
+  .card.alert-amber { border-color: rgba(251,191,36,0.5); background: linear-gradient(180deg, rgba(251,191,36,0.08), var(--surface)); }
+  .kpi-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; }
+  .kpi-value { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
+  .kpi-sub { color: var(--muted); font-size: 12px; }
+  .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid transparent; white-space: nowrap; }
+  .pill-ok { background: rgba(52,211,153,0.14); color: var(--green); border-color: rgba(52,211,153,0.35); }
+  .pill-fail { background: rgba(248,113,113,0.14); color: var(--red); border-color: rgba(248,113,113,0.35); }
+  .pill-warn { background: rgba(251,191,36,0.14); color: var(--amber); border-color: rgba(251,191,36,0.35); }
+  .pill-info { background: rgba(96,165,250,0.14); color: var(--accent); border-color: rgba(96,165,250,0.35); }
+  .pill-cyan { background: rgba(34,211,238,0.14); color: var(--cyan); border-color: rgba(34,211,238,0.35); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .btn { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .btn:hover { color: var(--text); border-color: var(--accent); }
+  .btn.active { background: rgba(96,165,250,0.2); color: var(--text); border-color: var(--accent); }
+  .search-input { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font-size: 12px; min-width: 240px; margin-left: auto; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); margin-bottom: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid rgba(38,51,92,0.65); vertical-align: top; }
+  th { background: var(--surface-2); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+  tr:hover td { background: rgba(96,165,250,0.05); }
+  tr.highlight-row td { background: rgba(34,211,238,0.06); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .chart-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; }
+  #tooltip { position: fixed; pointer-events: none; background: #090d1a; border: 1px solid var(--accent); border-radius: 8px; padding: 8px 10px; font-size: 12px; display: none; z-index: 50; max-width: 340px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>iter_006 Diagnostic Report (Unsealed — J-Objective Fix Required)</h1>
+      <div class="subtitle">
+        Branch <span class="mono" id="hdr-branch"></span> (<span class="mono" id="hdr-sha"></span>) &bull;
+        10,710 runs &bull; <span class="mono">invariants_passed: true</span> &bull; Spec <span class="mono" id="hdr-spec"></span>
+      </div>
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+      <span class="pill pill-warn">status: unsealed_diagnostic_j_objective_fix_required</span>
+      <span class="pill pill-ok">108/108 pytest passed</span>
+      <span class="pill pill-fail">CLAIM-12 (91 viol.) &amp; CLAIM-38 (0/15) FAIL</span>
+    </div>
+  </header>
+
+  <div class="kpi-grid">
+    <div class="card alert-red">
+      <div class="kpi-label">Feasibility &amp; Seal Gate</div>
+      <div class="kpi-value" style="color:var(--red);">NO FEASIBLE POLICY</div>
+      <div class="kpi-sub">0/15 R6 members pass at any K1 &theta; &isin; {0.85, 0.875, 0.90, 0.925}. Unsealed by CLAIM-12 (15/15 fail) &amp; CLAIM-38 J-clause (0/15 pass).</div>
+    </div>
+    <div class="card alert-amber">
+      <div class="kpi-label">H1 (cf4) vs H2 (x_rec cf8)</div>
+      <div class="kpi-value" style="color:var(--cyan);">H1 J=1.1557 vs H2 1.2063</div>
+      <div class="kpi-sub">Paired J(H1)&minus;J(H2) = &minus;0.0679 (90% CI [&minus;0.0805, &minus;0.0554]); H1 wins in 24/25 scenarios (22 w/ CI &lt; 0), loses in SC_MCD_CUT20 (+0.086).</div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">K3 Earmark Bisection (p25 FA &ge; 1)</div>
+      <div class="kpi-value">cf4 &tau;=0.00770 &bull; cf5 &tau;=0.00939</div>
+      <div class="kpi-sub">14/14 &tau;&gt;0 members land in [1.0, 1.5], but target lower edge 1.0 (not 1.5); H1 is [FA-NONMONOTONE] on a 1.4% knife-edge.</div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">iter_007 Unblocking Scope</div>
+      <div class="kpi-value">3 Exact iter_005 Keys</div>
+      <div class="kpi-sub"><span class="mono">objective_unmet_need_shadow_price_usd_per_hour</span> (#4/[3]), <span class="mono">objective_post_death_charge_rule</span> (#12/[11]), <span class="mono">medicaid_authorized_hours_multiplier</span> (#3/[2]).</div>
+    </div>
+  </div>
+
+  <h2>1. Core Spotlight (cf4, cf5, x_rec/H2, status_quo) &amp; K1 Threshold Sweep (0.850 &ndash; 0.925)</h2>
+  <div class="toolbar" id="theta-controls">
+    <span style="color:var(--muted); font-weight:600;">K1 Threshold &theta;:</span>
+    <button class="btn" data-theta="0.850">0.850 (11/15 pass)</button>
+    <button class="btn" data-theta="0.875">0.875 (11/15 pass)</button>
+    <button class="btn active" data-theta="0.900">0.900 (9/15 pass)</button>
+    <button class="btn" data-theta="0.925">0.925 (7/15 pass)</button>
+    <button class="btn" id="toggle-members" style="margin-left:auto;">Show All 15 R6 Members</button>
+  </div>
+  <div class="chart-panel">
+    <svg id="scatter-svg" viewBox="0 0 960 320" style="width:100%; height:auto; display:block;"></svg>
+  </div>
+  <div class="table-wrap">
+    <table id="member-table">
+      <thead>
+        <tr>
+          <th>M</th><th>Policy / Spotlight</th><th class="num">&tau;*</th><th class="num">P(&tau;*)</th>
+          <th class="num">J (SC_CENTRAL)</th><th class="num">K1 Access</th><th class="num">sd0 (CENTRAL)</th>
+          <th class="num">O2 ($/hh-mo)</th><th>K1(&theta;)</th><th>K1s</th><th>K3</th><th>K4</th>
+          <th>K8 (a/b/c)</th><th>G12 (viol)</th><th>G38 (J)</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="table-wrap">
+    <table id="sweep-table">
+      <thead>
+        <tr>
+          <th>K1 Threshold &theta;</th><th>Feasible Set</th><th>Members Passing K1(&theta;)</th>
+          <th class="num">K1-only Shadow Price &lambda;0 (J)</th><th class="num">Implied $/hh-mo</th><th>Cheapest K1(&theta;) Member</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <h2>2. 25-Scenario Comparison: cf4 (H1, &tau;=0.00770), cf5 (&tau;=0.00939), x_rec (H2, &tau;=0.01126), status_quo</h2>
+  <div class="chart-panel">
+    <svg id="forest-svg" viewBox="0 0 960 460" style="width:100%; height:auto; display:block;"></svg>
+  </div>
+  <div class="toolbar" id="sc-filters">
+    <button class="btn active" data-scfilter="all">All 25 Scenarios</button>
+    <button class="btn" data-scfilter="h1win">H1 Beats H2 (CI &lt; 0: 22)</button>
+    <button class="btn" data-scfilter="h1noci">H1 Loses / Ties (3)</button>
+    <button class="btn" data-scfilter="rate_cut">Rate-Cut &amp; Auth Stress (6)</button>
+    <button class="btn" data-scfilter="fiscal">Fiscal / Estate / Collusion (7)</button>
+    <input type="text" id="sc-search" class="search-input" placeholder="Search scenario name..." />
+  </div>
+  <div class="table-wrap">
+    <table id="sc-table">
+      <thead>
+        <tr>
+          <th>Scenario</th><th class="num">Seeds</th>
+          <th class="num">cf4 (H1) J</th><th class="num">cf4 Acc / sd0</th>
+          <th class="num">cf5 J</th><th class="num">cf5 Acc / sd0</th>
+          <th class="num">x_rec (H2) J</th><th class="num">H2 Acc / sd0</th>
+          <th class="num">SQ J / Acc</th>
+          <th class="num">J(H1)&minus;J(H2) [90% CI]</th><th class="num">H1 Win</th><th>Verdict</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <h2>3. Exact iter_005 Shock Keys for iter_007 &amp; Confirmed sim_iter_006.py Ambiguities</h2>
+  <div class="grid-2">
+    <div class="table-wrap">
+      <table id="shock-map-table">
+        <thead>
+          <tr><th>0-Idx / 1-Idx</th><th>Exact Parameter Key (iter_005)</th><th>Setting</th><th>iter_007 Status</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="table-wrap">
+      <table id="ambig-table">
+        <thead>
+          <tr><th>#</th><th>Confirmed Ambiguity in sim_iter_006.py</th><th>Code Ref &amp; Impact</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<div id="tooltip"></div>
+
+<script>
+const DATA = {
+  "meta": {
+    "branch": "duet/iter-006",
+    "head_sha": "50079d2",
+    "status": "unsealed_diagnostic_j_objective_fix_required",
+    "n_runs": 10710,
+    "invariants_passed": true,
+    "spec_sha256": "a329ac0123255972...",
+    "target_policy_id": "V0_tau0.00770287_F30_I1_cf4_sc1_k1_L0_cap2_sb0_rm0"
+  },
+  "members": [
+    {
+      "member": "M01",
+      "short_id": "F20_I0_cf0_sc0_k0",
+      "spotlight": "status_quo (tau=0)",
+      "is_spotlight": true,
+      "in_pareto": true,
+      "tau": 0.0,
+      "P_tau": null,
+      "n_eval": 0,
+      "bisect_flags": "none",
+      "J": 0.8,
+      "O1": 0.8106488895843622,
+      "O2": 169.62879683003922,
+      "O3": 0.8510501500214316,
+      "O4": 14.345368055444684,
+      "access": 0.7301312374779008,
+      "access_sd0": 0.16582966698589946,
+      "K1_0900": "FAIL",
+      "K1s": "FAIL",
+      "K1s_margin": -0.2056,
+      "K2": "PASS",
+      "K3": "PASS",
+      "K4": "FAIL",
+      "K5": "PASS",
+      "K8": "FAIL",
+      "K8a": -0.6916,
+      "K8b": -0.7484,
+      "K8c": -0.6916,
+      "G12": "FAIL",
+      "G12_viol": "6/10",
+      "G38": "FAIL",
+      "G38_j_seeds": "0/10",
+      "k1_by_theta": {
+        "0.850": "FAIL",
+        "0.875": "FAIL",
+        "0.900": "FAIL",
+        "0.925": "FAIL"
+      }
+    },
+    {
+      "member": "M02",
+      "short_id": "F30_I1_cf0_sc0_k0",
+      "spotlight": "",
+      "is_spotlight": false,
+      "in_pareto": true,
+      "tau": 0.00726006,
+      "P_tau": 1.0148,
+      "n_eval": 6,
+      "bisect_flags": "none",
+      "J": 1.0617313660163892,
+      "O1": 0.7877195802735797,
+      "O2": 241.3740299569729,
+      "O3": 0.8333764888658726,
+      "O4": 14.024147412649853,
+      "access": 0.8255752217128559,
+      "access_sd0": 0.3893711028183373,
+      "K1_0900": "FAIL",
+      "K1s": "FAIL",
+      "K1s_margin": -0.1724,
+      "K2": "PASS",
+      "K3": "PASS",
+      "K4": "FAIL",
+      "K5": "PASS",
+      "K8": "FAIL",
+      "K8a": -0.2947,
+      "K8b": -0.3437,
+      "K8c": -0.6224,
+      "G12": "FAIL",
+      "G12_viol": "8/10",
+      "G38": "FAIL",
+      "G38_j_seeds": "0/10",
+      "k1_by_theta": {
+        "0.850": "FAIL",
+        "0.875": "FAIL",
+        "0.900": "FAIL",
+        "0.925": "FAIL"
+      }
+    },
+    {
+      "member": "M03",
+      "short_id": "F30_I1_cf2_sc1_k1",
+      "spotlight": "",
+      "is_spotlight": false,
+      "in_pareto": true,
+      "tau": 0.00795033,
+      "P_tau": 1.0139,
+      "n_eval": 6,
+      "bisect_flags": "none",
+      "J": 1.10924251431155,
+      "O1": 0.7804531041541595,
+      "O2": 252.2442677093885,
+      "O3": 0.8305979141563137,
+      "O4": 13.837722832876874,
+      "access": 0.8853677378452197,
+      "access_sd0": 0.692226325005506,
+      "K1_0900": "FAIL",
+      "K1s": "FAIL",
+      "K1s_margin": -0.1337,
+      "K2": "PASS",
+      "K3": "PASS",
+      "K4": "FAIL",
+      "K5": "PASS",
+      "K8": "FAIL",
+      "K8a": -0.1167,
+      "K8b": -0.1167,
+      "K8c": -0.5392,
+      "G12": "FAIL",
+      "G12_viol": "7/10",
+      "G38": "FAIL",
+      "G38_j_seeds": "0/10",
+      "k1_by_theta": {
+        "0.850": "PASS",
+        "0.875": "PASS",
+        "0.900": "FAIL",
+        "0.925": "FAIL"
+      }
+    },
+    {
+      "member": "M04",
+      "short_id": "F30_I1_cf4_sc1_k1",
+      "spotlight": "cf4 (H1, tau=0.00770)",
+      "is_spotlight": true,
+      "in_pareto": true,
+      "tau": 0.00770287,
+      "P_tau": 1.0077,
+      "n_eval": 7,
+      "bisect_flags": "[FA-NONMONOTONE]",
+      "J": 1.155688478058888,
+      "O1": 0.7816427067896173,
+      "O2": 258.6564487050104,
+      "O3": 0.8317259905977166,
+      "O4": 13.971457556943284,
+      "access": 0.9278524974355894,
+      "access_sd0": 0.7642501030010542,
+      "K1_0900": "PASS",
+      "K1s": "FAIL",
+      "K1s_margin": -0.1002,
+      "K2": "PASS",
+      "K3": "PASS",
+      "K4": "FAIL",
+      "K5": "PASS",
+      "K8": "FAIL",
+      "K8a": -0.0113,
+      "K8b": -0.0113,
+      "K8c": -0.3959,
+      "G12": "FAIL",
+      "G12_viol": "6/10",
+      "G38": "FAIL",
+      "G38_j_seeds": "0/10",
+      "k1_by_theta": {
+        "0.850": "PASS",
+        "0.875": "PASS",
+        "0.900": "PASS",
+        "0.925": "PASS"
+      }
+    },
+    {
+      "member": "M05",
+      "short_id": "F30_I1_cf5_sc1_k1",
+      "spotlight": "cf5 (tau=0.00939)",
+      "is_spotlight": true,
+      "in_pareto": true,
+      "tau": 0.00938741,
+      "P_tau": 1.0032,
+      "n_eval": 7,
+      "bisect_flags": "none",
+      "J": 1.1747759280800762,
+      "O1": 0.7748206040648151,
+      "O2": 259.7404202562418,
+      "O3": 0.8275843498397825,
+      "O4": 13.880577661508822,
+      "access": 0.9410432722609854,
+      "access_sd0": 0.7904110427639922,
+      "K1_0900": "PASS",
+      "K1s": "FAIL",
+      "K1s_margin": -0.0859,
+      "K2": "PASS",
+      "K3": "PASS",
+      "K4": "FAIL",
+      "K5": "PASS",
+      "K8": "FAIL",
+      "K8a": 0.0396,
+      "K8b": 0.0396,
+      "K8c": -0.2857,
+      "G12": "FAIL",
+      "G12_viol": "8/10",
+      "G38": "FAIL",
+      "G38_j_seeds": "0/10",
+      "k1_by_theta": {
+        "0.850": "PASS",
+        "0.875": "PASS",
+        "0.900": "PASS",
+        "0.925": "PASS"
+      }
+    },
+    {
+      "member": "M06",
+      "short_id": "F30_I1_cf6_sc1_k1",
+      "spotlight": "",
+      "is_spotlight": false,
+      "in_pareto": true,
+      "tau": 0.010184,
+      "P_tau": 1.0103,
+      "n_eval": 5,
+      "bisect_flags": "none",
+      "J": 1.2090034373250558,
+      "O1": 0.7788096670176996,
+      "O2": 272.7304702458864,
+      "O3": 0.8240826599549609,
+      "O4": 13.98760219923646,
+      "access": 0.9471800801356601,
+      "access_sd0": 0.8171244013332479,
+      "K1_0900": "PASS",
+      "K1s": "FAIL",
+      "K1s_margin": -0.0415,
+      "K2": "PASS",
+      "K3": "PASS",
+      "K4": "FAIL",
+      "K5": "PASS",
+      "K8": "FAIL",
+      "K8a": 0.0708,
+      "K8b": 0.0708,
+      "K8c": -0.1618,
+      "G12": "FAIL",
+      "G12_viol": "3/10",
+      "G38": "FAIL",
+      "G38_j_seeds": "0/10",
+      "k1_by_theta": {
+        "0.850": "PASS",
+        "0.875": "PASS",
+        "0.900": "PASS",
+        "0.925": "PASS"
+      }
+    },
+    {
+      "member": "M07",
+      "short_id": "F30_I1_cf7_sc1_k1",
+      "spotlight": "",
+      "is_spotlight": false,
+      "in_pareto": true,
+      "tau": 0.0116716,
+      "P_tau": 1.0132,
+      "n_eval": 7,
+      "bisect_flags": "none",
+      "J": 1.2461513674999027,
+      "O1": 0.7759468516437387,
+      "O2": 280.8155764397981,
+      "O3": 0.8177083333333334,
+      "O4": 13.824997320770697,
+      "access": 0.9488839617808216,
+      "access_sd0": 0.8569779522724997,
+      "K1_0900": "PASS",
+      "K1s": "FAIL",
+      "K1s_margin": -0.0236,
+      "K2": "PASS",
+      "K3": "PASS",
+      "K4": "FAIL",
+      "K5": "PASS",
+      "K8": "FAIL",
+      "K8a": 0.0813,
+      "K8b": 0.0813,
+      "K8c": -0.112,
+      "G12": "FAIL",
+      "G12_viol": "5/10",
+      "G38": "FAIL",
+      "G38_j_seeds": "0/10",
+      "k1_by_theta": {
+        "0.850": "PASS",
+        "0.875": "PASS",
+        "0.900": "PASS",
+        "0.925": "PASS"
+      }
+    },
+    {
+      "member": "M08",
+      "short_id": "F30_I1_cf8_sc1_k1",
+      "spotlight": "",
+      "is_spotlight": false,
+      "in_pareto": false,
+      "tau": 0.0118776,
+      "P_tau": 1.0158,
+      "n_eval": 2,
+      "bisect_flags": "none",
+      "J": 1.2625,
+      "O1": null,
+      "O2": null,
+      "O3": null,
+      "O4": null,
+      "access": 0.9512,
+      "access_sd0": 0.8482,
+      "K1_0900": "PASS",
+      "K1s": "FAIL",
+      "K1s_margin": -0.0115,
+      "K2": "PASS",
+      "K3": "PASS",
+      "K4": "PASS",
+      "K5": "PASS",
+      "K8": "FAIL",
+      "K8a": 0.0901,
+      "K8b": 0.0901,
+      "K8c": -0.148,
+      "G12": "FAIL",
+      "G12_viol": "6/10",
+      "G38": "FAIL",
+      "G38_j_seeds": "0/10",
+      "k1_by_theta": {
+        "0.850": "PASS",
+        "0.875": "PASS",
+        "0.900": "PASS",
+        "0.925": "PASS"
+      }
+    },
+    {
+      "member": "M09",
+      "short_id": "F30_I0_cf0_sc0_k0",
+      "spotlight": "",
+      "is_spotlight": false,
+      "in_pareto": true,
+      "tau": 0.0069362,
+      "P_tau": 1.0196,
+      "n_eval": 4,
+      "bisect_flags": "none",
+      "J": 1.0111760005345136,
+      "O1": 0.792746859245647,
+      "O2": 224.28287563057592,
+      "O3": 0.8348168150148348,
+      "O4": 14.167023489145452,
+      "access": 0.7648256152196734,
+      "access_sd0": 0.23228720946254194,
+      "K1_0900": "FAIL",
+      "K1s": "FAIL",
+      "K1s_margin": -0.1835,
+      "K2": "PASS",
+      "K3": "PASS",
+      "K4": "FAIL",
+      "K5": "PASS",
+      "K8": "FAIL",
+      "K8a": -0.7316,
+      "K8b": -0.7717,
+      "K8c": -0.7316,
+      "G12": "FAIL",
+      "G12_viol": "7/10",
+      "G38": "FAIL",
+      "G38_j_seeds": "0/10",
+      "k1_by_theta": {
+        "0.850": "FAIL",
+        "0.875": "FAIL",
+        "0.900": "FAIL",
+        "0.925": "FAIL"
+      }
+    },
+    {
+      "member": "M10",
+      "short_id": "F30_I0_cf2_sc1_k1",
+      "spotlight": "",
+      "is_spotlight": false,
+      "in_pareto": true,
+      "tau": 0.00670264,
+      "P_tau": 1.0014,
+      "n_eval": 5,
+      "bisect_flags": "none",
+      "J": 1.0509058277655177,
+      "O1": 0.783067727093505,
+      "O2": 237.46113612675407,
+      "O3": 0.833983398339834,
+      "O4": 14.010066784072729,
+      "access": 0.8361534267540253,
+      "access_sd0": 0.37730462042215207,
+      "K1_0900": "FAIL",
+      "K1s": "FAIL",
+      "K1s_margin": -0.1771,
+      "K2": "PASS",
+      "K3": "PASS",
+      "K4": "FAIL",
+      "K5": "PASS",
+      "K8": "FAIL",
+      "K8a": -0.6551,
+      "K8b": -0.7455,
+      "K8c": -0.6551,
+      "G12": "FAIL",
+      "G12_viol": "4/10",
+      "G38": "FAIL",
+      "G38_j_seeds": "0/10",
+      "k1_by_theta": {
+        "0.850": "FAIL",
+        "0.875": "FAIL",
+        "0.900": "FAIL",
+        "0.925": "FAIL"
+      }
+    },
+    {
+      "member": "M11",
+      "short_id": "F30_I0_cf4_sc1_k1",
+      "spotlight": "",
+      "is_spotlight": false,
+      "in_pareto": true,
+      "tau": 0.00713591,
+      "P_tau": 1.021,
+      "n_eval": 5,
+      "bisect_flags": "none",
+      "J": 1.0724876464595428,
+      "O1": 0.7833995176960442,
+      "O2": 245.01289865641078,
+      "O3": 0.830639464827357,
+      "O4": 13.996232587705672,
+      "access": 0.8931258104617676,
+      "access_sd0": 0.6669660107619632,
+      "K1_0900": "FAIL",
+      "K1s": "FAIL",
+      "K1s_margin": -0.1294,
+      "K2": "PASS",
+      "K3": "PASS",
+      "K4": "FAIL",
+      "K5": "PASS",
+      "K8": "FAIL",
+      "K8a": -0.496,
+      "K8b": -0.7135,
+      "K8c": -0.496,
+      "G12": "FAIL",
+      "G12_viol": "6/10",
+      "G38": "FAIL",
+      "G38_j_seeds": "0/10",
+      "k1_by_theta": {
+        "0.850": "PASS",
+        "0.875": "PASS",
+        "0.900": "FAIL",
+        "0.925": "FAIL"
+      }
+    },
+    {
+      "member": "M12",
+      "short_id": "F30_I0_cf5_sc1_k1",
+      "spotlight": "",
+      "is_spotlight": false,
+      "in_pareto": true,
+      "tau": 0.0072434,
+      "P_tau": 1.0131,
+      "n_eval": 5,
+      "bisect_flags": "none",
+      "J": 1.0906280747748935,
+      "O1": 0.7793431153748559,
+      "O2": 258.5092529439863,
+      "O3": 0.8389435525634387,
+      "O4": 13.927135433548825,
+      "access": 0.9114028770582457,
+      "access_sd0": 0.70373283478401,
+      "K1_0900": "PASS",
+      "K1s": "FAIL",
+      "K1s_margin": -0.1242,
+      "K2": "PASS",
+      "K3": "PASS",
+      "K4": "FAIL",
+      "K5": "PASS",
+      "K8": "FAIL",
+      "K8a": -0.3856,
+      "K8b": -0.7095,
+      "K8c": -0.3856,
+      "G12": "FAIL",
+      "G12_viol": "8/10",
+      "G38": "FAIL",
+      "G38_j_seeds": "0/10",
+      "k1_by_theta": {
+        "0.850": "PASS",
+        "0.875": "PASS",
+        "0.900": "PASS",
+        "0.925": "FAIL"
+      }
+    },
+    {
+      "member": "M13",
+      "short_id": "F30_I0_cf6_sc1_k1",
+      "spotlight": "",
+      "is_spotlight": false,
+      "in_pareto": true,
+      "tau": 0.00837633,
+      "P_tau": 1.0168,
+      "n_eval": 4,
+      "bisect_flags": "none",
+      "J": 1.1308979987429666,
+      "O1": 0.7782278895287759,
+      "O2": 259.93224431148235,
+      "O3": 0.8262683799178699,
+      "O4": 14.005841009990103,
+      "access": 0.9195695430979194,
+      "access_sd0": 0.7617084523361168,
+      "K1_0900": "PASS",
+      "K1s": "FAIL",
+      "K1s_margin": -0.0848,
+      "K2": "PASS",
+      "K3": "PASS",
+      "K4": "FAIL",
+      "K5": "PASS",
+      "K8": "FAIL",
+      "K8a": -0.2563,
+      "K8b": -0.6585,
+      "K8c": -0.2563,
+      "G12": "FAIL",
+      "G12_viol": "4/10",
+      "G38": "FAIL",
+      "G38_j_seeds": "0/10",
+      "k1_by_theta": {
+        "0.850": "PASS",
+        "0.875": "PASS",
+        "0.900": "PASS",
+        "0.925": "FAIL"
+      }
+    },
+    {
+      "member": "M14",
+      "short_id": "F30_I0_cf7_sc1_k1",
+      "spotlight": "",
+      "is_spotlight": false,
+      "in_pareto": false,
+      "tau": 0.00937605,
+      "P_tau": 1.0155,
+      "n_eval": 6,
+      "bisect_flags": "none",
+      "J": 1.1667,
+      "O1": null,
+      "O2": null,
+      "O3": null,
+      "O4": null,
+      "access": 0.9341,
+      "access_sd0": 0.788,
+      "K1_0900": "PASS",
+      "K1s": "FAIL",
+      "K1s_margin": -0.0496,
+      "K2": "PASS",
+      "K3": "PASS",
+      "K4": "FAIL",
+      "K5": "PASS",
+      "K8": "FAIL",
+      "K8a": -0.1919,
+      "K8b": -0.6676,
+      "K8c": -0.1919,
+      "G12": "FAIL",
+      "G12_viol": "8/10",
+      "G38": "FAIL",
+      "G38_j_seeds": "0/10",
+      "k1_by_theta": {
+        "0.850": "PASS",
+        "0.875": "PASS",
+        "0.900": "PASS",
+        "0.925": "PASS"
+      }
+    },
+    {
+      "member": "M15",
+      "short_id": "F30_I0_cf8_sc1_k1",
+      "spotlight": "x_rec (H2, tau=0.01126)",
+      "is_spotlight": true,
+      "in_pareto": true,
+      "tau": 0.0112631,
+      "P_tau": 1.0106,
+      "n_eval": 4,
+      "bisect_flags": "none",
+      "J": 1.2062769945190064,
+      "O1": 0.7787894957371205,
+      "O2": 276.9652930660673,
+      "O3": 0.8236162361623616,
+      "O4": 13.947902064856619,
+      "access": 0.9489199307830283,
+      "access_sd0": 0.8057832841593804,
+      "K1_0900": "PASS",
+      "K1s": "FAIL",
+      "K1s_margin": -0.0311,
+      "K2": "PASS",
+      "K3": "PASS",
+      "K4": "FAIL",
+      "K5": "PASS",
+      "K8": "FAIL",
+      "K8a": -0.1857,
+      "K8b": -0.5042,
+      "K8c": -0.1857,
+      "G12": "FAIL",
+      "G12_viol": "5/10",
+      "G38": "FAIL",
+      "G38_j_seeds": "0/10",
+      "k1_by_theta": {
+        "0.850": "PASS",
+        "0.875": "PASS",
+        "0.900": "PASS",
+        "0.925": "PASS"
+      }
+    }
+  ],
+  "k1_sweep": [
+    {
+      "theta": "0.850",
+      "feasible": "empty",
+      "k1_passing": "11/15",
+      "lambda0": 0.2725,
+      "usd_phm": 68.1,
+      "best_k1_member": "F30_I0_cf4_sc1_k1"
+    },
+    {
+      "theta": "0.875",
+      "feasible": "empty",
+      "k1_passing": "11/15",
+      "lambda0": 0.2725,
+      "usd_phm": 68.1,
+      "best_k1_member": "F30_I0_cf4_sc1_k1"
+    },
+    {
+      "theta": "0.900",
+      "feasible": "empty",
+      "k1_passing": "9/15",
+      "lambda0": 0.2906,
+      "usd_phm": 72.7,
+      "best_k1_member": "F30_I0_cf5_sc1_k1"
+    },
+    {
+      "theta": "0.925",
+      "feasible": "empty",
+      "k1_passing": "7/15",
+      "lambda0": 0.3557,
+      "usd_phm": 88.9,
+      "best_k1_member": "F30_I1_cf4_sc1_k1"
+    }
+  ],
+  "scenarios": [
+    {
+      "scenario": "SC_CENTRAL",
+      "group": "core_stress",
+      "n_seeds": 49,
+      "h1_J": 1.1557,
+      "h1_O1": 0.7816,
+      "h1_O2": 258.6564,
+      "h1_access": 0.9279,
+      "h1_sd0": 0.7643,
+      "h1_credit": 15.237,
+      "h1_FA": 1.482,
+      "cf5_J": 1.1747759280800762,
+      "cf5_access": 0.9410432722609854,
+      "cf5_sd0": 0.7904110427639922,
+      "cf5_FA": null,
+      "h2_J": 1.2063,
+      "h2_O1": 0.7788,
+      "h2_O2": 276.9653,
+      "h2_access": 0.9489,
+      "h2_sd0": 0.8058,
+      "h2_credit": 31.024,
+      "h2_FA": 1.392,
+      "sq_J": 0.8,
+      "sq_access": 0.7301312374779008,
+      "sq_sd0": 0.16582966698589946,
+      "diff": -0.0679,
+      "ci_lo": -0.0805,
+      "ci_hi": -0.0554,
+      "h1_win_share": 0.898,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_VENDOR",
+      "group": "core_stress",
+      "n_seeds": 12,
+      "h1_J": 1.1421,
+      "h1_O1": 0.7707,
+      "h1_O2": 261.6465,
+      "h1_access": 0.908,
+      "h1_sd0": 0.7386,
+      "h1_credit": 15.069,
+      "h1_FA": 1.27,
+      "cf5_J": null,
+      "cf5_access": null,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 1.2595,
+      "h2_O1": 0.7673,
+      "h2_O2": 296.0017,
+      "h2_access": 0.9195,
+      "h2_sd0": 0.8024,
+      "h2_credit": 32.489,
+      "h2_FA": 1.282,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.124,
+      "ci_lo": -0.1488,
+      "ci_hi": -0.0533,
+      "h1_win_share": 0.833,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_CH2",
+      "group": "core_stress",
+      "n_seeds": 11,
+      "h1_J": 1.1804,
+      "h1_O1": 0.7718,
+      "h1_O2": 268.0019,
+      "h1_access": 0.9346,
+      "h1_sd0": 0.7914,
+      "h1_credit": 14.889,
+      "h1_FA": 1.227,
+      "cf5_J": 1.2031,
+      "cf5_access": null,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 1.2664,
+      "h2_O1": 0.7763,
+      "h2_O2": 302.1066,
+      "h2_access": 0.9405,
+      "h2_sd0": 0.8671,
+      "h2_credit": 32.115,
+      "h2_FA": 1.251,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.0804,
+      "ci_lo": -0.1624,
+      "ci_hi": -0.0471,
+      "h1_win_share": 0.727,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_CH3",
+      "group": "core_stress",
+      "n_seeds": 11,
+      "h1_J": 1.1911,
+      "h1_O1": 0.77,
+      "h1_O2": 249.9708,
+      "h1_access": 0.9458,
+      "h1_sd0": 0.811,
+      "h1_credit": 14.856,
+      "h1_FA": 1.109,
+      "cf5_J": 1.1943,
+      "cf5_access": null,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 1.2338,
+      "h2_O1": 0.7698,
+      "h2_O2": 263.3576,
+      "h2_access": 0.9548,
+      "h2_sd0": 0.8678,
+      "h2_credit": 31.063,
+      "h2_FA": 1.233,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.0625,
+      "ci_lo": -0.1099,
+      "ci_hi": -0.0386,
+      "h1_win_share": 0.818,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_GRAY_HIGH",
+      "group": "core_stress",
+      "n_seeds": 8,
+      "h1_J": 1.1499,
+      "h1_O1": 0.7461,
+      "h1_O2": 292.8421,
+      "h1_access": 0.9087,
+      "h1_sd0": 0.6659,
+      "h1_credit": 17.384,
+      "h1_FA": 1.637,
+      "cf5_J": null,
+      "cf5_access": null,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 1.3374,
+      "h2_O1": 0.7286,
+      "h2_O2": 338.3144,
+      "h2_access": 0.9378,
+      "h2_sd0": 0.8318,
+      "h2_credit": 37.177,
+      "h2_FA": 1.281,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.1316,
+      "ci_lo": -0.1713,
+      "ci_hi": -0.101,
+      "h1_win_share": 1.0,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_GRAY_SHOCK",
+      "group": "core_stress",
+      "n_seeds": 10,
+      "h1_J": 1.189,
+      "h1_O1": 0.7673,
+      "h1_O2": 294.105,
+      "h1_access": 0.9369,
+      "h1_sd0": 0.7942,
+      "h1_credit": 17.212,
+      "h1_FA": 1.016,
+      "cf5_J": null,
+      "cf5_access": null,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 1.3363,
+      "h2_O1": 0.7503,
+      "h2_O2": 346.7239,
+      "h2_access": 0.9559,
+      "h2_sd0": 0.8732,
+      "h2_credit": 38.481,
+      "h2_FA": 1.086,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.0788,
+      "ci_lo": -0.1608,
+      "ci_hi": -0.0407,
+      "h1_win_share": 0.8,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_ASSET",
+      "group": "fiscal",
+      "n_seeds": 10,
+      "h1_J": 1.217,
+      "h1_O1": 0.7614,
+      "h1_O2": 304.8836,
+      "h1_access": 0.9345,
+      "h1_sd0": 0.7858,
+      "h1_credit": 17.922,
+      "h1_FA": 0.802,
+      "cf5_J": null,
+      "cf5_access": null,
+      "cf5_sd0": null,
+      "cf5_FA": 0.798,
+      "h2_J": 1.3473,
+      "h2_O1": 0.7478,
+      "h2_O2": 355.0968,
+      "h2_access": 0.9509,
+      "h2_sd0": 0.8706,
+      "h2_credit": 38.772,
+      "h2_FA": 0.756,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.1044,
+      "ci_lo": -0.1574,
+      "ci_hi": -0.0516,
+      "h1_win_share": 0.8,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_AVOID",
+      "group": "fiscal",
+      "n_seeds": 10,
+      "h1_J": 1.2009,
+      "h1_O1": 0.763,
+      "h1_O2": 295.3606,
+      "h1_access": 0.9471,
+      "h1_sd0": 0.8113,
+      "h1_credit": 17.464,
+      "h1_FA": 1.012,
+      "cf5_J": null,
+      "cf5_access": null,
+      "cf5_sd0": null,
+      "cf5_FA": 1.18,
+      "h2_J": 1.317,
+      "h2_O1": 0.748,
+      "h2_O2": 331.6485,
+      "h2_access": 0.9518,
+      "h2_sd0": 0.8808,
+      "h2_credit": 36.882,
+      "h2_FA": 0.891,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.1118,
+      "ci_lo": -0.1531,
+      "ci_hi": -0.0851,
+      "h1_win_share": 0.8,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_PANDEMIC",
+      "group": "core_stress",
+      "n_seeds": 10,
+      "h1_J": 1.2039,
+      "h1_O1": 0.7824,
+      "h1_O2": 296.222,
+      "h1_access": 0.9311,
+      "h1_sd0": 0.779,
+      "h1_credit": 16.401,
+      "h1_FA": 1.219,
+      "cf5_J": null,
+      "cf5_access": null,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 1.3528,
+      "h2_O1": 0.7743,
+      "h2_O2": 339.2734,
+      "h2_access": 0.9507,
+      "h2_sd0": 0.8701,
+      "h2_credit": 32.674,
+      "h2_FA": 1.235,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.1212,
+      "ci_lo": -0.1666,
+      "ci_hi": -0.0105,
+      "h1_win_share": 0.9,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_MCD_CUT",
+      "group": "rate_cut",
+      "n_seeds": 10,
+      "h1_J": 1.2329,
+      "h1_O1": 0.7599,
+      "h1_O2": 297.2372,
+      "h1_access": 0.9292,
+      "h1_sd0": 0.7887,
+      "h1_credit": 17.354,
+      "h1_FA": 0.899,
+      "cf5_J": null,
+      "cf5_access": 0.954,
+      "cf5_sd0": 0.8396,
+      "cf5_FA": null,
+      "h2_J": 1.2865,
+      "h2_O1": 0.7614,
+      "h2_O2": 299.5192,
+      "h2_access": 0.8689,
+      "h2_sd0": 0.6143,
+      "h2_credit": 34.971,
+      "h2_FA": 1.063,
+      "sq_J": null,
+      "sq_access": 0.6944,
+      "sq_sd0": 0.1084,
+      "diff": -0.0126,
+      "ci_lo": -0.0561,
+      "ci_hi": 0.1735,
+      "h1_win_share": 0.5,
+      "verdict": "Tie (90% CI crosses 0)"
+    },
+    {
+      "scenario": "SC_OUTSIDE",
+      "group": "core_stress",
+      "n_seeds": 10,
+      "h1_J": 1.1765,
+      "h1_O1": 0.7783,
+      "h1_O2": 279.8737,
+      "h1_access": 0.9092,
+      "h1_sd0": 0.7127,
+      "h1_credit": 16.54,
+      "h1_FA": 1.231,
+      "cf5_J": null,
+      "cf5_access": null,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 1.3291,
+      "h2_O1": 0.7687,
+      "h2_O2": 326.1744,
+      "h2_access": 0.9328,
+      "h2_sd0": 0.814,
+      "h2_credit": 36.088,
+      "h2_FA": 1.045,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.09,
+      "ci_lo": -0.1426,
+      "ci_hi": -0.0279,
+      "h1_win_share": 0.8,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_CHURN_HIGH",
+      "group": "core_stress",
+      "n_seeds": 10,
+      "h1_J": 1.1516,
+      "h1_O1": 0.7748,
+      "h1_O2": 243.6533,
+      "h1_access": 0.9414,
+      "h1_sd0": 0.7645,
+      "h1_credit": 14.931,
+      "h1_FA": 1.537,
+      "cf5_J": null,
+      "cf5_access": 0.9506,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 1.2412,
+      "h2_O1": 0.7667,
+      "h2_O2": 276.1798,
+      "h2_access": 0.9478,
+      "h2_sd0": 0.8605,
+      "h2_credit": 32.294,
+      "h2_FA": 1.311,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.0974,
+      "ci_lo": -0.1508,
+      "ci_hi": -0.0757,
+      "h1_win_share": 0.9,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_GRAY_PLATFORM",
+      "group": "core_stress",
+      "n_seeds": 10,
+      "h1_J": 1.1997,
+      "h1_O1": 0.7557,
+      "h1_O2": 302.5974,
+      "h1_access": 0.9362,
+      "h1_sd0": 0.7722,
+      "h1_credit": 17.228,
+      "h1_FA": 1.003,
+      "cf5_J": null,
+      "cf5_access": null,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 1.3025,
+      "h2_O1": 0.743,
+      "h2_O2": 339.9921,
+      "h2_access": 0.9528,
+      "h2_sd0": 0.8612,
+      "h2_credit": 36.801,
+      "h2_FA": 1.123,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.0842,
+      "ci_lo": -0.1128,
+      "ci_hi": -0.0546,
+      "h1_win_share": 0.8,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_IP_OUTAGE",
+      "group": "core_stress",
+      "n_seeds": 10,
+      "h1_J": 1.2216,
+      "h1_O1": 0.7636,
+      "h1_O2": 296.7564,
+      "h1_access": 0.9231,
+      "h1_sd0": 0.7859,
+      "h1_credit": 17.409,
+      "h1_FA": 1.014,
+      "cf5_J": null,
+      "cf5_access": null,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 1.3391,
+      "h2_O1": 0.7536,
+      "h2_O2": 340.9741,
+      "h2_access": 0.948,
+      "h2_sd0": 0.871,
+      "h2_credit": 36.988,
+      "h2_FA": 1.147,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.0837,
+      "ci_lo": -0.1267,
+      "ci_hi": -0.0467,
+      "h1_win_share": 0.8,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_NO_EFFICACY",
+      "group": "core_stress",
+      "n_seeds": 12,
+      "h1_J": 1.1494,
+      "h1_O1": 0.7817,
+      "h1_O2": 277.2874,
+      "h1_access": 0.9343,
+      "h1_sd0": 0.7833,
+      "h1_credit": 16.108,
+      "h1_FA": 1.323,
+      "cf5_J": null,
+      "cf5_access": null,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 1.2138,
+      "h2_O1": 0.781,
+      "h2_O2": 303.0129,
+      "h2_access": 0.9505,
+      "h2_sd0": 0.8079,
+      "h2_credit": 33.349,
+      "h2_FA": 1.285,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.0748,
+      "ci_lo": -0.1509,
+      "ci_hi": -0.0508,
+      "h1_win_share": 0.833,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_MCD_CUT20",
+      "group": "rate_cut",
+      "n_seeds": 10,
+      "h1_J": 1.2544,
+      "h1_O1": 0.7599,
+      "h1_O2": 297.9289,
+      "h1_access": 0.9292,
+      "h1_sd0": 0.7887,
+      "h1_credit": 17.354,
+      "h1_FA": 0.781,
+      "cf5_J": null,
+      "cf5_access": 0.954,
+      "cf5_sd0": 0.8396,
+      "cf5_FA": null,
+      "h2_J": 1.1672,
+      "h2_O1": 0.7722,
+      "h2_O2": 279.1074,
+      "h2_access": 0.7753,
+      "h2_sd0": 0.2958,
+      "h2_credit": 31.924,
+      "h2_FA": 1.107,
+      "sq_J": null,
+      "sq_access": 0.6774,
+      "sq_sd0": 0.0516,
+      "diff": 0.0863,
+      "ci_lo": 0.0047,
+      "ci_hi": 0.2001,
+      "h1_win_share": 0.2,
+      "verdict": "H2 beats H1 (90% CI > 0)"
+    },
+    {
+      "scenario": "SC_AUTH_CUT",
+      "group": "rate_cut",
+      "n_seeds": 10,
+      "h1_J": 1.1467,
+      "h1_O1": 0.7731,
+      "h1_O2": 260.3808,
+      "h1_access": 0.8207,
+      "h1_sd0": 0.6935,
+      "h1_credit": 14.804,
+      "h1_FA": 1.239,
+      "cf5_J": null,
+      "cf5_access": 0.8408,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 1.2481,
+      "h2_O1": 0.764,
+      "h2_O2": 294.3548,
+      "h2_access": 0.839,
+      "h2_sd0": 0.7742,
+      "h2_credit": 32.886,
+      "h2_FA": 1.221,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.0789,
+      "ci_lo": -0.1127,
+      "ci_hi": -0.0232,
+      "h1_win_share": 0.8,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_PLANNING",
+      "group": "fiscal",
+      "n_seeds": 10,
+      "h1_J": 1.1807,
+      "h1_O1": 0.7652,
+      "h1_O2": 301.1647,
+      "h1_access": 0.9376,
+      "h1_sd0": 0.8013,
+      "h1_credit": 17.235,
+      "h1_FA": 0.936,
+      "cf5_J": null,
+      "cf5_access": 0.9605,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 1.3521,
+      "h2_O1": 0.7575,
+      "h2_O2": 341.4876,
+      "h2_access": 0.9546,
+      "h2_sd0": 0.8761,
+      "h2_credit": 37.111,
+      "h2_FA": 0.902,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.1329,
+      "ci_lo": -0.1508,
+      "ci_hi": -0.0449,
+      "h1_win_share": 0.8,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_NO_BACKSTOP",
+      "group": "fiscal",
+      "n_seeds": 10,
+      "h1_J": 1.1427,
+      "h1_O1": 0.7904,
+      "h1_O2": 281.7102,
+      "h1_access": 0.8611,
+      "h1_sd0": 0.6865,
+      "h1_credit": 13.897,
+      "h1_FA": 1.213,
+      "cf5_J": null,
+      "cf5_access": 0.8926,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 1.1886,
+      "h2_O1": 0.7906,
+      "h2_O2": 315.0595,
+      "h2_access": 0.8662,
+      "h2_sd0": 0.7846,
+      "h2_credit": 28.968,
+      "h2_FA": 1.314,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.0711,
+      "ci_lo": -0.0998,
+      "ci_hi": -0.0332,
+      "h1_win_share": 0.9,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_REPEAL",
+      "group": "fiscal",
+      "n_seeds": 10,
+      "h1_J": 0.8281,
+      "h1_O1": 0.8015,
+      "h1_O2": 197.0289,
+      "h1_access": 0.6127,
+      "h1_sd0": 0.4959,
+      "h1_credit": 6.257,
+      "h1_FA": 1.0,
+      "cf5_J": null,
+      "cf5_access": 0.6502,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 0.9133,
+      "h2_O1": 0.8069,
+      "h2_O2": 226.9016,
+      "h2_access": 0.6214,
+      "h2_sd0": 0.6128,
+      "h2_credit": 12.601,
+      "h2_FA": 1.0,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.0461,
+      "ci_lo": -0.0735,
+      "ci_hi": -0.0188,
+      "h1_win_share": 0.9,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_COLLUSION",
+      "group": "fiscal",
+      "n_seeds": 9,
+      "h1_J": 1.1891,
+      "h1_O1": 0.7675,
+      "h1_O2": 335.4197,
+      "h1_access": 0.9376,
+      "h1_sd0": 0.8083,
+      "h1_credit": 19.156,
+      "h1_FA": 1.145,
+      "cf5_J": null,
+      "cf5_access": null,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 1.3464,
+      "h2_O1": 0.7526,
+      "h2_O2": 368.1962,
+      "h2_access": 0.958,
+      "h2_sd0": 0.8714,
+      "h2_credit": 39.135,
+      "h2_FA": 1.085,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.1373,
+      "ci_lo": -0.167,
+      "ci_hi": -0.1051,
+      "h1_win_share": 0.889,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_MCD_CUT_SIG20",
+      "group": "rate_cut",
+      "n_seeds": 10,
+      "h1_J": 1.1521,
+      "h1_O1": 0.7689,
+      "h1_O2": 280.8995,
+      "h1_access": 0.8821,
+      "h1_sd0": 0.659,
+      "h1_credit": 16.541,
+      "h1_FA": 0.957,
+      "cf5_J": null,
+      "cf5_access": null,
+      "cf5_sd0": 0.6833,
+      "cf5_FA": null,
+      "h2_J": 1.2358,
+      "h2_O1": 0.766,
+      "h2_O2": 305.0379,
+      "h2_access": 0.8387,
+      "h2_sd0": 0.5455,
+      "h2_credit": 34.876,
+      "h2_FA": 1.224,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.0513,
+      "ci_lo": -0.095,
+      "ci_hi": 0.059,
+      "h1_win_share": 0.7,
+      "verdict": "Tie (90% CI crosses 0)"
+    },
+    {
+      "scenario": "SC_IDX_SUSPEND",
+      "group": "rate_cut",
+      "n_seeds": 10,
+      "h1_J": 1.1758,
+      "h1_O1": 0.7672,
+      "h1_O2": 286.768,
+      "h1_access": 0.877,
+      "h1_sd0": 0.5754,
+      "h1_credit": 17.199,
+      "h1_FA": 1.18,
+      "cf5_J": null,
+      "cf5_access": null,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 1.3167,
+      "h2_O1": 0.7476,
+      "h2_O2": 340.1706,
+      "h2_access": 0.9498,
+      "h2_sd0": 0.8703,
+      "h2_credit": 37.445,
+      "h2_FA": 1.182,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.1307,
+      "ci_lo": -0.2134,
+      "ci_hi": -0.0771,
+      "h1_win_share": 1.0,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_IDX_SUSPEND_CUT",
+      "group": "rate_cut",
+      "n_seeds": 10,
+      "h1_J": 1.0968,
+      "h1_O1": 0.7681,
+      "h1_O2": 266.6534,
+      "h1_access": 0.7998,
+      "h1_sd0": 0.4041,
+      "h1_credit": 16.88,
+      "h1_FA": 1.126,
+      "cf5_J": null,
+      "cf5_access": 0.8141,
+      "cf5_sd0": 0.5143,
+      "cf5_FA": null,
+      "h2_J": 1.2865,
+      "h2_O1": 0.7614,
+      "h2_O2": 299.5192,
+      "h2_access": 0.8689,
+      "h2_sd0": 0.6143,
+      "h2_credit": 34.971,
+      "h2_FA": 1.063,
+      "sq_J": null,
+      "sq_access": 0.6944,
+      "sq_sd0": 0.1084,
+      "diff": -0.0997,
+      "ci_lo": -0.1529,
+      "ci_hi": -0.0574,
+      "h1_win_share": 0.9,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    },
+    {
+      "scenario": "SC_PAD30",
+      "group": "fiscal",
+      "n_seeds": 10,
+      "h1_J": 1.2024,
+      "h1_O1": 0.7657,
+      "h1_O2": 307.2249,
+      "h1_access": 0.9377,
+      "h1_sd0": 0.817,
+      "h1_credit": 17.469,
+      "h1_FA": 1.045,
+      "cf5_J": null,
+      "cf5_access": null,
+      "cf5_sd0": null,
+      "cf5_FA": null,
+      "h2_J": 1.3167,
+      "h2_O1": 0.7476,
+      "h2_O2": 340.1706,
+      "h2_access": 0.9498,
+      "h2_sd0": 0.8703,
+      "h2_credit": 37.445,
+      "h2_FA": 1.182,
+      "sq_J": null,
+      "sq_access": null,
+      "sq_sd0": null,
+      "diff": -0.0754,
+      "ci_lo": -0.1394,
+      "ci_hi": -0.0395,
+      "h1_win_share": 0.8,
+      "verdict": "H1 beats H2 (90% CI < 0)"
+    }
+  ],
+  "shock_mapping": [
+    {
+      "idx0": 0,
+      "idx1": 1,
+      "parameter": "medicaid_access_k1_threshold",
+      "setting": "sweep_0.85_0.875_0.90_0.925",
+      "onset": "n/a",
+      "is_j_fix": false,
+      "iter007_role": "Integrated in iter_006",
+      "rationale": "Leader-rule sensitivity: re-run the final selection at each K1 threshold and report x_rec, J and the K1 shadow cost (0.4081 at 0.90) per threshold. No new variable; makes the unpriced access judgment explicit (vulnerability 1)."
+    },
+    {
+      "idx0": 1,
+      "idx1": 2,
+      "parameter": "earmark_tau_sizing_on_realized_fa",
+      "setting": "continuous_bisection_on_tier_B_p25_FA",
+      "onset": "n/a",
+      "is_j_fix": false,
+      "iter007_role": "Integrated in iter_006",
+      "rationale": "Leader-rule change: size tau* by bisection on a continuous tau using realized (Tier B) p25 FA, or with a grid ratio <= 1.1, so no member falls between grid values through the K3 band. The probe shows I1 cf4 sc1 at p25 FA 0.906 / 1.529 at tau 0.01 / 0.015, and better than x_rec on J. No new variable (vulnerability 2)."
+    },
+    {
+      "idx0": 2,
+      "idx1": 3,
+      "parameter": "medicaid_authorized_hours_multiplier",
+      "setting": "multiplier=0.95",
+      "onset": "t=60",
+      "is_j_fix": true,
+      "iter007_role": "Priority 3 in iter_006 audit (iter_007 CLAIM-38 stress)",
+      "rationale": "Milder payer cut that stays under the K1 radar (probe: K1 0.914, J -0.051 in 10/10 seeds). Existing D27 mechanic at a new value. Enforce CLAIM-38's J clause as a fail condition (vulnerability 3)."
+    },
+    {
+      "idx0": 3,
+      "idx1": 4,
+      "parameter": "objective_unmet_need_shadow_price_usd_per_hour",
+      "setting": "45.24",
+      "onset": "n/a",
+      "is_j_fix": true,
+      "iter007_role": "Priority 1 in iter_006 audit (iter_007 blocker fix)",
+      "rationale": "Objective change: charge each need-based hour that is neither delivered nor given informally at the t = 0 Medicaid agency rate (hard invariant 45.24 USD/h), so authorization cuts and excess deaths cannot lower J. NEW objective term; no new world-state variable (vulnerabilities 3 and 9)."
+    },
+    {
+      "idx0": 4,
+      "idx1": 5,
+      "parameter": "formal_hour_credit_case_cost_adjustment",
+      "setting": "1.0",
+      "onset": "n/a",
+      "is_j_fix": false,
+      "iter007_role": "Integrated in iter_006",
+      "rationale": "NEW lever: credit paid as c_f*(1 + k*z_h) with k in {0, 1}, so agencies' acceptance no longer falls across case-cost deciles (probe: sd0 access 0.863/0.599/0.275 at M_rcut 1/0.9/0.8). Test with a subgroup constraint access_sd0 >= 0.80 in SC_MCD_CUT (vulnerability 4)."
+    },
+    {
+      "idx0": 5,
+      "idx1": 6,
+      "parameter": "home_care_agency_exit_count",
+      "setting": "2",
+      "onset": "t=48",
+      "is_j_fix": false,
+      "iter007_role": "Deferred",
+      "rationale": "NEW mechanic: the two agencies with the lowest Medicaid margin (in different zones) exit at t = 48, leaving one agency in those zones. Combine with SC_MCD_CUT to test duopoly fragility. Needs a new variable; no world-state anchor for King County agency exits (vulnerability 4)."
+    },
+    {
+      "idx0": 6,
+      "idx1": 7,
+      "parameter": "care_fund_balance_sweep_share",
+      "setting": "1.0",
+      "onset": "t=72",
+      "is_j_fix": false,
+      "iter007_role": "Deferred",
+      "rationale": "NEW variable: at t = 72 the legislature sweeps 100% of the fund balance above Rm months of projected outlay to the general fund (once), with the backstop share bs unchanged. Tests liquidity after a raid on the idle balance (median 57 months of outlay at t = 143 in the probe) (vulnerability 5)."
+    },
+    {
+      "idx0": 7,
+      "idx1": 8,
+      "parameter": "care_fund_balance_cap_months",
+      "setting": "12",
+      "onset": "n/a",
+      "is_j_fix": false,
+      "iter007_role": "Deferred",
+      "rationale": "NEW lever: tau_t is re-set every 12 months so the projected balance stays within [Rm, Rm + cap] months of outlay (grid {6, 12, 24}). Replaces the static tau* and removes the surplus that invites a sweep (vulnerabilities 2 and 5)."
+    },
+    {
+      "idx0": 8,
+      "idx1": 9,
+      "parameter": "ip_reciprocal_family_swap_share",
+      "setting": "0.5",
+      "onset": "t=24",
+      "is_j_fix": false,
+      "iter007_role": "Deferred",
+      "rationale": "NEW mechanic: half of the family-available, self-directing households in mode MCD register their relative as a pool IP for another such household in the same zone (paired swaps). Their hours earn the pool-IP wage and the $8 credit, escape the 60 h family cap and count in K1. No world-state anchor; the WA family-IP share bounds who is paid, not swaps (vulnerability 6)."
+    },
+    {
+      "idx0": 9,
+      "idx1": 10,
+      "parameter": "medicaid_hour_billing_inflation_share",
+      "setting": "0.02",
+      "onset": "t=24",
+      "is_j_fix": false,
+      "iter007_role": "Deferred",
+      "rationale": "NEW variable: extend the D32 bandit to agency-Medicaid and pool-IP hours (the sco = 1 credit base), billing up to A_h,t, with EVV detection below the private-hour audit rate. Scale reference: world-state pcs_paid_claims_without_service_record_share 0.02 (pre-EVV, claims not hours). Report K1 on billed hours (vulnerability 7)."
+    },
+    {
+      "idx0": 10,
+      "idx1": 11,
+      "parameter": "medicaid_planning_lookback_exempt_share",
+      "setting": "0.5",
+      "onset": "t=24",
+      "is_j_fix": false,
+      "iter007_role": "Deferred",
+      "rationale": "NEW variable: in SC_PLANNING, half of the planning transfers are outside the 60-month look-back or exempt (early gifts, compliant annuities, caregiver contracts): no penalty months, removed from MedRec and the earmark base. Corrects the sign of the planning effect on O2 (-11.66 now) (vulnerability 8)."
+    },
+    {
+      "idx0": 11,
+      "idx1": 12,
+      "parameter": "objective_post_death_charge_rule",
+      "setting": "matched_survivor_cohort_forward_mean",
+      "onset": "n/a",
+      "is_j_fix": true,
+      "iter007_role": "Priority 2 in iter_006 audit (Duet's #12, iter_007 blocker fix)",
+      "rationale": "Objective change for CLAIM-12 (still failing, 89 violations): charge each post-death month at the month-t mean outlay of survivors who shared the deceased's need, eligibility and asset band at t_d, tracked forward, and weight O4 deaths by that cohort's later adverse-event rate. No new world-state variable (vulnerability 9)."
+    },
+    {
+      "idx0": 12,
+      "idx1": 13,
+      "parameter": "raas_caregiver_hours_substitution_ratio",
+      "setting": "multiplier=2.0",
+      "onset": "t=60",
+      "is_j_fix": false,
+      "iter007_role": "Deferred",
+      "rationale": "Timed technology jump on an existing world-state prior: the RaaS hours-substitution ratio doubles at t = 60. Tests the cost of locking in a human-hour credit and V = 0 to t = 143. Pair with an optional one-time lever review at t = 84. No new variable (vulnerability 10)."
+    }
+  ],
+  "ambiguities": [
+    {
+      "id": 1,
+      "title": "K3 Bisection Targets Lower Edge (p25 FA = 1.0) Instead of Upper Edge (1.5)",
+      "code_ref": "pipelines/sim/sim_iter_006.py L4148-L4183 (bisect_state / bisect_next)",
+      "behavior": "Bisection solves P(tau) - 1.0 >= 0 with stop rule pb <= 1.02 or b/a <= 1.02 (max 8 evals). The 1.5 upper edge (tau_up) is only estimated, never run. H1's trace hits [FA-NONMONOTONE] (P=1.0077 at tau=0.00770287), sitting on a 1.4% knife-edge where tau=0.007598 falls to P=0.9945."
+    },
+    {
+      "id": 2,
+      "title": "sd0 >= 0.80 (K8) Enforced Across All 3 Cut Scenarios (K8a/K8b/K8c)",
+      "code_ref": "pipelines/sim/sim_iter_006.py L4814-L4818",
+      "behavior": "K8 requires median(access_sd0) >= 0.80 simultaneously in SC_MCD_CUT (K8a), SC_MCD_CUT20 (K8b), and SC_IDX_SUSPEND_CUT (K8c). Under the narrower SC_MCD_CUT-only reading, I1 cf5-cf8 pass K8 (cf5 has K8a +0.0396, K8b +0.0396, K8c -0.2857), whereas 15/15 fail K8c."
+    },
+    {
+      "id": 3,
+      "title": "Credit Payouts Reach $9.552/hr Past the $8/hr Base Cap",
+      "code_ref": "pipelines/sim/sim_iter_006.py L3044, L3426-L3427, L5469-L5470",
+      "behavior": "Only the base lever c_f <= 8 is capped; realized payout c_f*(1 + k*z_h) exceeds $8/hr when k=1 and z_h > 0. For x_rec/H2 (cf8), 45.79% of credited agency hours are paid above $8/hr, reaching $9.552/hr."
+    },
+    {
+      "id": 4,
+      "title": "Inverted Sign in CLAIM-45(a) Signed Decile Gap",
+      "code_ref": "pipelines/sim/sim_iter_006.py L4342-L4344, L5459-L5462",
+      "behavior": "Tests gy <= gt on the signed gap share(top z_h decile) - share(bottom z_h decile), which is negative (-0.377 vs -0.383 for H1; -0.271 vs -0.343 for cf5; -0.386 vs -0.457 for H2). Raising high-z_h acceptance narrows the absolute gap toward 0 while increasing gy > gt, making improvements fail 0/3 pairs."
+    },
+    {
+      "id": 5,
+      "title": "Agency Profit Includes k*z_h Credit & Launch Reserve Fixed at Rm = 0",
+      "code_ref": "pipelines/sim/sim_iter_006.py L3426-L3427, L4324-L4327",
+      "behavior": "Adding pr_t*c_f_t*k*z_h to agency profit changes bandit arm choices (conflicting with B.12 E-RNG which assumed k=1 changed only outlay/pro-rating). Fixing Rm=0 at bisected tau* causes launch insolvency under SC_NO_BACKSTOP (H1 median min pr_t = 0, 14.5 months pro-rated)."
+    }
+  ],
+  "iter006_next_shocks": [
+    {
+      "parameter": "objective_unmet_need_shadow_price_usd_per_hour",
+      "value": 45.24,
+      "rationale": "Priority 1, release-blocker remediation (iter_005 shock 4, deferred in iter_006). Charge each need-based hour (An_h, before M_auth) that is neither delivered nor given informally at the 45.24 USD/h hard-invariant rate, so authorization cuts cannot lower J (vulnerability 2: -0.1448 at M_auth 0.85, -0.0493 at 0.95, 10/10 seeds). No new world-state variable."
+    },
+    {
+      "parameter": "objective_post_death_charge_rule",
+      "value": "matched_survivor_cohort_forward_mean",
+      "rationale": "Priority 2, release-blocker remediation (iter_005 shock 12, deferred). Each death is charged the forward mean O2 and O1 contribution of a matched survivor cohort to t = 143, so excess deaths cannot lower J (vulnerability 3: G12 fails 15/15, 91 violations)."
+    },
+    {
+      "parameter": "medicaid_authorized_hours_multiplier",
+      "multiplier": 0.95,
+      "onset_step": 60,
+      "rationale": "Priority 3 (iter_005 shock 3, deferred). Probe: at H1 a 5% cut gives J_ref -0.0493 in 10/10 seeds with access 0.898 and access_auth 0.938, so no K gate fires. Test CLAIM-38's J clause here once shock 1 is in (vulnerability 2). Existing D27 mechanic, new value."
+    },
+    {
+      "parameter": "medicaid_rate_index_suspension_onset_step",
+      "value": 36,
+      "onset_step": 36,
+      "rationale": "Existing mechanic (idx_suspend_onset), new onset: suspend the r_mcd index at t = 36 (first post-launch biennium) as well as t = 60, and require K1s and K8c under the earlier onset. Probe: H1 access 0.879, access_sd0 0.593, J_ref falls 1.1954 -> 1.1816 (vulnerability 4)."
+    },
+    {
+      "parameter": "care_fund_launch_reserve_months",
+      "proposed_lever": true,
+      "value": "grid_0_6_12",
+      "rationale": "Reinstate the retired reserve lever (E10), since its iter_005 premise (min pr_t 1.0 at tau 0.015) fails at the bisected tau. At H1 in SC_NO_BACKSTOP, median min pr_t is 0, with 14.5 months at pr < 1; probe at tau 0.0116 still has pr_min 0 in 7/10 seeds. Add the gate median min pr_t >= 1 for t = 24..60 in SC_NO_BACKSTOP (vulnerability 5)."
+    },
+    {
+      "parameter": "earmark_tau_sizing_target_fa",
+      "value": 1.25,
+      "rationale": "Leader-rule change: bisect tau* to P(tau) = 1.25 (interior of the K3 band) instead of 1.0, or require p25 FA >= 1 in SC_AVOID and SC_ASSET. H1's K3 is a knife edge (P 1.0077, a 1.4% lower tau gives 0.9945; the all-seed recomputation flips K3), and avoidance scenarios give FA 0.40-0.94 (vulnerabilities 6, 7)."
+    },
+    {
+      "parameter": "agency_case_mix_upcoding_share",
+      "value": 0.5,
+      "onset_step": 24,
+      "rationale": "NEW mechanic: from t = 24, with k = 1, a share 0.5 of each agency's accepted Medicaid households are reported at z_rep = z_h + 0.5*(sig_acc - z_h); credit is paid on z_rep; detection per audited month at p_aud with claw-back. Report CLAIM-45/46 and Credit under it. CH13 says this channel is unmodelled (vulnerability 8). No world-state anchor; flag as an unsourced range."
+    },
+    {
+      "parameter": "formal_hour_credit_additionality_rule",
+      "proposed_lever": true,
+      "value": "net_new_agency_medicaid_hours_vs_t23_baseline",
+      "rationale": "NEW lever (binary): credit paid only on agency Medicaid hours above the agency's t = 23 baseline. cf2 -> cf4 doubles credit (+7.7 USD/hh-month) for +0.7 late formal heads and no O1 gain. Report credit USD per net new formal aide-hour (vulnerability 9)."
+    }
+  ]
+};
+const fmt = (v, d=4) => (v === null || v === undefined || Number.isNaN(v)) ? "—" : Number(v).toFixed(d);
+const pb = (v, cls) => `<span class="pill ${cls}">${v}</span>`;
+
+document.getElementById("hdr-branch").textContent = DATA.meta.branch;
+document.getElementById("hdr-sha").textContent = DATA.meta.head_sha;
+document.getElementById("hdr-spec").textContent = DATA.meta.spec_sha256;
+
+let activeTheta = "0.900";
+let showAllMembers = false;
+
+function renderMembers() {
+  const rows = showAllMembers ? DATA.members : DATA.members.filter(m => m.is_spotlight);
+  const gCls = s => s === "PASS" ? "pill-ok" : "pill-fail";
+  document.querySelector("#member-table tbody").innerHTML = rows.map(m => {
+    const label = m.spotlight ? `<b>${m.spotlight}</b><br><span class="mono" style="color:var(--muted)">${m.short_id}</span>` : `<span class="mono">${m.short_id}</span>`;
+    const k1th = m.k1_by_theta[activeTheta] || "—";
+    const k8str = `${m.K8} <span class="mono" style="color:var(--muted)">(${fmt(m.K8a,2)}/${fmt(m.K8b,2)}/${fmt(m.K8c,2)})</span>`;
+    return `<tr class="${m.is_spotlight ? 'highlight-row' : ''}">
+      <td class="mono">${m.member}</td>
+      <td>${label}</td>
+      <td class="num mono">${fmt(m.tau, 5)}</td>
+      <td class="num mono">${fmt(m.P_tau, 4)}</td>
+      <td class="num mono"><b>${fmt(m.J, 4)}</b></td>
+      <td class="num mono">${fmt(m.access, 4)}</td>
+      <td class="num mono">${fmt(m.access_sd0, 4)}</td>
+      <td class="num mono">${m.O2 != null ? "$" + fmt(m.O2, 2) : "—"}</td>
+      <td>${pb(k1th, gCls(k1th))}</td>
+      <td>${pb(m.K1s, gCls(m.K1s))}</td>
+      <td>${pb(m.K3, gCls(m.K3))}</td>
+      <td>${pb(m.K4, gCls(m.K4))}</td>
+      <td>${k8str}</td>
+      <td>${pb(m.G12, gCls(m.G12))} <span class="mono">(${m.G12_viol})</span></td>
+      <td>${pb(m.G38, gCls(m.G38))} <span class="mono">(${m.G38_j_seeds})</span></td>
+    </tr>`;
+  }).join("");
+}
+
+function renderScatter() {
+  const svg = document.getElementById("scatter-svg");
+  const W = 960, H = 320, pad = {l: 60, r: 28, t: 20, b: 44};
+  const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+  const xMin = 0.70, xMax = 0.98, yMin = 0.76, yMax = 1.28;
+  const sx = x => pad.l + ((x - xMin) / (xMax - xMin)) * pw;
+  const sy = y => pad.t + ph - ((y - yMin) / (yMax - yMin)) * ph;
+  let out = "";
+  [0.72, 0.76, 0.80, 0.85, 0.875, 0.90, 0.925, 0.95].forEach(xv => {
+    const x = sx(xv);
+    out += `<line x1="${x}" y1="${pad.t}" x2="${x}" y2="${H-pad.b}" stroke="#233056"/>`;
+    out += `<text x="${x}" y="${H-pad.b+16}" fill="#98a6cc" font-size="10.5" text-anchor="middle">${xv}</text>`;
+  });
+  [0.80, 0.90, 1.00, 1.10, 1.20].forEach(yv => {
+    const y = sy(yv);
+    out += `<line x1="${pad.l}" y1="${y}" x2="${W-pad.r}" y2="${y}" stroke="#233056"/>`;
+    out += `<text x="${pad.l-8}" y="${y+4}" fill="#98a6cc" font-size="10.5" text-anchor="end">${yv.toFixed(2)}</text>`;
+  });
+  const xTh = sx(Number(activeTheta));
+  out += `<line x1="${xTh}" y1="${pad.t}" x2="${xTh}" y2="${H-pad.b}" stroke="#f87171" stroke-dasharray="5,4" stroke-width="1.8"/>`;
+  out += `<text x="${xTh+6}" y="${pad.t+14}" fill="#f87171" font-size="11" font-weight="700">K1 &theta; = ${activeTheta}</text>`;
+  out += `<text x="${pad.l+pw/2}" y="${H-6}" fill="#cbd5f5" font-size="11.5" font-weight="600" text-anchor="middle">SC_CENTRAL medicaid_access_rate (K1)</text>`;
+  out += `<text x="16" y="${pad.t+ph/2}" fill="#cbd5f5" font-size="11.5" font-weight="600" text-anchor="middle" transform="rotate(-90 16 ${pad.t+ph/2})">Score J (lower is better)</text>`;
+
+  const pts = DATA.members.filter(m => m.J != null && m.access != null);
+  pts.forEach((m, idx) => {
+    const cx = sx(Math.max(xMin, Math.min(xMax, m.access)));
+    const cy = sy(Math.max(yMin, Math.min(yMax, m.J)));
+    const passTh = m.k1_by_theta[activeTheta] === "PASS";
+    const col = m.short_id.startsWith("F20_") ? "#34d399" : (m.short_id === "F30_I1_cf4_sc1_k1" ? "#22d3ee" : (m.short_id === "F30_I1_cf5_sc1_k1" ? "#60a5fa" : (m.short_id === "F30_I0_cf8_sc1_k1" ? "#fbbf24" : (passTh ? "#c084fc" : "#64748b"))));
+    const rad = m.is_spotlight ? 7.5 : 5;
+    out += `<circle class="pt" data-i="${idx}" cx="${cx}" cy="${cy}" r="${rad}" fill="${col}" stroke="#0b1020" stroke-width="1.5" style="cursor:pointer"/>`;
+    if (m.is_spotlight) {
+      out += `<text x="${cx+9}" y="${cy+4}" fill="${col}" font-size="10.5" font-weight="700">${m.spotlight.split(" (")[0]}</text>`;
+    }
+  });
+  svg.innerHTML = out;
+  const tip = document.getElementById("tooltip");
+  svg.querySelectorAll(".pt").forEach(el => {
+    el.addEventListener("mousemove", e => {
+      const m = pts[Number(el.dataset.i)];
+      tip.style.display = "block";
+      tip.style.left = (e.clientX + 14) + "px";
+      tip.style.top = (e.clientY - 10) + "px";
+      tip.innerHTML = `<div class="mono" style="font-weight:700;color:var(--cyan)">${m.short_id}</div>
+        <div>J=${fmt(m.J,4)} &bull; K1 access=${fmt(m.access,4)} &bull; tau*=${fmt(m.tau,5)}</div>
+        <div>K1(${activeTheta}): <b>${m.k1_by_theta[activeTheta]}</b> &bull; sd0=${fmt(m.access_sd0,4)}</div>`;
+    });
+    el.addEventListener("mouseleave", () => tip.style.display = "none");
+  });
+}
+
+document.querySelectorAll("#theta-controls .btn[data-theta]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#theta-controls .btn[data-theta]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    activeTheta = btn.dataset.theta;
+    renderMembers();
+    renderScatter();
+  });
+});
+document.getElementById("toggle-members").addEventListener("click", e => {
+  showAllMembers = !showAllMembers;
+  e.target.textContent = showAllMembers ? "Show 4 Spotlight Policies" : "Show All 15 R6 Members";
+  e.target.classList.toggle("active", showAllMembers);
+  renderMembers();
+});
+
+document.querySelector("#sweep-table tbody").innerHTML = DATA.k1_sweep.map(r => `<tr>
+  <td class="mono"><b>${r.theta}</b></td>
+  <td>${pb("empty", "pill-fail")}</td>
+  <td class="mono">${r.k1_passing}</td>
+  <td class="num mono">${fmt(r.lambda0, 4)}</td>
+  <td class="num mono">$${fmt(r.usd_phm, 1)}</td>
+  <td class="mono">${r.best_k1_member}</td>
+</tr>`).join("");
+
+// --- 25-Scenario Forest SVG + Table ---
+function renderForest() {
+  const svg = document.getElementById("forest-svg");
+  const W = 960, rowH = 16.5, pad = {l: 185, r: 90, t: 24, b: 30};
+  const H = pad.t + pad.b + DATA.scenarios.length * rowH;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const xMin = -0.30, xMax = 0.25, pw = W - pad.l - pad.r;
+  const sx = x => pad.l + ((x - xMin) / (xMax - xMin)) * pw;
+  let out = "";
+  [-0.25, -0.20, -0.15, -0.10, -0.05, 0.0, 0.05, 0.10, 0.15, 0.20].forEach(xv => {
+    const x = sx(xv);
+    out += `<line x1="${x}" y1="${pad.t}" x2="${x}" y2="${H-pad.b}" stroke="${xv===0 ? '#f87171' : '#233056'}" stroke-width="${xv===0 ? 1.5 : 1}" ${xv===0 ? 'stroke-dasharray="4,3"' : ''}/>`;
+    out += `<text x="${x}" y="${H-10}" fill="#98a6cc" font-size="10" text-anchor="middle">${xv.toFixed(2)}</text>`;
+  });
+  out += `<text x="${sx(0)}" y="14" fill="#cbd5f5" font-size="11" font-weight="600" text-anchor="middle">Paired J(H1 cf4) &minus; J(H2 x_rec) with 90% CI (&lt; 0 favors H1)</text>`;
+  DATA.scenarios.forEach((s, i) => {
+    const y = pad.t + i * rowH + rowH / 2;
+    const col = s.ci_hi < 0 ? "#22d3ee" : (s.ci_lo > 0 ? "#f87171" : "#fbbf24");
+    out += `<text x="${pad.l-8}" y="${y+3.5}" fill="#cbd5f5" font-size="10" font-family="monospace" text-anchor="end">${s.scenario}</text>`;
+    out += `<line x1="${sx(s.ci_lo)}" y1="${y}" x2="${sx(s.ci_hi)}" y2="${y}" stroke="${col}" stroke-width="2"/>`;
+    out += `<circle cx="${sx(s.diff)}" cy="${y}" r="3.5" fill="${col}"/>`;
+    out += `<text x="${W-8}" y="${y+3.5}" fill="${col}" font-size="10" font-family="monospace" text-anchor="end">${s.diff >= 0 ? "+" : ""}${s.diff.toFixed(4)}</text>`;
+  });
+  svg.innerHTML = out;
+}
+
+let scFilter = "all", scSearch = "";
+function renderScenarios() {
+  const q = scSearch.toLowerCase();
+  const rows = DATA.scenarios.filter(s => {
+    if (scFilter === "h1win") return s.ci_hi < 0;
+    if (scFilter === "h1noci") return s.ci_hi >= 0;
+    if (scFilter === "rate_cut") return s.group === "rate_cut";
+    if (scFilter === "fiscal") return s.group === "fiscal";
+    return true;
+  }).filter(s => !q || s.scenario.toLowerCase().includes(q));
+
+  document.querySelector("#sc-table tbody").innerHTML = rows.map(s => {
+    const vCls = s.ci_hi < 0 ? "pill-ok" : (s.ci_lo > 0 ? "pill-fail" : "pill-warn");
+    const accSd = (a, sd) => `${fmt(a,3)} / ${fmt(sd,3)}`;
+    const sqStr = (s.sq_J != null || s.sq_access != null) ? `${fmt(s.sq_J,2)} / ${fmt(s.sq_access,3)}` : "—";
+    return `<tr>
+      <td class="mono"><b>${s.scenario}</b></td>
+      <td class="num mono">${s.n_seeds}</td>
+      <td class="num mono">${fmt(s.h1_J, 4)}</td>
+      <td class="num mono">${accSd(s.h1_access, s.h1_sd0)}</td>
+      <td class="num mono">${fmt(s.cf5_J, 4)}</td>
+      <td class="num mono">${accSd(s.cf5_access, s.cf5_sd0)}</td>
+      <td class="num mono">${fmt(s.h2_J, 4)}</td>
+      <td class="num mono">${accSd(s.h2_access, s.h2_sd0)}</td>
+      <td class="num mono">${sqStr}</td>
+      <td class="num mono">${s.diff >= 0 ? "+" : ""}${fmt(s.diff,4)} [${fmt(s.ci_lo,3)}, ${fmt(s.ci_hi,3)}]</td>
+      <td class="num mono">${(s.h1_win_share * 100).toFixed(1)}%</td>
+      <td>${pb(s.verdict, vCls)}</td>
+    </tr>`;
+  }).join("");
+}
+
+document.querySelectorAll("#sc-filters .btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#sc-filters .btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    scFilter = btn.dataset.scfilter;
+    renderScenarios();
+  });
+});
+document.getElementById("sc-search").addEventListener("input", e => { scSearch = e.target.value; renderScenarios(); });
+
+document.querySelector("#shock-map-table tbody").innerHTML = DATA.shock_mapping.map(s => `<tr class="${s.is_j_fix ? 'highlight-row' : ''}">
+  <td class="mono">[${s.idx0}] / #${s.idx1}</td>
+  <td class="mono"><b>${s.parameter}</b></td>
+  <td class="mono">${s.setting} (${s.onset})</td>
+  <td>${s.is_j_fix ? pb(s.iter007_role, "pill-cyan") : s.iter007_role}</td>
+</tr>`).join("");
+
+document.querySelector("#ambig-table tbody").innerHTML = DATA.ambiguities.map(a => `<tr>
+  <td class="mono"><b>${a.id}</b></td>
+  <td><b>${a.title}</b></td>
+  <td><div class="mono" style="color:var(--cyan);margin-bottom:3px">${a.code_ref}</div>${a.behavior}</td>
+</tr>`).join("");
+
+renderMembers();
+renderScatter();
+renderForest();
+renderScenarios();
+</script>
+</body>
+</html>
