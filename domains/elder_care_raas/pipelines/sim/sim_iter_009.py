@@ -5202,10 +5202,13 @@ def run_full(workers: int, out_path: Path = OUTPUT_PATH, plan: Plan = FULL_PLAN,
 
     guard_log: list[str] = []
 
+    n_ck_total = sum(len(v) for v in ckpt.cache.values())  # runs a resumed process serves from the checkpoint (no execution)
+
     def guard(stage: str) -> bool:
         save_meta()
         pr = per_run_measured()
-        proj = elapsed() + (RUN_BOUND - sw.n_runs) * pr
+        pending_cached = max(0, n_ck_total - sw.n_cached)  # still to be served from the checkpoint, not executed
+        proj = elapsed() + max(0, RUN_BOUND - sw.n_runs - pending_cached) * pr
         msg = (f"[guard {stage}] executed {sw.n_runs} runs ({sw.n_cached} from checkpoint); elapsed {elapsed() / 60:.1f} min; "
                f"measured {pr:.3f} s/run; projected total {proj / 60:.1f} min (stop above 115)")
         print(msg, flush=True)
