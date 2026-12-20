@@ -1,11 +1,17 @@
-# Ai Labor Reallocation cartridge
+# AI-Disrupted Entry-Level Software and Knowledge Labor Reallocation (cartridge `ai_labor_reallocation`)
 
-Created from `domains/_template/`. Fill in, in order:
+Archetype `matching`: a monthly worker-proposing deferred-acceptance market (`AILaborDeferredAcceptance`, an
+`engine.mechanisms.matching.MatchingMechanism`) between entry-level job seekers and AI-augmented firms, with an
+apprenticeship wage credit, mentorship cap, retention clawback, portable vouchers and a training levy tau* solved by
+`engine.solvers.bisect`. Release blockers (`release_blockers.yaml`, enforced from iter_001): `CLAIM-1` stability,
+`CLAIM-2` no churn-mill exploit, `CLAIM-3` no senior-pipeline hollow-out, with the shadow cost key
+`objective_displaced_cohort_scarring_shadow_cost_usd`.
 
-1. `domain.yaml`: description, archetype, data sources and lever units.
-2. `release_blockers.yaml`: the claims that must pass before any iteration is sealed, addressed by key.
-3. `make validate-registry`, then `make new-iter DOMAIN=ai_labor_reallocation ITER=001` and run the pipeline
-   (Agent 1 ingest -> Gate 1.5 audit -> Agent 2 spec -> Agent 3 sim -> Agent 4 red team).
+| Path | What |
+|---|---|
+| `pipelines/ingest/ingest_iter_00N.py` | Agent 1: dataset + raw world state (figures flagged verify-before-reuse) |
+| `pipelines/sim/sim_iter_00N.py` | Agent 3: 64-seed, 60-month simulation -> `03_sim_results.json` |
+| `runs/iter_00N/` | C1-C4 artifacts; `runs/iter_00N_AUDIT_NOTE.md` for unsealed diagnostics |
 
-Domain code goes in `pipelines/ingest/` and `pipelines/sim/` inside this folder; reusable pieces
-belong in `engine/` (solvers, mechanisms, geo, vision, reporting).
+Status: iter_001 and iter_002 are unsealed diagnostics; see `reports/ai_labor_reallocation_diagnostic.md`.
+Reproduce: `.venv/bin/python domains/ai_labor_reallocation/pipelines/sim/sim_iter_002.py --workers 4` (about 3 min).

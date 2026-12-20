@@ -18,10 +18,14 @@ domains:
       (006: CLAIM-12, CLAIM-38; 007: CLAIM-12, CLAIM-38, CLAIM-47; 008: CLAIM-12).
       World states record legacy runs/iter_NNN/ paths, resolved in memory.
   - slug: ai_labor_reallocation
-    display_name: "Ai Labor Reallocation"
-    status: draft
+    display_name: "AI-Disrupted Entry-Level Software and Knowledge Labor Reallocation (US)"
+    status: active
     archetype: matching
     path: domains/ai_labor_reallocation
-    latest_iter: null
+    latest_iter: iter_002
+    latest_iter_status: unsealed_diagnostic
     last_sealed_iter: null
-    notes: "Created by `make new-domain`; fill in domain.yaml and release_blockers.yaml."
+    notes: >-
+      iter_001 and iter_002 are unsealed diagnostics (audit notes, no acknowledged claims): iter_001 fails CLAIM-3
+      (every credited policy insolvent at the 3% levy cap); iter_002 passes CLAIM-1 and CLAIM-3 but fails CLAIM-2
+      (firing at exactly the clawback month, plus flooding). See reports/ai_labor_reallocation_diagnostic.md.

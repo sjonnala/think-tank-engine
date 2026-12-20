@@ -44,7 +44,7 @@ the fallback paid no credit, and that a median-size firm profits from churning u
 | `quantal_response_scale_zeta` | INTEGRATED: x2.0 in stress arm |
 | `involuntary_termination_scarring_months` | INTEGRATED: 6 junior-months per firing in J; claim also at 3 |
 
-Result: 24 of 33 non-status-quo policies became stress-solvent inside the 3% cap (10 remain TAU-INFEASIBLE).
+Result: 23 of 33 non-status-quo policies are stress-solvent inside the 3% cap (10 remain TAU-INFEASIBLE).
 The recommended policy `s35_k1_c24_v00_b12_l12` (35% credit, 24-month clawback, 12-month additionality window,
 12-month lifetime cap) has tau* = 0.0234, additionality 1.22, outlay 9.65 MUSD, unmatched junior-months 15 vs
 13,773 under the status quo.
