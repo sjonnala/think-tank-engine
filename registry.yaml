@@ -22,8 +22,8 @@ domains:
     status: active
     archetype: shapley
     path: domains/urban_idle_asset_sharing
-    latest_iter: iter_002
-    latest_iter_status: sealed_strict
+    latest_iter: iter_003
+    latest_iter_status: unsealed_diagnostic
     last_sealed_iter: iter_002
     last_sealed_iter_status: sealed_strict
     notes: >-
@@ -32,6 +32,9 @@ domains:
       (sybil gain from per-parcel waivers), CLAIM-2 (renter-free enclaves, payout outside the parcel core)
       and CLAIM-3 (reserve insolvency at the SAM 3 capacity_ci lower bound); see
       reports/urban_idle_asset_sharing_diagnostic.md. iter_002 sealed with every strict gate passing.
+      iter_003 (parcel-level contracting, ex-post metered settlement, liability layers) is an unsealed diagnostic:
+      C3 fails on CLAIM-1 (K_withhold: payout gain up to 0.21 USD/day in 6 of 7330 games) and CLAIM-2 (parcel
+      K_core min over seeds 0.314 < 0.95); CLAIM-3 passes. See reports/urban_idle_asset_sharing_iter_003.md.
   - slug: ai_labor_reallocation
     display_name: "AI-Disrupted Entry-Level Software and Knowledge Labor Reallocation (US)"
     status: active
