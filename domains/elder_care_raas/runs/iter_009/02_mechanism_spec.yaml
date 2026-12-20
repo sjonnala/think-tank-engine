@@ -1,0 +1,1708 @@
+run_id: iter_009
+model_type: |-
+  STACKELBERG_ABM_WITH_CORE_STABLE_SHAPLEY_POOLING_SPATIAL_MATCHING_FOUR_SECTOR_AIDE_MARKET_WITH_CHURN_AND_ENTRY_FAMILY_IP_AND_FUND_RATIONING
+  _CAPPED_CASE_COST_CREDIT_FUNDED_MOE_CONDITIONED_RATE_GAP_CREDIT_ENUMERATED_STATE_PAYER_FOLLOWER_TWO_SEED_SET_FEASIBILITY
+  _AND_RATIO_NORMALIZED_REPLACEMENT_COSTED_PAIRED_MORTALITY_OBJECTIVE
+  (discrete-time, monthly, stochastic, common random numbers). iter_009 revision of the iter_008 model, written as a delta on iter_008 and
+  scoped by the project owner (E.1).
+
+  ==== E.0 HOW TO READ THIS SPEC (binding) ====
+  Precedence (a later item governs an earlier one where they could be read differently):
+   (1) The model_type text of domains/elder_care_raas/runs/iter_008/02_mechanism_spec.yaml (sha256 cdd1281bb92290ea5d7c255ef95c1e9805872da6
+       cf28df0be5d92baf7c92d7b9, equal to spec_sha256 of iter_008's 03_sim_results.json; iter_008 is unsealed, see
+       reports/iter_008_diagnostic_summary.md), sections D.0-D.16 with the iter_007, iter_006 and iter_005 text they inherit, as implemented
+       by domains/elder_care_raas/pipelines/sim/sim_iter_008.py (sha256 1ded263967c67bc1080c32ac4e80029316eeea3278ac2fb6ef6bcb8a25019a6a at
+       e929905; iter_008 code_ref sim_iter_008.py@adcc0e8, moved by the refactor). Every iter_008 rule applies unchanged
+       unless a section below replaces or amends it. Each replacement is tagged [Hnn] (H01-H20, E.2). Earlier tags (Cnn, Dnn, Enn, Fnn, Gnn,
+       E-xx) keep their meaning; 'model_type D.x' in carried text means iter_008's section D.x.
+   (2) Sections E.1-E.19 and the fields planner_objectives, agent_classes, invariants_to_assert, sweep_grid, lever_grid, scenarios and
+       shock_integration of this file. Where this file replaces an iter_008 list (policy set, run plan, gates, claims, outputs), the iter_008
+       list is retired and only this file's list is executed.
+   (3) E.15 (edge cases) governs every other part of this file where two readings are possible. E.18 lists every place where the owner's
+       scope admits two readings, with the reading chosen; Agent 3 implements the chosen reading and does not re-decide it.
+  World state: domains/elder_care_raas/runs/iter_009/01_world_state.json (audited; sha256 in world_state_sha256). Gate 1.5 note 78: the 23
+  sources, 14 hard invariants, 18 priors, the 12 iter_008 levers, CH1-CH15 and notes 1-76 equal iter_008's and the dataset is byte-identical;
+  additions: levers rate_gap_contingency_surcharge_pct (s, [0, 0.05]) and rate_gap_credit_maintenance_of_effort (moe, binary), notes 77-92,
+  CH16, CH17. Every iter_008 data rule applies unchanged.
+  Implementation: Agent 3 writes domains/elder_care_raas/pipelines/sim/sim_iter_009.py as a copy of sim_iter_008.py changed only where this
+  spec says (each change tagged [Hnn] in the code). No RNG stream, draw or draw order changes (E-RNG9). The Combo tuple gains index 13 = moe
+  and index 14 = s; every iter_008 position (0-12) is unchanged. Parity (binding, [CODE iter_008 regression]): a run with moe = 0 and s = 0
+  whose (levers, seed, scenario) existed in iter_008 reproduces that iter_008 run bitwise in every agent path and every metric iter_008
+  defined; a run with moe = 1 or s > 0 in a scenario whose episode indicator e_t (E.6) and iter_008 act_t are 0 in every month reproduces its
+  rg = 0 twin bitwise except the lever labels.
+
+  ==== E.1 SCOPE SET BY THE PROJECT OWNER (Satish's Duet brief, 2026-12-20; keys from runs/iter_008/04_redteam_audit.json, never positions) ====
+  S1 claim12_release_blocker_scope: R9 = R8 minus F30_I1_cf2_sc1_k1 (M03) and F30_I0_cf2_sc1_k1 (M10); CLAIM-12 (exact float64, zero tolerance,
+     every member of R9), CLAIM-38 and CLAIM-47 stay Release blockers; no epsilon anywhere (E.3, E.12).
+  S2 rate_gap_credit_contingent_liability_sizing: gate K3s (p25 FA >= 1.0 in every activating cut/suspension scenario) and a surcharge s*
+     sized by interior-midpoint bisection (engine/solvers/bisection.py) within tau + s <= 0.05 (E.6, E.7).
+  S3 medicaid_payer_cut_depth_endogenous_to_backfill: payer follower choosing M_rcut in {1.0, 0.9, 0.8, 0.7} and suspension onset in {none,
+     36, 60} at t = 36 (CH15 falsifier), solved by enumeration; MoE lever on the credit (E.4, E.5).
+  S4 feasibility_seed_set_rule: Feas on both seed sets; K4 seed count with a 2-seed margin and a bootstrap CI (engine/solvers/paired_ci.py);
+     cf6/cf7/cf8 + MoE variants included; thresholds never relaxed if Feas(0.90) is empty (E.3, E.8).
+  S5 medicaid_base_rate_cut_depth_with_index_suspension: stresses 0.7 and 0.6 with suspension at 36, cut-depth cliff for K1s and K8c (E.10);
+     every other key INTEGRATED or DEFERRED in shock_integration (E.19).
+  S6 iter_008 defects: frontier K3 fields from the twin, no 1e9 sentinel (H11); pair caches only from SC_CENTRAL result runs (H12).
+  S7 Budget: <= 15,000 runs, < 2 h on 4 workers (pause above 75 min or 12,000 runs); E.13: bound 10,989, expected 9,469, 71.6 min at the bound.
+  S8 Gates strict: nothing is dropped, relaxed, re-thresholded or acknowledged; an honest gate failure leaves iter_009 unsealed. Validation,
+     seal, registry, commit and pull request are orchestration steps outside this artifact.
+
+  ==== E.2 CHANGE LOG AGAINST iter_008 (rules in E.3-E.15) ====
+  H01 R9, subsets, Combo indices 13-14, RG-REUSE9 (E.3).  H02 Payer-menu and stress scenarios, ACT9, PAIR (E.4).  H03 Payer follower (E.4).
+  H04 MoE rule gp^M_t (E.5).  H05 Surcharge, combined levy, ring-fence, joint cap (E.6).  H06 Gate K3s (E.7).  H07 Surcharge bisection (E.7).
+  H08 Two seed sets, K4 count (E.8).  H09 Gates, leader, expectations (E.9).  H10 Cut-depth cliff (E.10).  H11 Frontier K3 fields (E.11).
+  H12 Pair-cache writers (E.11).  H13 Claims (E.12).  H14 One tau evaluation (E.13).  H15 Run plan and budget (E.13).  H16 Outputs (E.14).
+  H17 Edge cases (E.15).  H18 Notes 77-92, CH16, CH17 and A147-A160 (E.16, E.17).  H19 Scope readings (E.18).  H20 Deferred keys (E.19).
+
+  ==== E.3 POLICY SET R9, SUBSETS AND REUSE [H01] ====
+  R9 = R8 minus {M03, M10} (21 members, iter_008 ids, order and levers kept) followed by RV9 (8 funded rate-gap variants):
+    M24 = M06^F, M25 = M06^M, M26 = M07^F, M27 = M07^M, M28 = M08^F, M29 = M08^M, M30 = M15^F, M31 = M15^M,
+    y^F = y with rg = 1, moe = 0, s = s*(y^F); y^M = y with rg = 1, moe = 1, s = s*(y^M) (E.7); every other lever as y, tau = tau*(y).
+    |R9| = 29. Y9 = {M06 = F30_I1_cf6, M07 = F30_I1_cf7, M08 = F30_I1_cf8, M15 = F30_I0_cf8} (all sc1, k1, Rm 0); y^g = the iter_008 RG1 member
+    of y (M20, M21, M22, M23).
+  Subsets: R9b = R6 minus {M03, M10} = {M01, M02, M04-M09, M11-M15} (13 configurations sized in SC_CENTRAL); R9c = R9b + M16 (14, the rg = 0
+    configurations, R7 analog); R9c_I1 = {M02, M04-M08, M16} (7); R9c_cf+ = {M04-M08, M11-M15, M16} (11); R9+ = members of R9b with tau* > 0;
+    R9_0 = R9b minus R9+; R9c+ = R9+ plus M16 if tau*(M04) > 0; RG1 = M17-M23 (unchanged: s = 0, moe = 0); RG1_I1 = M18-M22; RV9_I1 = M24-M29;
+    RV9_I0 = {M30, M31}; P9 (payer enumeration set) = {M01} + Y9 + {M20, M21, M22, M23} + RV9 (17 members); Q9 = P9 minus {M01} (16);
+    K9 = {M17, M18, M19} (rg = 1 members outside P9). base(x) = x with rg = moe = s = 0 (the rg = 0 twin; base(x) = x when rg = 0).
+  Named members: SQ = M01, H1 = M04, H1R = M16, H2 = M15, SQ^g = M17, H1^g = M18, H2^g = M23.
+  Combo index 13 = moe in {0, 1} (moe = 1 only with rg = 1), index 14 = s in [0, 0.05 - tau]. Tie key (V, tau, F, I_idx, c_f, sco, k, L,
+    cap, SB, Rm, rg, moe, s), then R9 order. Policy id: the iter_008 id, with '_moe{moe}_s{repr(s)}' appended only when (moe, s) != (0, 0), so
+    M01-M23 keep their iter_008 ids; configuration ids gain the suffix '_rg1_F' (y^F) or '_rg1_M' (y^M).
+  RG-REUSE9 (binding; extends iter_008 RG-REUSE): (a) RG1 members keep iter_008 RG-REUSE exactly. (b) For z in RV9 and a scenario in which
+    e_t = 0 and act_t = 0 in every month (every scenario outside ACT9 and SC_IDX_SUSPEND36_CUT40), result(z, sc, s) := result(base(z), sc, s);
+    not executed. (c) I_idx = 0 members (SQ, M15, M23, M30, M31, and M17 in Tier K): a suspension option equals the option with the same cut
+    and no suspension (no index exists; e_t ignores a suspension when I_idx = 0, E.6), so result(x, SC_IDX_SUSPEND) and result(x,
+    SC_IDX_SUSPEND36) := result(x, SC_CENTRAL) and result(x, SC_IDX_SUSPEND[36]_CUTnn) := result(x, SC_MCD_CUTnn) (nn = '' -> SC_MCD_CUT);
+    not executed. SC_IDX_SUSPEND36_CUT40 is executed under its own name for every member of Q9. Verified bitwise by V10-V13 (E.13).
+  Consequence: an RV9 member equals its twin in SC_CENTRAL and every non-activating scenario, so K1(theta), K2, K3, K4, K5-K7, G12, G38 and
+    its CLAIM-12/CLAIM-38 results are its twin's; it can differ only on K1s, K8, K3s, the activating-scenario claims and J in ACT9.
+  Ranks: 'top 25% of R' = rank <= floor(0.25*14) = 3 over the 14 configurations of R9c, with x substituted for base(x):
+    rank(x, sc) = 1 + #{y in R9c, y != base(x) : median J(y, sc) < median J(x, sc)} (J_ref where no SQ run exists; ties not counted).
+
+  ==== E.4 PAYER MENU AND THE STATE PAYER AS A FOLLOWER [H02, H03] ====
+  Menu Omega = {M_rcut} x {o_susp} = {1.0, 0.9, 0.8, 0.7} x {none, 36, 60}: r_base_t = 45.24*(1 + d_r)^floor(t/12)*M_rcut for t >= 36, and
+    r_mcd_t = r_base_t (index suspended, iter_008 rule) for t >= o_susp. Option -> scenario (new ones marked *):
+     (1.0, none) SC_CENTRAL  (0.9, none) SC_MCD_CUT  (0.8, none) SC_MCD_CUT20  (0.7, none) SC_MCD_CUT30*
+     (1.0, 60)  SC_IDX_SUSPEND  (0.9, 60)  SC_IDX_SUSPEND_CUT  (0.8, 60)  SC_IDX_SUSPEND_CUT20*  (0.7, 60)  SC_IDX_SUSPEND_CUT30*
+     (1.0, 36)  SC_IDX_SUSPEND36* (0.9, 36) SC_IDX_SUSPEND36_CUT* (0.8, 36) SC_IDX_SUSPEND36_CUT20* (0.7, 36)  SC_IDX_SUSPEND36_CUT30*
+    Stress beyond the menu: SC_IDX_SUSPEND36_CUT40* = (0.6, 36).
+    Each new scenario sets only mcd_cut_mult (onset 36) and idx_suspend_onset; every other parameter and draw equals SC_CENTRAL, months
+    t < 36 equal SC_CENTRAL bitwise, calibration flags are SC_CENTRAL's, and all eight are pairable (PAIR gains them). M_rcut_t is in
+    {1, 0.9, 0.8, 0.7, 0.6}.
+  ACT9 (activating set of K3s) = the 11 menu options other than SC_CENTRAL plus SC_MCD_CUT_SIG20 (12 scenarios). SC_IDX_SUSPEND36_CUT40
+    activates the credit but is outside ACT9 (report only). iter_008's ACT_SCS assertion is extended to ACT9 plus SC_IDX_SUSPEND36_CUT40.
+  Payer (agent class state_medicaid_payer): observes the committed x at t = 24 and commits once, at t = 36, to omega in Omega. New per-run
+    metrics (deterministic, no random numbers, enter no agent decision):
+     MB36 = sum_{t=36..143} medbase_t/(N_h*108), medbase_t = sum_h (MB_h,t - contrib_h,t) (iter_008 base Medicaid outlay outside the fund,
+            federal plus state; MB_h,t = r_base_t*AGM_h,t + r_ipb_t*(IP_h,t + FIP_h,t));
+     acc36 = medicaid_access_rate (iter_008 D28 definition) over t = 36..143.
+    For member x, option omega and S_P = the seeds of 101..116 calibrated in SC_CENTRAL (all 16 if fewer than 8; also reported on all 16):
+     a(x, omega) = median over S_P of [MB36(x, omega, s) - MB36(x, SC_CENTRAL, s)]  (USD per household-month; < 0 is a saving);
+     b(x, omega) = 100 * median over S_P of [acc36(x, SC_CENTRAL, s) - acc36(x, omega, s)]  (access points lost);
+     V_P(x, omega; lambda, f) = (1 - f)*a + lambda*b, f = FMAP, lambda = political penalty (USD per household-month per access point).
+    Only lambda' = lambda/(1 - f) identifies the choice (note 86): BR(x; lambda') = argmin over Omega of a + lambda'*b; ties -> higher
+    M_rcut, then later onset (none > 60 > 36). The fund's items (supplement, credit, gap) are not in V_P: the payer does not pay them.
+    Exact break-evens: the lower envelope of the 12 lines a + lambda'*b on [0, inf): its breakpoints lambda'_k and the BR on each interval
+    (at lambda' -> inf: argmin of b, ties by a, then the tie rule). Reporting grid Lambda' = {0, 0.1, 0.25, 0.5, 1, 2, 5, 10, 25}; lambda =
+    (1 - f)*lambda' is printed for f in {0, 0.50, 0.65}.
+    Menu truncation (note 87): a BR with M_rcut = 0.7 is flagged [MENU-TRUNCATED]; for members of Q9 the line also states whether
+    a + lambda'*b at SC_IDX_SUSPEND36_CUT40 is below V_P at the BR (the payer would cut deeper than the menu allows). Truncated BRs are
+    menu-set outcomes, never reported as equilibrium findings.
+    Hour-cut proxy (note 89, CH17; report only): BR_ext over Omega plus SC_AUTH_CUT and SC_AUTH_CUT95 (onset 60, off-menu; the credit does
+    not activate there, so RG1 and RV9 members use their twins' runs) with the same objective.
+    Use: the BR enters no run and no gate; it is computed in analysis from stored per-run metrics for P9 (no extra runs) and enters
+    CLAIM-49, CLAIM-50 and [PAYER BR]. K3s covers every option (E.7), so funding is checked at any BR without an unsourced lambda.
+  Index-backfill channel (stated, CLAUDE.md rule 4): with I_idx = 1 the index supplement (r_mcd_t - r_base_t)*AGM is a fund item, so a base
+    cut raises it one for one while r_idx >= r_base_t; iter_008's I1 twins kept access under SC_MCD_CUT20 at rg = 0. For I1 members a cut
+    without suspension therefore costs the payer no access whatever rg and moe are. The MoE (E.5) conditions the credit only; the
+    [INDEX BACKFILL] line reports TR_idx = sum_t cov_t*AGM_tot_t / sum_t cut_t*AGM_tot_t per I1 member and cut option.
+
+  ==== E.5 MAINTENANCE-OF-EFFORT RULE ON THE CREDIT [H04] (lever rate_gap_credit_maintenance_of_effort, moe in {0, 1}) ====
+  Per month t, in step (1) right after r_mcd_t and gp_t (iter_008 D.5), with rbu_t and r_ref_t as there:
+    cut_t  = max(0, rbu_t - r_base_t)  (payer's per-hour base saving, (1 - M_rcut_t)*rbu_t);
+    cov_t  = min(cut_t, max(0, r_mcd_t - r_base_t))  (part of the cut already covered by the fund's index supplement);
+    gcut_t = min(gp_t, max(0, rbu_t - r_mcd_t))  (credit's cut part);  gidx_t = gp_t - gcut_t (credit's index part);
+    al_t  = max(0, TRcap*cut_t - cov_t),  TRcap = 0.50;
+    gp^M_t = gp_t if moe = 0;  gp^M_t = min(gcut_t, al_t) + gidx_t if moe = 1.
+  gp^M_t replaces gp_t in every place iter_008 uses gp_t (acceptance test, payment pr_t*gp^M_t per delivered agency Medicaid hour, RG_t,
+    D'_t, the sixth term of a_h,t, bandit reward and cash profit); with moe = 0 the iter_008 code path runs unchanged.
+  Properties: 0 <= gp^M_t <= gp_t <= GC_t; per delivered agency Medicaid hour the fund's backfill of the cut, cov_t + min(gcut_t, al_t), is
+    at most max(cov_t, TRcap*cut_t); suspension-only months (cut_t = 0) are paid in full (the index part is the fund's own index, which the
+    payer does not save on); I_idx = 0: gp^M_t = min(gp_t, 0.50*cut_t).
+  Transfer-ratio base (note 85): the mechanical total (federal plus state) base saving cut_t*AGM_tot_t, observable without an FMAP figure;
+    TR_mech = sum_t pr_t*(gp^M_t - gidx_t)*AGM_tot_t / sum_t cut_t*AGM_tot_t (<= 0.50 for moe = 1). The state-share ratio TR_state = TR/(1 - f) is
+    reported for f in {0.50, 0.65}, beside iter_008's counterfactual TR (gap paid / payer base saving against SC_CENTRAL, same seed).
+  Not adopted (E.18 S-H6): a cap on backfill months and suspension of the credit upon a repeat tightening.
+
+  ==== E.6 CONTINGENCY SURCHARGE [H05] (lever rate_gap_contingency_surcharge_pct, s) ====
+  Episode indicator: e_t = rg*[t >= T_launch]*[M_rcut_t < 1 or (I_idx = 1 and the index is suspended in t)] (iter_008 act_t, except that an
+    I_idx = 0 suspension without a cut is no episode). Collected surcharge s_t = s*e_t; combined levy L_t = tau_t + s_t (tau_t = iter_008
+    tau_eff). Joint cap (note 81, hard mechanism constraint): tau + s <= 0.05.
+  Announcement and avoidance (notes 82(ii), 83): the surcharge is enacted with the earmark at commitment (t = 24) as a contingent levy;
+    base shrinkage and the domicile-exit hazard act on the levy in force: rev_each = L_t*B0*(1 - eps_t*L_t/0.05) and exit iff
+    u_dom < h_dom*L_t/0.05 for t >= 24 (t < 24 as iter_008). Every episode in this spec lasts from its onset to t = 143, so the levy in force
+    equals 'the combined levy from the first activation' (CH16 wording). Anticipatory avoidance before the first episode is not modelled (A153).
+  Revenue split: RevS_t = (s_t/L_t)*Rev_t (0 when s_t = 0), RevE_t = Rev_t - RevS_t.
+  Ring-fenced balance (note 82(i)): RF_24 = 0; U_t = min(RF_t + RevS_t, RG_t + SupCut_t) with SupCut_t = pr_t*cov_t*AGM_tot_t;
+    RF_{t+1} = RF_t + RevS_t - U_t (carried across episodes, never lapses, pays no other item). With bs = 1:
+    G_t = max(0, (out_f,t - U_t) - (Fund_t - RF_t + RevE_t)), Fund_{t+1} = Fund_t + Rev_t + G_t - out_f,t (iter_008 identity, Rev including
+    RevS). bs = 0 never coincides with e_t = 1 in this spec (SC_NO_BACKSTOP and SC_REPEAL are non-activating).
+  Exactness: when s_t = 0 and RF_t = 0 every expression is iter_008's (branches, not +0.0), so non-episode runs keep the iter_008 arithmetic.
+  FA: FA = Rev/fund_out, Rev = RevE + RevS, fund_out = Vout + Sup + Credit + RG (iter_008); FA_E = RevE/fund_out is reported. K3 is
+    unchanged (SC_CENTRAL has e_t = 0). Instruments not used: raising tau for rate-gap members; a reserve prefunded before the first episode.
+
+  ==== E.7 FEASIBILITY GATE K3s AND SURCHARGE SIZING [H06, H07] ====
+  K3s(x; Sigma) for x with rg = 1: P3s(x, sc, Sigma) = numpy.quantile({FA(x, sc, s) : s in Sigma(sc)}, 0.25, method='linear') for every sc in
+    ACT9 (FA = +inf counts as passing); PASS iff min over sc of P3s >= 1.0; margin = that minimum - 1.0, with the binding scenario named.
+    Sigma = A: S_cal(sc), the seeds of 101..116 calibrated in sc (ACT9 menu scenarios inherit SC_CENTRAL's flags); Sigma = B: all 16 seeds.
+    K3s is required on A and on B (E.8). For rg = 0 members ACT9 activates no credit, so K3s holds by its scope (no backfill); their P3s
+    values are reported on [K3s REFERENCE] lines and decide nothing.
+    Evaluation order (conjunction with an exact cap): each member of K9 is first evaluated on its executed iter_008 activating runs
+    (SC_MCD_CUT, SC_MCD_CUT20, SC_IDX_SUSPEND, SC_IDX_SUSPEND_CUT, SC_MCD_CUT_SIG20; I_idx = 0 by reuse); only a member passing there on A and
+    B gets its remaining ACT9 scenarios executed in Tier K (I1: 7 x 16 runs; I0: SC_MCD_CUT30, 16 runs). A failure in any executed scenario
+    fails K3s. Members of P9 have all ACT9 results.
+  Surcharge sizing (Tier S) for each z in RV9 with base y, sibling y^g and moe value m (engine/solvers/bisection.py interior_point, split 0.5):
+    s_max = 0.05 - tau*(y) (joint cap). Reference runs: y^g's runs in ACT9 (I_idx = 0 by reuse), seeds 101..116.
+    Shadow (closed form, no runs): per reference run, FO = fund_out, R = Rev, S0a = sum of B0 and S1a = sum of B0*eps_t over deaths in months
+     t >= 24 with e_t = 1, W = 0 if m = 0 and W = sum_t pr_t*(gp_t - gp^M_t)*AGM_tot_t from the run's logged monthly series by E.5 if m = 1;
+     FAsh(s) = (R + s*S0a - ((2*tau*s + s^2)/0.05)*S1a)/(FO - W) (exact without behavioural change; nondecreasing in s because eps_t <= 0.5
+     in ACT9 and tau + s <= 0.05); Qsh(s) = min over sc in ACT9 and Sigma in {A, B} of the p25 of FAsh.
+    Grid G_s = {k*1e-5 : k = 0, 1, ..., floor(s_max/1e-5)}; s_lo = max{s in G_s : Qsh(s) <= 1.00} (0 if none); s_hi = min{s in G_s :
+     Qsh(s) >= 1.25} (s_max if none).
+    Evaluation k (k = 1, 2; n_s <= 2): s_k = interior_point(s_lo, s_hi); run z at s_k in ACT9 (I1: 12 scenarios x 16 seeds = 192 runs; I0:
+     SC_MCD_CUT, SC_MCD_CUT20, SC_MCD_CUT30, SC_MCD_CUT_SIG20 x 16 = 64 runs, suspension options by reuse); Q(s_k) = the K3s statistic, min
+     over sc in ACT9 and Sigma in {A, B} of P3s.
+    Stop IN-BAND iff 1.03 <= Q(s_k) <= 1.25. Otherwise Q(s_k) < 1.03 -> s_lo = s_k, Q(s_k) > 1.25 -> s_hi = s_k, and the next point is
+     interior_point(s_lo, s_hi).
+    Fallback after 2 evaluations: the smallest evaluated s with Q >= 1.0 ([K3s-NOT-INTERIOR]); if none, the evaluated s with the largest Q
+     ([K3s-UNFUNDED]; K3s then fails). Flags: [SURCH-CAP] if s_k = s_max, [Q-NONMONOTONE] if Q falls as s rises.
+    s*(z) = the accepted point; its 192 (I1) or 64 (I0) runs are z's ACT9 results and are not re-run; runs of a non-accepted evaluation are
+     counted and never read. Edge: if Qsh(0) >= 1.03, evaluation 1 is at s = 0 (expected never: every iter_008 RG1 member has p25 FA < 1 in
+     SC_MCD_CUT20).
+
+  ==== E.8 TWO SEED SETS, K4 SEED COUNT AND FEASIBILITY [H08] ====
+  Seed sets. SC_CENTRAL gates (K1(theta) clauses a and b, K2, K3, K4, K5): A = S_B (seeds of 101..164 calibrated in SC_CENTRAL; 49 in
+    iter_008), B = all 64 seeds 101..164. Scenario gates (K1s, K8a, K8b, K8c, G12, G38, K3s): A = the iter_008 calibrated set of 101..116 for
+    the scenario (G12, G38: calibrated in both scenarios, iter_008 UNTRUSTED rule kept), B = all 16 seeds 101..116, every seed the scenario is
+    run on (iter_008's [LEADER all seeds] mapping).
+  gate_A(x) and gate_B(x) are iter_008's gates_of(x) and gates_of(x, all_seed = True) extended by K3s and the K4 rule below; K3 on B is
+    1.0 <= p25 FA over the 64 seeds <= 1.5 (on A unchanged).
+  K4(x; Sigma): c4 = #{s in Sigma : O1_alive(x, s)/O1_alive(SQ, s) <= 0.95}, n = |Sigma|; PASS iff c4 >= ceil(0.80*n) + 2 (n = 49: 42;
+    n = 64: 54). Reported: c4/n, share, margin c4 - ceil(0.80*n), and paired_ci(d, level = 0.90, method = 'bootstrap', n_boot = 2000,
+    seed = 0) on d_s = 1[ratio_s <= 0.95] - 0.80, printed as 0.80 + [lower, upper]; the CI decides nothing.
+  Feas(theta) = {x in R9 : K1(theta), K1s, K2, K3, K3s, K4, K5, K6, K7, K8, G12 and G38 all pass on A AND on B, and no [CODE] invariant
+    failed in any run of x (rg = 1 members: executed runs and reused twin runs)}.
+
+  ==== E.9 GATES, LEADER, RELEASE BLOCKERS AND PRE-REGISTERED EXPECTATIONS [H09] ====
+  iter_008 D.8 applies with R8 -> R9 and the Feas of E.8. Leader, x_rec(theta), the indistinguishable set I(theta) and the verdict as there,
+    over R9; parsimony prefers rg = 0 to 1, then moe = 0 to 1, then the smaller s.
+  Release blockers: CLAIM-12, CLAIM-38, CLAIM-47 (each invariant contains 'Release blocker'; release_blockers.yaml enforces them from
+    iter_009). No AUDIT_NOTE may acknowledge any of them.
+  Informational lines (decide nothing; read by no gate, claim verdict, leader rule or the seal): [STRESS READING K1s/K8c] over R9 on both
+    seed sets (first words 'informational only; K1s and K8c remain feasibility gates in iter_009'), [SQ PRECONDITION], [K3s REFERENCE].
+  Pre-registered expectations (from iter_008 evidence; not results):
+   (a) K4 depends only on SC_CENTRAL runs, which no iter_009 lever changes and which reproduce iter_008 bitwise. iter_008 counts on S_B:
+       best I1_cf7 41/49 and I1_cf6 40/49 (42 required); on all 64 seeds both fail even the plain 0.80 floor ([LEADER all seeds]). No member
+       of R9 is therefore expected to pass K4 on A or B: Feas(0.90) is expected EMPTY and CLAIM-47 to FAIL, and iter_009 then stays unsealed
+       with the [INFEASIBILITY BOUNDARY] line as the deliverable. The owner's scope adds no configuration that changes SC_CENTRAL O1 (S-H1).
+   (b) CLAIM-12 and CLAIM-38 are expected to PASS: every remaining member passed G12 and G38 in iter_008 and RV9 reuse their twins.
+   (c) K3s is expected to FAIL for M17-M23 (iter_008 p25 FA < 1 in SC_MCD_CUT20 for all) and to PASS for RV9 by construction of s*.
+   (d) For I1 members the BR is expected at M_rcut = 0.7 without suspension (menu-truncated) at every lambda', whatever rg and moe are
+       (index-backfill channel, E.4); the credit is the only backfill for I_idx = 0, so CH15 and the MoE are informative for the M15 family.
+   (e) moe = 1 removes about half of the credit's cut part in SC_IDX_SUSPEND_CUT; K1s and K8c of M25, M27, M29, M31 may fall below those of
+       the moe = 0 variants.
+  No rule of this spec is weakened to avoid any of these outcomes.
+
+  ==== E.10 CUT-DEPTH CLIFF WITH SUSPENSION AT 36 [H10] ====
+  For each member of Q9: the curve over M_rcut in {1.0, 0.9, 0.8, 0.7, 0.6} with the index suspended from 36 (SC_IDX_SUSPEND36, _CUT, _CUT20,
+    _CUT30, _CUT40; I_idx = 0 by reuse: cuts without suspension, and SC_IDX_SUSPEND36_CUT40 run as named) of median access (K1s statistic)
+    and median access_sd0 (K8c statistic) on A and B, p25 FA, median gp^M over active months and the share of active agency Medicaid hours at
+    GC_t = 0.30*rbu_t. cliff_K1s(x) = the first depth, scanning 0.9, 0.8, 0.7, 0.6, whose median access on A is < 0.90 ('none down to 0.6'
+    if none); cliff_K8c(x) likewise with access_sd0 < 0.75; the bracket [last passing depth, cliff depth] is printed with the cap stated (at
+    0.6 the 40% cut exceeds GC_t, note 88), and the same on B. Report only: K1s and K8c stay defined on SC_IDX_SUSPEND_CUT.
+
+  ==== E.11 iter_008 DEFECT FIXES (binding) [H11, H12] ====
+  H11 On every pareto_frontier row K3_P_all_seeds = p25 FA over the 64 SC_CENTRAL seeds of base(c)'s accepted Tier B result (M16: its Tier
+     B16 runs) and K3_interior_band = 1 iff base(c)'s accepted P(tau*) lies in [1.15, 1.40]; for a de minimis base(c) (tau* = 0) both fields
+     and every other undefined K3 quantity are omitted and K3_de_minimis = 1 is written. No pareto_frontier metric is 1e9, +-inf or NaN: an
+     undefined value is omitted, never replaced by a sentinel ([CODE frontier fields]).
+  H12 Pair caches are written only by SC_CENTRAL result runs at seeds 101..116: SQ's Tier A0 runs (SQ has no fund outlay, so tau*(SQ) = 0 is
+     certain), Tier A0c re-runs, Tier B runs (one evaluation per member, so every Tier B run is its member's result run), Tier B16 and the
+     Tier T SC_CENTRAL twin runs. A Tier A0 run of any other member (a tau = 0 probe) and every other tier never write. At most
+     16*13 + 16 + 48 = 272 files. Enforced by [CODE paired post-death].
+
+  ==== E.12 CLAIM CHANGES [H13] ====
+  Exact texts in invariants_to_assert. Changed: [SCOPE claims iter_009] (R9, ranks over R9c, claim subject); CLAIM-12 and CLAIM-38 (R9, 29
+  members); CLAIM-24 (R9+, n_eval = 1); CLAIM-47 (Feas of E.8, 29 members); CLAIM-48 (RG1 and RV9, gp^M); new non-blockers CLAIM-49 (CH15
+  test) and CLAIM-50 (MoE deterrence). Every other claim keeps its iter_008 text with R8 -> R9 and iter_008 -> iter_009.
+
+  ==== E.13 RUN PLAN, EXACT COUNT, BUDGET AND GUARDS [H14, H15] ====
+  Tau sizing [H14]: iter_008 D.7 with n_eval(y) = 1 for every y in R9+: the single evaluation is at W(y) = iter_008 tau*(y):
+    M02 0.00898708  M04 0.00992907  M05 0.0110822  M06 0.0128162  M07 0.0135063  M08 0.0146535  M09 0.00839201  M11 0.009054
+    M12 0.00946807  M13 0.0101251  M14 0.011707  M15 0.0137184  (M01 de minimis),
+    and reproduces iter_008's P(tau*) to the 4 printed decimals (M02 1.2372, M04 1.2552, M05 1.3261, M06 1.2559, M07 1.3068, M08 1.1515, M09
+    1.2551, M11 1.3413, M12 1.2463, M13 1.1990, M14 1.2521, M15 1.2728; all IN-BAND). A point outside [1.15, 1.40] takes iter_008's fallback
+    flags (CLAIM-24 fails) and is a [CODE iter_008 regression] failure. M16 uses tau*(M04); RG1 and RV9 use tau* of base.
+  Tiers (seeds 101..116 unless stated):
+    A0  R9b at tau = 0, SC_CENTRAL  16|R9b| = 208
+    A0c  non-SQ members of R9_0, SC_CENTRAL re-run that writes the pair caches (expected none)  16(|R9_0| - 1)
+    B  R9+: 64 runs at W(y), seeds 101..164; R9_0: seeds 117..164 (A0 is their 101..116)  64|R9+| + 48|R9_0|
+    B16  M16 at tau*(M04), seeds 101..164  64
+    C  the 18 iter_008 Tier C scenarios on R9c (288|R9c| = 4032); SC_IDX_SUSPEND, SC_IDX_SUSPEND_CUT, SC_PAD30 on R9c_I1 (48*7 = 336);
+         SC_NO_BACKSTOP, SC_REPEAL on R9c+ (32|R9c+|); SC_COLLUSION on R9c_cf+ (16*11 = 176)
+    H  SC_MCD_CUT_SIG20 on R9c_cf+ plus SQ  16*12 = 192
+    E  RaaS-disabled twins of R9c, SC_CENTRAL at tau*  16*14 = 224
+    T  iter_008 Tier T unchanged (k twins of M04, M05, M15)  224
+    F  iter_008 Tier F unchanged  16
+    G  iter_008 Tier G unchanged (RG1 in SC_MCD_CUT, SC_MCD_CUT20, SC_MCD_CUT_SIG20; RG1_I1 in SC_IDX_SUSPEND, SC_IDX_SUSPEND_CUT)  496
+    P  new menu options on P9's inherited members: SC_MCD_CUT30, SC_IDX_SUSPEND36, SC_IDX_SUSPEND36_CUT, SC_IDX_SUSPEND36_CUT20,
+         SC_IDX_SUSPEND36_CUT30, SC_IDX_SUSPEND_CUT20, SC_IDX_SUSPEND_CUT30 on M06, M07, M08, M20, M21, M22 (7*16*6 = 672);
+         SC_MCD_CUT30 on M01, M15, M23 (48)  720
+    S  RV9 at each evaluated s_k in ACT9 (E.7)  192*sum_{z in RV9_I1} n_s(z) + 64*sum_{z in RV9_I0} n_s(z)
+    Q  SC_IDX_SUSPEND36_CUT40 on Q9 (RV9 at s*)  16*16 = 256
+    K  remaining ACT9 scenarios of K9 members passing K3s on their iter_008 activating runs  16*(7*k_I1 + k_I0), k_I1 <= 2, k_I0 <= 1
+    V  V1-V9 as iter_008 (same members); V10 = M24 in SC_CENTRAL seed 101 (= M06's Tier B run); V11 = M31 in SC_PANDEMIC seed 101
+         (= M15's run, objective accounting included); V12 = SQ in SC_IDX_SUSPEND36 seed 101 (= SQ's SC_CENTRAL run); V13 = M30 in
+         SC_IDX_SUSPEND36_CUT20 seed 101 (= M30's SC_MCD_CUT20 run at s*)  13
+    Not executed: every RG-REUSE9 result, RV9 runs outside ACT9 and SC_IDX_SUSPEND36_CUT40 (except V10, V11), and iter_008's not-executed list.
+  EXACT COUNT
+    n_runs = 16|R9b| + 16(|R9_0| - 1) + 64|R9+| + 48|R9_0| + 64 + 288|R9c| + 48|R9c_I1| + 32|R9c+| + 16|R9c_cf+| + 16(|R9c_cf+| + 1)
+             + 16|R9c| + 224 + 16 + 48|RG1| + 32|RG1_I1| + 720 + 192*sum_{RV9_I1} n_s + 64*sum_{RV9_I0} n_s + 16|Q9|
+             + 16*(7*k_I1 + k_I0) + 13.
+    With |R9b| = 13, |R9_0| + |R9+| = 13, |R9_0| >= 1 (SQ), |R9c| = 14, |R9c_I1| = 7, |R9c_cf+| = 11, |RG1| = 7, |RG1_I1| = 5, |Q9| = 16, the
+    sizing tiers give 208 + 64*13 - 16 = 1024 runs for every split, and
+    n_runs = 7773 + 32|R9c+| + 192*sum_{RV9_I1} n_s + 64*sum_{RV9_I0} n_s + 16*(7*k_I1 + k_I0),
+    7773 = 1024 [A0, A0c, B] + 64 [B16] + 4032 + 336 + 176 [C] + 192 [H] + 224 [E] + 224 [T] + 16 [F] + 496 [G] + 720 [P] + 256 [Q] + 13 [V];
+    |R9c+| <= 13, n_s in {1, 2}, |RV9_I1| = 6, |RV9_I0| = 2.
+    Upper bound (|R9c+| = 13, every n_s = 2, k_I1 = 2, k_I0 = 1): 7773 + 416 + 2304 + 256 + 240 = 10,989 <= 11,000 (< 12,000 < 15,000).
+    Expected (|R9c+| = 13 as reproduced, every n_s = 1, k_I1 = k_I0 = 0 because M17-M19 fail K3s on their iter_008 runs):
+    7773 + 416 + 1152 + 128 = 9,469.
+  Time: iter_008 measured 0.334 s wall per run on 4 workers (8,153 runs in 2,719 s). Projection = runs x 0.34 s x 1.15: bound 10,989 ->
+    4,297 s = 71.6 min (< 75 min); expected 9,469 -> 3,703 s = 61.7 min. Both < 2 h.
+  Benchmark-first rule: execute the first 32 Tier A0 runs (SQ and M04 at seeds 101..116; only SQ's write caches), measure the wall time per
+    run t_bench on 4 workers including all accounting, project 10,989 x t_bench x 1.15, and STOP and report (no further runs) if it exceeds
+    105 min or if free disk in the checkpoint directory is below 4 GB. Runtime guard: after Tier A0, Tier B, every later tier and each Tier S
+    round, STOP and report if elapsed + (10,989 - executed) x measured time per run > 115 min. Never drop runs, seeds, scenarios or
+    evaluations to fit; never execute more than 10,989 runs.
+  Order: A0, B, A0c, B16, T (SC_CENTRAL twin runs first), C, G, H, E, F, P, S round 1, S round 2, Q, K, V (every pairable run after its
+    pair's cache exists; Tier S after M20-M23 have every ACT9 result; Tier K after the K3s check of K9 on Tier G; V10-V13 after Tier S).
+
+  ==== E.14 OUTPUTS [H16] (amends iter_008 D.11; every rule not named here applies with R8 -> R9) ====
+  pareto_frontier: PF(0.90) over R9 (scenario SC_CENTRAL); each entry: all 14 levers by world-state key (tau = tau*, s =
+    rate_gap_contingency_surcharge_pct, moe = rate_gap_credit_maintenance_of_effort), the iter_008 metrics, plus K3s_pass, K3s_min_p25_A,
+    K3s_min_p25_B (rg = 1), K4_count_A, K4_count_B, K4_margin_A, K4_margin_B, K4_ci_lo_A, K4_ci_hi_A, K4_ci_lo_B, K4_ci_hi_B, gates_pass_A,
+    gates_pass_B, s_star and n_s (RV9), and the H11 fields. If PF(0.90) is empty: PF_all over R9 plus the C12 members (deduplicated), each
+    with feasible_k1_0900 = 0, and the first anomaly line states that these entries are NOT feasible or recommended policies.
+  Required anomaly lines: iter_008 D.11's lines over R9 in its order ([MEMBER-GATES <config id>] for each of the 29 members, with A and B
+    results; [TAU BISECTION] for R9b and M16 plus one line for RG1 and RV9), the [LEADER all seeds] line replaced by [SEED-SET RULE] (per
+    member, the gates failing on A and on B), and new:
+    [K4 COUNT <config id>] per R9c configuration: c4/n, share, margin and bootstrap CI on A and on B.
+    [K3s <config id>] per rg = 1 member: P3s per ACT9 scenario on A and B, binding scenario, s*, RevS, RG, SupCut and backstop G per
+      household-month, RF at t = 143 and its maximum; [K3s REFERENCE <config id>] for the rg = 0 members of P9.
+    [SURCHARGE BISECTION <config id>] per RV9 member: s_max, Qsh(0), s_lo, s_hi, each (s_k, Q(s_k), binding scenario), status, flags,
+      top-wealth domicile exits per 1000 against base(z), FA_E.
+    [MOE <config id>] per moe = 1 member and ACT9 scenario: median gp_t and gp^M_t over active months, withheld credit per household-month,
+      TR_mech, the counterfactual TR, TR_state at f in {0.50, 0.65}.
+    [PAYER BR <config id>] per member of P9: a, b per option (S_P and all 16), breakpoints lambda'_k with the BR per interval, BR on Lambda'
+      (lambda at f in {0, 0.50, 0.65}), [MENU-TRUNCATED] with the CUT40 check, BR_ext, and at each BR median access, access_sd0, acc36, p25 FA, J_ref.
+    [INDEX BACKFILL <config id>] per I_idx = 1 member of P9: TR_idx per cut option.
+    [CUT-DEPTH CLIFF <config id>] per member of Q9 (E.10).
+    [GAP PADDING SHARE <config id>] per rg = 1 member and ACT9 scenario (E.19).
+    [RATE GAP <config id>] as iter_008 for RG1 and RV9 over every executed activating scenario (SC_IDX_SUSPEND36_CUT40 included).
+    [COMPARISON C12 <scenario>] as iter_008, with RV9 members beside their twins.
+    [RUNS]: n_runs, the E.13 formula with every set size, n_eval, n_s and k, counts by tier, benchmark and elapsed time, cache files, writers, disk.
+  C3 provenance: spec_sha256 = sha256 of this file; seeds_run = 101..164; n_runs = executed count (must equal the E.13 formula); code_ref =
+    domains/elder_care_raas/pipelines/sim/sim_iter_009.py@<git ref>; invariants_passed = false if any [CODE] invariant failed in any run.
+
+  ==== E.15 EDGE CASES AND TIE RULES [H17] (add to iter_008 D.12) ====
+  E-RNG9 No new stream or draw; MoE, surcharge, ring-fence, payer metrics, shadow and BR use no random numbers. Surcharge-driven exits
+         change replacements only through the existing population stream in its existing order (as tau does in iter_008).
+  E-S  s_t = 0 whenever e_t = 0; 0 <= s* <= 0.05 - tau*; RF_t >= 0; U_t <= RG_t + SupCut_t; RF_t = 0 for every rg = 0 run.
+  E-M  moe = 1 only with rg = 1; gp^M_t = gp_t when moe = 0; TRcap is applied per month per hour.
+  E-P  BR ties by the stated order; I_idx = 0 suspension options tie exactly with their no-suspension options (onset none chosen); a
+         member with a = b = 0 for every option gets BR = SC_CENTRAL. Medians of paired differences are over S_P (and all 16, reported).
+  E-K3s  K3s uses K3's FA definition; FA = +inf (no fund outlay) passes; P3s is never written as a sentinel.
+  E-Q  Q9 runs of RV9 members use s*; SC_IDX_SUSPEND36_CUT40 is outside ACT9 and outside every gate.
+  E-47  CLAIM-47 fails whenever Feas(0.90) is empty, including when only K4 or K3s bind; its line names the binding gates per seed set.
+  CH map (iter_008 D.12 map with R8 -> R9, plus): CH15 tested by CLAIM-49 (payer endogenous by enumeration); CH16 by K3s and [SURCHARGE
+    BISECTION] (combined-levy avoidance and exit from the first activation; SC_AVOID has no episode, so its FA equals the twin's by
+    construction, stated, not a test); CH17 by BR_ext and CLAIM-50 (iii); MoE enforcement below probability 1 is not modelled (A155).
+
+  ==== E.16 ANSWERS TO GATE 1.5 NOTES 77-92, CH16 AND CH17 ====
+  Notes 77 and 86 (lambda unsourced): break-evens and grid only, E.4, A148. Note 81 (joint cap): E.6. Note 82: (i) ring-fenced and carried,
+  (ii) enacted at commitment, levied in episodes, avoidance on the levy in force, (iii) s sized after tau*, no prefunded reserve (E.6, E.7).
+  Note 83: combined levy (E.6). Note 84: MoE closed form, TRcap registered (E.5, A150). Note 85: payer objective (1 - f)*a, MoE on total base,
+  TR_state reported (E.4, E.5, A149). Note 87: [MENU-TRUNCATED] (E.4). Note 88: design scenarios, cap stated at 0.6 (E.10). Note 89: rate-only
+  menu (A151) and BR_ext. Note 90: A151, A155. Note 91: ramp-in and additionality DEFERRED; padding DEFERRED with a measurement (E.19).
+  CH16, CH17: E.15 CH map.
+
+  ==== E.17 ASSUMPTION REGISTER ADDITIONS (A01-A146 unchanged) ====
+  A147 [H01] R9 drops the cf2 members (owner); RV9 = funded variants of Y9; M17-M23 stay unfunded iter_008 anchors.
+  A148 [H03] Political penalty lambda per access point: no source; break-evens and grid only.  A149 [H03] FMAP f: no source; enters via lambda'.
+  A150 [H04] MoE = per-hour cap 0.50 on the credit's cut part, total base; index supplement not policed.
+  A151 [H03] Rate-only, one-shot menu at t = 36 ({1.0, 0.9, 0.8, 0.7} x {none, 36, 60}); no hour cut, no repeated budgets.
+  A152 [H03] The payer forecasts each option's seed-median outcome exactly and minimizes (1 - f)*a + lambda*b over t = 36..143.
+  A153 [H05] Avoidance and exits respond to the levy in force; none anticipates the first episode.  A154 [H05] Ring-fence pays RG and SupCut only.
+  A155 [H04] MoE enforced with probability 1 and binding on later legislatures.  A156 [H07] Sizing band [1.03, 1.25], n_s <= 2, y^g shadow.
+  A157 [H08] Scenario gates' 'all 64 seeds' = all 16 scenario seeds.  A158 [H14] One tau evaluation.  A159 [H10] 0.6 stress decides nothing.
+  A160 [H06] K3s binds rg = 1 members only.
+
+  ==== E.18 READINGS CHOSEN WHERE THE OWNER'S SCOPE ADMITS TWO (binding for Agent 3; listed for the owner) ====
+  S-H1  64-seed feasibility: no lever in scope moves K4 (cf6/cf7/cf8 + MoE variants share their twins' SC_CENTRAL runs); no new SC_CENTRAL
+        configuration (other c_f or F) is added. Not run: new configurations (about 600-700 runs each).
+  S-H2  'All 64 seeds' for scenario gates = all 16 seeds of 101..116. Not run: gate scenarios on 117..164 for candidates (about 720 runs per I1
+        candidate; the candidate set is empty under E.9 (a)).
+  S-H3  K3s set = every activating menu option plus SC_MCD_CUT_SIG20 (a lambda-free worst case over the payer's choices), not iter_008's five
+        or the BR alone; scope rg = 1 (S-H13: each scenario separately, on both seed sets).
+  S-H4  Funding by the surcharge lever s bisected after tau*; tau is not raised for rate-gap members (it would change SC_CENTRAL and break reuse,
+        and lifting cut-scenario FA from about 0.66 to 1.0 would push SC_CENTRAL P(tau) above K3's 1.5).
+  S-H5  'RG1 policies fund their liability': funded variants (moe 0, 1) for I1 cf6, cf7, cf8 and I0 cf8 (H2, where the credit is the only
+        backfill); M17-M23 stay unfunded anchors that fail K3s. Not run: funding all seven RG1 configurations in place.
+  S-H6  MoE = per-hour transfer-ratio cap 0.50 on the credit's cut part (the owner's first example; a cost share is the same rule). Not adopted:
+        suspension upon a repeat tightening (in the one-shot menu the only repeat tightening is the t = 60 suspension after the t = 36 cut, i.e.
+        the K1s scenario itself, so the trigger, not funding, would set the MoE members' K1s) and a cap on backfill months.
+  S-H7  Payer objective on total base outlay times (1 - f); MoE on total base saving.  S-H8  The BR enters claims and reporting, not gates.
+  S-H9  rate_gap_shadow_index_cost_report_padding DEFERRED: either fix changes every rg = 1 activating run, breaking iter_008 parity of M17-M23
+        or confounding RV9; measured at zero runs (E.19).
+  S-H10 Tau bisection n_eval = 1 (deterministic reproduction).  S-H11 'Top 25%' of 14 = rank <= 3 (never more lenient than 25%).
+  S-H12 CLAIM-12 and CLAIM-38 keep their iter_008 seed scopes; the all-16-seed checks enter Feas via G12 and G38 on B.
+
+  ==== E.19 DEFERRED KEYS AND ZERO-RUN MEASUREMENTS [H20] ====
+  DEFERRED (no lever, scenario or rule change; exposure named in [INFEASIBILITY BOUNDARY]): access_gate_need_based_floor,
+  care_fund_credit_ramp_in_months, agency_bandit_reward_basis, agency_case_mix_upcoding_share, formal_hour_credit_additionality_rule,
+  raas_vendor_holdup_price_multiplier, rate_gap_shadow_index_cost_report_padding.
+  Measurement for rate_gap_shadow_index_cost_report_padding (no effect on any agent or gate): each run also carries the audited shadow
+  r_sh^aud_q = min(core_q + o_hr_med_q, 1.05*r_ref^aud_{t_q - 12}) and r_ref^aud_t = rbu_t (I_idx = 0) or max(rbu_t, r_sh^aud_q), and reports
+  RGpad = sum_t pr_t*max(0, gp^M_t - min(GC_t, max(0, r_ref^aud_t - r_mcd_t)))*AGM_tot_t, the gap paid only because of padded reports, as a
+  share of RG on [GAP PADDING SHARE].
+planner_objectives:
+- name: unmet_care_need_adl_weighted_share
+  weight: 0.4
+  direction: minimize
+- name: public_outlay_plus_unmet_need_and_informal_replacement_cost_per_household_month
+  weight: 0.2
+  direction: minimize
+- name: catastrophic_or_forgone_care_rate_bottom_half_income
+  weight: 0.2
+  direction: minimize
+- name: adverse_events_and_deaths_per_1000_cohort_household_months
+  weight: 0.2
+  direction: minimize
+agent_classes:
+- name: planner_leader
+  utility_fn: |-
+    Stackelberg leader [E01, E04-E07, F01-F13, G01-G09, H01-H09]. Chooses one member of the fixed policy set R9 (29 members: iter_008's R8 minus F30_I1_cf2_sc1_k1 and F30_I0_cf2_sc1_k1, i.e. SQ, the 12 V = 0, F = 30 configurations y = (F, I_idx, c_f, sco, k) at Rm = 0, M16 = H1 at Rm = 2, the 7 unfunded rate-gap members RG1, and RV9 = the funded rate-gap variants of I1_cf6, I1_cf7, I1_cf8 and I0_cf8 with moe = 0 and moe = 1; model_type E.3), with its earmark tau*(y) from one interior-bisection evaluation at iter_008's tau* (target 1.25, band [1.15, 1.40]; RG1, RV9 and M16 take the base's tau*) and, for RV9, the contingency surcharge s* bisected on K3s within tau + s <= 0.05 (model_type E.7), committed at t = 24. For each K1 threshold theta in {0.85, 0.875, 0.90, 0.925}: x*(theta) = argmin over Feas(theta) of the median over calibrated SC_CENTRAL seeds S_B of J(x, BR(x)), where Feas(theta) = members passing K1(theta), K1s, K2, K3, K3s (p25 FA >= 1.0 in every activating payer-menu scenario, rg = 1 members), K4 (seed count >= ceil(0.80 n) + 2), K5-K7, the tiered agency-only floor K8 (0.80, 0.80, 0.75) and the gates G12 (CLAIM-12) and G38 (CLAIM-38), each on seed set A (S_B; calibrated scenario seeds) AND seed set B (all 64; all 16 scenario seeds), with no [CODE] failure; BR(x) is the simulated tier-1 and tier-2 follower response at the exogenous scenario; the state payer's enumerated best response (state_medicaid_payer) is reported and enters CLAIM-49 and CLAIM-50, not Feas. No constraint is relaxed or dropped. The recommendation x_rec(theta) is the parsimonious member of the indistinguishable set I(theta) (rg 0 < 1, moe 0 < 1, smaller s); the verdict is IMPROVEMENT only if the paired 90% CI of J(x_rec) - J(SQ) lies below 0; the iter_009 DECISION is decision(0.90), and it is NO FEASIBLE POLICY when Feas(0.90) is empty (then CLAIM-47 fails and iter_009 cannot be sealed) [D12, B.7, C.10, D.8, E.8, E.9].
+    J = 0.40*O1/O1_SQ + 0.20*O2/max(O2_SQ, 1.0) + 0.20*O3/max(O3_SQ, 0.01) + 0.20*O4/max(O4_SQ, 1e-6) exactly as iter_008 [G01-G03] (same-seed SQ normalizers; O2 = public outlay including the paid rate gap RG_t, plus the unmet-need shadow cost at p_u,t, plus the informal replacement charge at 23.18 USD/h, plus the paired post-death charge); surcharge revenue, like all revenue, is not netted in O2. The leader also reports the Pareto frontier, the infeasibility boundary, the payer best responses, the cut-depth cliff, the C12 comparison and the informational lines (model_type E.14).
+  bounded_rationality: 'The leader is a committed rule, not an optimizer over continuous levers: it ranks only the 29 members of R9, sizes tau by one deterministic
+    evaluation at iter_008''s accepted point and s by a deterministic interior-midpoint bisection with at most 2 realized evaluations of every ACT9 scenario
+    (model_type E.7), and selects on medians over calibrated seeds with a paired-bootstrap indistinguishability set (90% CI, B = 2000) rather than point
+    minima. It anticipates followers only through simulated best responses at the committed levers (no re-optimization after t = 24) and cannot condition
+    on realized shocks (the rate-gap credit, its MoE condition and the surcharge are committed state-contingent rules). It never relaxes a constraint to
+    obtain a decision: an empty feasible set is reported as NO FEASIBLE POLICY with the infeasibility boundary.'
+- name: raas_vendor
+  utility_fn: |
+    Tier-1 follower. Monthly profit pi_R,t = HHpay_t + VPrec_t - c_full_t*(subscribed units, active or failed) - CBc_t [D04], where
+    HHpay_t = sum over subscribers of the household RaaS OOP actually paid to the vendor (model_type section 6; includes the add-on a_t,
+    after the rebate r_t; a failed month pays 0) and VPrec_t = voucher payments received in t after pro-rating by pr_t when bs = 0
+    (legitimate, fraudulent, and released held lumps). Ghost claims carry no hardware cost. Held claims finance the vendor until
+    verification and are lost on forfeiture. PiCum_t = sum over t' <= t of (HHpay + VPrec - unit cost), before clawbacks.
+    Actions (factored): price p_Rt in {100, 150, ..., 1000} USD/month; fraud rate fr_t in {0, 0.25, 0.5, 1.0} (misreported failed units
+    and the persistent ghost set); rebate fraction r_t in {0, 0.5, 1.0} of household OOP (off-ledger); add-on a_t in {0, 50, 100}
+    USD/month (never voucher-eligible; part of the cap test when SB = 1); screening sc_t in {0, 1} (1 refuses new voucher subscriptions
+    from n=2 households; forced to 0 when SB = 1 and t >= T_launch) [D13, D23].
+    Initial arms: price nearest p_R0 (P2), fr = 0, r = 0, a = 0, sc = 0.
+    Strategic fraud rule [D03, D22] (replaces the fr bandit): at each decision month t (t mod 3 == 0) with t >= T_launch [D23], V > 0,
+    not debarred and not exited, fr_t = argmax over a in {0, 0.25, 0.5, 1.0} of EV(a) (ties -> lower a), held for the quarter; otherwise fr_t = 0. With the
+    previous quarter's months t-3..t-1 (at t = 24: months 21..23, in which no claim exists, so the claim quantities below are 0 and the
+    fallbacks apply):
+      nF   = mean per month of real voucher-claiming subscriptions with a failed unit and n_h > 0 (misreport candidates);
+      nE   = |N_elig_{t-1}| (ghost candidates, model_type section 6);
+      nL   = mean per month of legitimate claims; if 0 (any decision month whose quarter t-3..t-1 has no legitimate claim, t = 24 included),
+             nL = nL0_t [D21], the legitimate claims per month expected at the committed levers (at the first decision month
+             >= T_launch these differ from the SQ levers of month T_launch - 1, V = 0 [D23]); the same nL enters the rebate rule below:
+               nL0_t = PT0_t * #{h : h holds a real subscription in month t-1 (active or failed, counted in step 7 of month t-1)
+                       and taper(y_h) > 0}, [D21]
+               PT0_t = 1 if the payable test of model_type section 6 holds for month t's price and add-on, i.e. SB = 0: p_Rt <= capref_t;
+                       SB = 1: p_Rt + a_t <= capA_t (Tier G no-cap variants: PT0_t = 1); else PT0_t = 0. [D21]
+             This is the count of month t-1 subscribers with vc0_h,t = PT0_t * min(V*taper(y_h), (1 - copay)*p_Rt) > 0, the section 6
+             claim amount evaluated at the committed V (> 0) and month t's price (V > 0, copay <= 0.10 and p_Rt >= 100 make vc0 > 0 iff
+             PT0_t = 1 and taper(y_h) > 0). p_Rt and a_t are the arms the price and add-on bandits play in step 1 of month t; they are
+             set before this rule is evaluated (step 1 order: all vendor bandit draws in the fixed order of section 12, then the D03
+             fr rule, then the D03 rebate rule). nL0_t = 0 only when the price is not payable this quarter or no subscriber has
+             taper > 0; then vleg = 0 and Dloss = 0 as written. [D21]
+      cbar = mean claim amount over the quarter's claims; if none, cbar = min(V, (1 - copay)*p_R,t-1);
+      vleg = mean per month of legitimate voucher payments received; if 0, vleg = cbar*nL;
+      VPcum_{t-1}, PiCum_{t-1} as defined above; q_ver, q_reb (A84, A85), kc (A95), L the lever.
+    For arm a [D22] (replaces the iter_004 Gain, Pdet, Claw and Dloss; survival-weighted over the quarter's months i = 1, 2, 3):
+      nm = a*nF (misreported real claims per month), ng = floor(a*nE) (ghost claims per month), nf = nm + ng;
+      pa = 1 - 0.9^nf (probability that the month's audits find at least one fraudulent claim);
+      pv = [L >= 1] * (1 - (1 - q_ver)^ng) (verification of the new ghosts, in month i = L of the quarter);
+      S_1 = 1; S_{i+1} = S_i * (1 - pa) * (1 - pv*[i = L]) for i = 1, 2, 3 (S_i = probability of no detection before month i;
+        a detection in month i stops every payment from month i+1 and forfeits held claims); Pdet(a) = 1 - S_4;
+      Gm(a) = nm*cbar*(S_1 + S_2 + S_3) (misreports are paid monthly, no hold);
+      Gg(a) = ng*cbar*(S_1 + S_2 + S_3) if L = 0, else ng*cbar*(L*S_{L+1} + sum_{i = L+1..3} S_i) (held ghost claims of months 1..L are
+        released as one lump in month L+1 only if no detection occurred through month L; later months are paid in the month);
+      Gain(a) = Gm(a) + Gg(a);
+      frhat(a) = max(1, 0.10*nf) / max(30, 1.2*(nf + nL)) (unchanged);
+      Claw(a) = min(kc * 2 * frhat(a) * (VPcum_{t-1} + 3*cbar*nL + Gain(a)), max(0, PiCum_{t-1}));
+      nLexp = max(nL, PT0_t * b_up * NE_{t-1}), NE_{t-1} = number of households with taper(y_h) > 0 and n_h > 0 at step 7 of month
+        t-1, b_up ~ A107 (the vendor's take-up belief); vleg' = max(vleg, cbar*nLexp);
+      Dloss = min(36, 143 - t) * vleg' (the legitimate voucher business it EXPECTS at the committed levers, not the pre-commitment base);
+      EV(a) = Gain(a) - Pdet(a) * (Claw(a) + Dloss).  EV(0) = 0 (nf = 0 gives Gain = 0 and Pdet = 0).
+    With these rules a bust-out at L = 0 still pays when b_up is below about 1/36 or PiCum <= 0 with a small expected base (intended:
+    the fly-by-night pattern); at L >= 1 the gain is mostly held and forfeited (model_type A.1 D22).
+    The fr bandit's explore and arm uniforms are still drawn every decision (CRN) and ignored; its Q table is not used.
+    Rebate after commitment [D03]: at each decision month with t >= T_launch [D23] and V > 0 (not debarred, not exited) the rebate arm is
+    greedy (epsilon 0) on the score S(r) = 3*Q(r) - [r > 0]*PdetR*(ClawR + Dloss), Dloss as in the D22 rule above [D22], ties -> lower r,
+    with
+      PdetR = 1 - (1 - 0.10*q_reb)^(3*nL); frhatR = max(1, 0.10*q_reb*nL)/max(30, 1.2*nL);
+      ClawR = min(kc * 2 * frhatR * (VPcum_{t-1} + 3*cbar*nL), max(0, PiCum_{t-1})).
+    Its explore and arm uniforms are still drawn (CRN) and ignored; Q(r) is still updated with the quarter's reward for the played arm.
+    Before the first decision month t >= T_launch, or with V = 0, the rebate arm follows the epsilon-greedy rule below [D23].
+    Rebate of a debarred vendor [D21]: at each decision month with t >= T_launch [D23], V > 0 and the vendor debarred (not exited), the rebate arm
+    follows the same epsilon-greedy rule below (its explore and arm uniforms are used, not ignored; Q(r) updated as usual). A debarred
+    vendor files no claim and faces no further detection (one detection event per run, re-entry not modelled, A102), so S(r) has no
+    penalty term to apply and r_t is an ordinary discount on the household's RaaS OOP. fr_t = 0 (rule above). [D21]
+    Exit (absorbing): if t >= 36 and sum_{t-11..t} pi_R < 0, the vendor exits; all units deactivate, held claims are forfeited, RaaS modes
+    leave every choice set, and every subscriber is forced to review.
+    Debarment (absorbing, model_type section 6): after the first detected fraud or rebate, no voucher claim is paid or held; sales
+    continue; only CBc_t of the assessed clawback is collected; re-entry is not modelled.
+    Price cap: a claim is payable only while the payable test of model_type section 6 holds (SB = 0: p_Rt <= capref_t; SB = 1:
+    p_Rt + a_t <= capA_t).
+  bounded_rationality: |
+    Price, add-on and screening (and the rebate before commitment, with V = 0, or after debarment [D21]) are independent epsilon_greedy
+    bandits, all deciding
+    every 3 months: each independently picks a uniform random arm with prob 0.10, else argmax of its own Q table (ties -> lowest arm
+    value). After each quarter every table updates its played arm with the same reward: Q(a) <- Q(a) + 0.3*(mean monthly pi_R over the
+    quarter - Q(a)); all Q start at 0; the first quarter plays the initial arms. The fraud rate and the post-commitment rebate are set by
+    the myopic one-quarter expected-value rules above (A98 beliefs [D22]: it knows the audit rate, q_ver, q_reb and kc, values the
+    quarter month by month with survival and hold timing, takes debarment as the loss of up to 36 months of the legitimate voucher
+    revenue it expects at the committed levers (take-up belief b_up, A107), and ignores verification checks in its clawback sample
+    estimate). It does not anticipate the
+    leader. In SC_CAP_GAMING an exogenous rule inflates its months 21..23 price (model_type section 9).
+- name: home_care_agency
+  utility_fn: |-
+    Tier-1 follower k = 1..10, serving zone ceil(k/2). Monthly profit
+    pi_k,t = (p_kt - u^P_kt)*private billed hours_kt + sum over delivered accepted Medicaid hours
+             of (r_base_t + pr_t*(r_mcd_t - r_base_t) + pr_t*cpay_h,t + pr_t*gp_t - u0_kt) [E02, F07, G04] + (pr_t - pr_{t-1})*c_f_t*(1 - sco)*private billed hours_kt + IC_k,t - PadCB_k,t
+             - InflCB_k,t   [D10, D24, D32]
+    with u^M_kt = u0_kt - pr_{t-1}*c_f_t and u^P_kt = u0_kt - (1 - sco)*pr_{t-1}*c_f_t (net of the credit it expects on each kind of
+    hour), u0_kt = wbar_kt*(1 + beta_ben) + o_hr_k and wbar_kt = mean w_jt over its aides; IC_k,t = inflated credit received on phantom
+    private hours (model_type section 4B), InflCB_k,t = its billing clawback collected in t. pr_t = 1 whenever bs = 1, so the correction
+    term is 0; with sco = 0 and no inflation this is the iter_004 rule. c_f_t = 0 before T_launch [D23].
+    Actions (factored): markup m_kt in {0.05, 0.10, ..., 0.40} (price p_kt = u_kt*(1 + m_kt)); reported-overhead padding pad_k in
+    {0, 0.1, 0.2, 0.3} (from t=24; o_rep_k = o_hr_k*(1 + pad_k) enters the I_idx = 1 index through the median of reports; audited with
+    prob p_aud per filing, 2x clawback of the excess received, verified thereafter); capacity withholding wh_k in {0, 0.10, 0.20} (all
+    t; offers 140*(1 - wh_k) hours per aide, which lowers Sag_t and so raises the premium g_t, the agency wage bill per hour and, with a
+    lag, the index target); billing inflation bi_k in {0, 0.05, 0.10, 0.20} of credit-eligible private hours (active only while the
+    credit is paid on private hours: sco = 0, c_f_t > 0, t >= T_launch, not billing-verified; audited per quarter with p_aud, 2x
+    clawback of the inflated credit, verified thereafter; credited hours capped at need) [D32]. It pays w_jt >= max(F_t, MW*city_j) on
+    every delivered hour (withheld hours are not paid) and accepts household h's Medicaid request iff r_eff_t + pr_{t-1}*(cpay_h,t + gp_t) >= u0_kt*(1 + z_h), cpay_h,t = min(c_f_t*(1 + k*z_h), 8.00) [F07], gp_t = the rate-gap payment per agency Medicaid hour (model_type D.5: rg*[t >= T_launch]*[M_rcut_t < 1 or index suspended]*min(max(0, r_ref_t - r_mcd_t), 0.30*rbu_t); 0 whenever rg = 0) [G04],
+    r_eff_t = r_base_t + pr_{t-1}*(r_mcd_t - r_base_t), z_h = h's fixed case-cost factor (A105) scaling its gross unit cost [D10, D26, E03]
+    (k = 1 with the cap slack: identical to iter_005's test r_eff_t >= u^M_kt*(1 + z_h); k = 0: the flat-credit test). k = formal_hour_credit_case_cost_adjustment
+    scales the credit paid per agency Medicaid (and, with sco = 0, private) hour of h to cpay_h,t = min(c_f_t*(1 + k*z_h), 8.00) [E02, F07]; z_h is not charged in profit (A119). Billing of pooled shifts
+    follows model_type section 7.
+    [F09] pi_k,t above is the agency's cash profit (reported, model_type C.8). The reward that updates its bandits is the flat-credit margin pi^R_k,t: pi_k,t with pr_t*c_f_t in place of pr_t*cpay_h,t on every Medicaid hour (no k*z_h adjustment and no cap), which is iter_005's profit and restores B.12 E-RNG.
+    [G04] The rate-gap payment pr_t*gp_t per delivered agency Medicaid hour enters the cash profit and the bandit reward pi^R_k,t alike, as a flat per-hour rate component (no k and no z_h term), so B.12 E-RNG decoupling is preserved; with rg = 0 or outside activating months gp_t = 0 and the iter_007 profit, reward and acceptance test apply bitwise.
+    [H04] iter_009: wherever gp_t appears above (profit, acceptance test, bandit reward), the paid gap is gp^M_t of model_type E.5: gp_t when moe = 0, and min(gcut_t, max(0, 0.50*cut_t - cov_t)) + gidx_t when moe = 1 (the credit backfills at most half of the payer's per-hour base cut net of what the index supplement already covers; the index part is paid in full).
+  bounded_rationality: |
+    Four factored epsilon_greedy bandits (markup, padding, withholding and [D32] billing inflation, the last drawing from stream 23 and
+    updated only in quarters in which it was active in all three months), each eps 0.10, learning rate 0.3, quarterly, Q initialized to 0,
+    ties -> lowest arm value, all updated with the same reward = mean monthly pi^R_k over the quarter (the flat-credit margin of model_type C.8 [F09] plus the flat rate-gap payment of D.5 [G04], net of
+    clawbacks; not the cash profit pi_k); initial markup arm
+    from C_care (model_type section 4), initial padding and withholding arms 0; the padding bandit starts learning at t=24. Agencies do not
+    observe rivals' arms except through their own volume and the index, and expect last month's pro-rating pr_{t-1} to persist. In
+    SC_PAD30 the padding arm is forced to 0.3 until detection; in SC_BILL_INFLATE the inflation arm is forced to 0.10 until detection
+    [D32]; in SC_COLLUSION the two agencies of a zone play joint markup, padding, withholding and inflation arms on the zone's joint
+    profit [D31]. It does not anticipate audits beyond what its Q table has learned.
+- name: home_care_aide
+  utility_fn: |
+    Tier-2 follower j in the aide pool, sector s in {AGENCY, IP, GRAY, OUTSIDE}, monthly USD utility:
+      U_j(AGENCY) = (1 + beta_val_j)*w_jt*h_a*f_AG - c_km*dbar_j*20
+      U_j(IP)     = (1 + beta_val_j)*w_ip_jt*h_a*f_IP - c_km*dbar_j*20
+      U_j(GRAY)   = (p_gray_t - kappa_t)*h_a*f_G - pi_det_t*Pen_w - c_km*dbar_j*20
+      U_j(OUTSIDE)= o_jt*h_a,   o_jt = max(M_out_t*M_sp_t*o_raw_j, MW*city_j) [D08]
+    with kappa_t = kappa_G for t <= 23 (burn-in value) and kappa_G* for t >= 24 (0.5*kappa_G* from t=48 in SC_GRAY_PLATFORM); w_jt uses
+    the agency j would join (its current agency, or for a mover the zone agency with the higher wbar_kt, ties random). Utilization
+    f_s = aide j's own utilization last month if j is in sector s, else the mean utilization of sector s last month (0.8 at t=0 or if
+    the sector is empty); an agency aide's utilization is measured against 140 h, so withheld capacity lowers it, and an IP aide's against
+    140 h, so the SC_IP_OUTAGE capacity cut and fund rationing (bs = 0) lower it [D07, D10]. dbar_j = mean match distance last month
+    (8 km initially). A switching cost of 300 USD is subtracted from every s != current sector. Family IPs (model_type section 6) are
+    not pool members and make no sector choice.
+    Separation and entry: an aide in a care sector separates with monthly hazard
+      h_jt = min(0.5, h_base * nh_mult^[sector tenure < 12] * exp(-gamma_ret * (pay_s - o_jt)/o_jt)),
+    pay_s = w_jt, w_ip_jt or p_gray_t - kappa_t; OUTSIDE members leave the pool at h_avg. Entrants arrive at Poisson rate
+    E0*exp(gamma_ent*(relE_{t-ell} - relE_0)), relE = (wf*uf - of)/of on expected formal earnings, ell = ell_cert (A97) [D09], and pick
+    their first sector by the same logit without switching cost (model_type section 3A).
+  bounded_rationality: |
+    logit_quantal_response with inertia: each month with prob 0.15 (forced if own utilization < 0.25 for 2 consecutive months, and for all
+    aides at t=48 in SC_OUTSIDE) the aide re-chooses with P(s) = exp(lambda_a*U_j(s)/1000)/sum_s' exp(lambda_a*U_j(s')/1000),
+    lambda_a ~ A57; otherwise it keeps its sector. Expectations are adaptive (last month's utilization and prices). Quitting and entry
+    are reduced-form hazards, not optimizations: entry responds to expected formal earnings observed ell months earlier, not to
+    forecasts.
+- name: elder_household
+  utility_fn: |
+    Tier-2 follower h = 1..2000. Households with n_h > 0 choose a care mode a in {AG, AG_R, INF, INF_R, GRAY, MCD, NONE}.
+    R options require an active, non-exited vendor (and, for a new subscriber screened out by sc_t = 1, are infeasible; never when
+    SB = 1 and t >= T_launch [D13, D23]); INF options require fam_h = 1; MCD requires being past the eligibility start (trigger + D_mcd +
+    look-back penalty). Traits (model_type section 3): sd_h (can use IPs, A94), u_conv_h (A93), z_h (case-cost factor, A105) and g2_h
+    (SC_PLANNING propensity); the conversion indicator conv_h,t = [u_conv_h < min(0.95, phi_conv*(w_fip_h,t/22.63)^e_conv)] is
+    re-evaluated monthly and CV_h,t = fam_h*conv_h,t*sd_h [D05, D06, D26, D33, D34]. Below, CV_h means CV_h,t and A_h means the payer's
+    authorization A_h,t = M_auth_t*min(H_h,t, 200) [D27].
+    Monthly resources M_h = y_h/12 + (L_h + R_h)/120. Disposable care income D_h = max(0, y_h/12 - c_live) (A53).
+    U_h(a) = alpha_Q*Qexp_h(a) + ln(max(500, M_h - OOP_h(a) + FP_h*[a = MCD])) - theta_h*[R in a] - chi_fam*min(H_h,60)/60*[INF in a]
+             - chi_fam*fipx_h/60*[a = MCD] - 0.5*[a != a_h,t-1] - pi_det_t*Pen_h/M_h*[a = GRAY]
+    Family-IP terms [D05, D24, D33]: fipx_h = CV_h,t*min(A_h,t, 60)*M_ip_{t-1} (expected family-IP hours, 0 for non-converting
+      households; w_fip uses cF_t = (1 - sco)*c_f_t);
+      FP_h = w_fip_h,t-1*fipx_h (expected family pay; counted as resources in the utility only, never added to assets, A100); the burden
+      term mirrors INF (the same person gives the same hours).
+    Quality: Q(AG) = 1; Q(AG_R) = 1 - (1 - q_sub)*H_sub/H_h; Q(INF) = q_inf*min(H_h,60)/H_h; Q(INF_R) = (q_inf*min(H_hum,60)
+      + q_sub*H_sub)/H_h; Q(GRAY) = q_gray (A68); Q(NONE) = 0.
+      Qexp_h(a) = Q(a)*fill_h,t-1(a); fill = h's realized share of hours matched last month in mode a (1 if untried), except MCD:
+      Qexp_h(MCD) = (q_inf*fipx_h + fill_z,sd*(A_h - fipx_h))/H_h, fill_z,sd = delivered/authorized non-family Medicaid hours last month
+      of the zone's MCD households with the same sd_h (1 if none) [D05, D06]; for fipx_h = 0 this is the iter_003 rule restricted to h's
+      sd group.
+    Out-of-pocket: OOP(AG) = cs_h if pooled last month else p_kt*nv_h*max(l_h, m_min); OOP(AG_R) = same at H_hum + RaaS OOP;
+      OOP(INF) = 0; OOP(INF_R) = RaaS OOP; RaaS OOP = (1 - r_t)*(p_Rt + a_t - vc_h,t) if h would hold a voucher claim (vc_h,t > 0, not
+      debarred, V > 0, payable test passed), else (1 - r_t)*(p_Rt + a_t); OOP(GRAY) = p_gray_t*H_h;
+      OOP(MCD) = min(max(0, y_h/12 - PNA), r_ipb_t-1*(fipx_h + fill_z,sd*(A_h - fipx_h))) (expected capped contribution) [D01];
+      OOP(NONE) = 0. A payment lag does not change household OOP (the vendor fronts the voucher during a hold).
+    Realized contribution in MCD: contrib_h,t = min(max(0, y_h/12 - PNA), MB_h,t) (model_type section 6) [D01].
+    Feasibility: a != MCD is excluded if OOP(a) > D_h + L_h + R_h + 0.5*E_h*heq_h. MCD is always feasible once eligible.
+    Medicaid hours: an sd_h = 0 household is served by agencies only (steps 8a0 and 8a are skipped) [D06].
+    Payment waterfall: D_h, then L_h, then R_h, then E_h (haircut 0.5: 2 USD of E_h per USD paid; only if heq_h = 1).
+    Gray detection: a GRAY household with any matched hours is detected with prob pi_det_t; it pays Pen_h through the waterfall
+      (L, R, then E with haircut), bounded by its assets; any unpaid remainder is waived.
+    Gifting and Medicaid look-back: model_type section 6 (SC_PLANNING doubles the gifting propensity and widens the band for combos that
+    raise Medicaid's value [D34]). Estate planning: taxable base shrinks by eps_av*L_t/0.05 and the top-wealth domicile exit hazard is h_dom*(L_t/0.05), L_t = tau_t + s_t the combined levy in force (s_t = s only in payer-cut episodes of rg = 1 members) [H05] (from t = 12 in SC_AVOID); tau_t = 0 from t = 60 in SC_REPEAL [D11].
+    Agency choice within AG/AG_R: only the 2 agencies of h's zone; P(k) proportional to exp(-10*(p_kt - min p)/min p), min p over those 2.
+    The choice is sticky until review.
+  bounded_rationality: |
+    logit_quantal_response with status-quo inertia: each month with prob rho_h (A20), or forced on a need change, fill < 1 last month,
+    vendor exit, hardware failure, t = 24, t = T_launch if T_launch > 24 [D23], or (SC_GRAY_SHOCK, t = 48) loss of its gray aide, the
+    household re-chooses with
+    P(a) = exp(lambda_h*U_h(a))/sum over feasible a' of exp(lambda_h*U_h(a')), lambda_h ~ A19; otherwise it keeps a_h,t-1 if still
+    feasible (if not, it is forced to re-choose). Tech aversion theta_h (A17, A18) encodes privacy aversion, low tech tolerance,
+    cognitive decline and family gatekeeping (CH3). Expectations are adaptive (last month's fill, wage and IP capacity). The family-IP
+    conversion indicator conv_h,t (a fixed trait u_conv_h against a wage-elastic threshold [D33]) and the self-direction ability sd_h are
+    not optimizations; given them, the choice between
+    unpaid INF and paid family-IP care in MCD is made by the logit above. Pooling acceptance is a separate logit (section 7). Gifting is a
+    fixed propensity rule, not an optimization.
+- name: state_medicaid_payer
+  utility_fn: 'Follower of the planner and leader over agencies and households from t = 36 [H03, CH15]. Observes the committed policy x (including rg, moe
+    and s) at t = 24 and commits once, at t = 36, to omega = (M_rcut, o_susp) in Omega = {1.0, 0.9, 0.8, 0.7} x {none, 36, 60}: the agency base rate is
+    r_base_t = 45.24*(1 + d_r)^floor(t/12)*M_rcut for t >= 36 and the cost-plus index is suspended (r_mcd_t = r_base_t) for t >= o_susp. Objective (minimize):
+    V_P(x, omega) = (1 - f)*a(x, omega) + lambda*b(x, omega), with a = median over S_P of [MB36(x, omega, s) - MB36(x, SC_CENTRAL, s)], MB36 = sum_{t=36..143}
+    sum_h (MB_h,t - contrib_h,t)/(N_h*108) (base Medicaid outlay, federal plus state, USD per household-month; MB_h,t = r_base_t*AGM_h,t + r_ipb_t*(IP_h,t
+    + FIP_h,t)), and b = 100*median over S_P of [acc36(x, SC_CENTRAL, s) - acc36(x, omega, s)], acc36 = medicaid_access_rate over t = 36..143 (access points
+    lost); f = FMAP (A149), lambda = political penalty per access point (A148), both unsourced; only lambda'' = lambda/(1 - f) identifies the choice. The
+    care fund''s items (index supplement, credit, rate gap) are not in V_P because the payer does not pay them; that is the CH15 channel.'
+  bounded_rationality: 'Enumerated best response: BR(x; lambda'') = argmin over Omega of a + lambda''*b computed from the simulated per-run summaries of
+    the 12 option scenarios (perfect foresight of each option''s seed-median outcome, A152), ties to the higher M_rcut and then the later onset; one shot
+    at t = 36 with no re-optimization or repeated budgets, MoE treated as binding, rate-only menu without authorized-hour cuts (A151, A155; the hour-cut
+    alternative is reported off-menu from SC_AUTH_CUT and SC_AUTH_CUT95). Evaluated in analysis on the grid Lambda'' and at the exact break-evens; a BR
+    at M_rcut = 0.7 is menu-truncated. The payer simulated inside each run follows the scenario''s exogenous option; no best response feeds back into any
+    run.'
+invariants_to_assert:
+- '[SCOPE claims iter_009] [E09, F11, F13, G06, G10, H01, H13] Every CLAIM invariant of this file is evaluated in iter_009 as follows (this entry is not
+  itself a claim). Set map from iter_005 wording: R -> R9, R+ -> R9c+ (plus the rg = 1 members whose base is in R9c+), R_I1 -> R9c_I1 plus the rg = 1 members
+  with I_idx = 1, R_cf+ -> R9c_cf+ plus the rg = 1 members with c_f > 0 (model_type E.3). ''ranks in the top 25% of R'' -> rank(x, sc) <= 3 = floor(0.25*14),
+  rank over the 14 configurations of R9c with x substituted for base(x) (model_type E.3; median J, J_ref where no SQ run exists). Results of RG1 and RV9
+  members outside their executed scenarios are the reused results of RG-REUSE9 (E.3). Claim subject: a claim written for x_rec is evaluated for EVERY member
+  of R9 and reported per member on [DETAIL CLAIM-NN] lines; its claim-level verdict is the verdict at x_ref, where x_ref = x_rec(0.90) when Feas(0.90) (model_type
+  E.8, both seed sets) is non-empty and otherwise the pair {H1 = F30_I1_cf4_sc1_k1 (M04, rg 0), H2 = F30_I0_cf8_sc1_k1 (M15, rg 0)} (PASS iff both pass,
+  the line names which). Claims written for every member (CLAIM-12, CLAIM-24, CLAIM-38) are decided over all members in their scope; CLAIM-44 to CLAIM-50
+  name their own subjects. ''Most seeds'' means a strict majority (count >= floor(n/2) + 1) in CLAIM-38 and at least 75% of the seeds (count >= ceil(0.75*n))
+  in CLAIM-2, CLAIM-3, CLAIM-4 and CLAIM-19. A member with no exercising run for a conditional clause gets FAIL with the reason ''no exercising run''. J
+  is iter_008''s J (model_type D.3 and D.4 of iter_008, unchanged; J(SQ) = 1.00). Format: exactly one single-line claim-level anomaly per claim, beginning
+  ''[CLAIM-NN name] PASS: '' or ''[CLAIM-NN name] FAIL: '' (or, only for a claim marked not evaluable in iter_009, ''[CLAIM-NN name] N/A: '' with the reason;
+  CLAIM-12, CLAIM-38 and CLAIM-47 are never N/A); detail lines never begin with ''[CLAIM-''. A PASS line is written only when every clause was evaluated
+  on every member in scope with at least one seed, and never carries a zero count of the form ''in 0/N'' or ''for 0/N''. Thresholds, seeds and clauses are
+  those of the claim text; no claim is narrowed in scope.'
+- '[CLAIM-1 coverage gain] [D12] Under SC_CENTRAL (64 seeds), O1_alive(x_rec)/O1_alive(SQ) <= 0.95 in at least 80% of calibrated seeds (K4''s rule). If
+  K4 had to be dropped, this claim fails by construction and is reported as such; the same seed share on O1 is reported. [E09, H13] iter_009: evaluated
+  per member of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL
+  CLAIM-NN] lines.'
+- '[CLAIM-2 no burden shift] Under SC_CENTRAL (64 seeds), O3(x_rec) <= O3(SQ) + 0.005 in most seeds (O3''s care OOP includes capped contributions). [E09,
+  H13] iter_009: evaluated per member of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member
+  results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-3 fiscal ceiling] Under SC_CENTRAL (64 seeds), O2_pub(x_rec) - O2_pub(SQ) <= 150 USD per household-month in most seeds (O2_pub = public outlay,
+  including the rate-gap item RG_t, with the post-death outlay charge PD8pub of model_type D.4 and without the unmet-need shadow cost or the replacement
+  charge, model_type D.3 [G01, G02]; the 150 USD ceiling is an assumption). [E09, H13] iter_009: evaluated per member of R9 with the set and claim-subject
+  map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-4 robustness to CH2 and CH3] Under SC_CH2 and separately SC_CH3, J(x_rec) <= J(SQ) = 1.00 in most seeds (iter_008 J, unchanged in iter_009, model_type
+  D.3 [G01]) and x_rec ranks in the top 25% of R by median J. [E09, H13] iter_009: evaluated per member of R9 with the set and claim-subject map of the
+  [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-5 voucher incidence] [E09] Not evaluable in iter_009: V = 0 only (B.3): no voucher is paid, so pass-through is undefined. Reported as the single
+  line ''[CLAIM-5 voucher incidence] N/A: <reason>''. It enters no decision.'
+- '[CLAIM-6 gray leakage] [E09] Not evaluable in iter_009: the x16L F = 35 comparison set is retired (B.3; no F = 35 member). Reported as the single line
+  ''[CLAIM-6 gray leakage] N/A: <reason>''. It enters no decision.'
+- '[CLAIM-7 Medicaid access at the top floor] [E09] Not evaluable in iter_009: the Tier A1 top-floor combos are retired (B.3; no Tier A screen). Reported
+  as the single line ''[CLAIM-7 Medicaid access at the top floor] N/A: <reason>''. It enters no decision.'
+- '[CLAIM-8 pooling is material] Under SC_CENTRAL at x_rec, the medians of pooled_share >= 0.15 and pooled_saving_rate >= 0.05. [E09, H13] iter_009: evaluated
+  per member of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL
+  CLAIM-NN] lines.'
+- '[CLAIM-9 split frequency] Under SC_CENTRAL, split_rate <= 0.10 in every run. [E09, H13] iter_009: evaluated per member of R9 with the set and claim-subject
+  map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-10 earmark adequacy under estate shocks] [D10, D29] Under SC_ASSET and separately SC_AVOID (announcement at t=12), p25 FA(x_rec) >= 1.0 (the K3
+  quantile). Report the p10, p25 and median FA against the band [1.0, 1.5] and the general-revenue backstop sum G_t per household-month. CH1 predicts failure.
+  If tau*(x_rec) > 0, also report under SC_NO_BACKSTOP the median of min_t pr_t and the rationed IP-hour share. [E09, H13] iter_009: evaluated per member
+  of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL CLAIM-NN]
+  lines.'
+- '[CLAIM-11 gray-shock resilience] p90 over seeds of mean O1 over months 48..60 for x_rec in SC_GRAY_SHOCK <= 1.10 x the same statistic in SC_CENTRAL (seeds
+  101..116). [E09, H13] iter_009: evaluated per member of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level
+  anomaly line, per-member results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-12 no perverse mortality] [D01, F01, G01, G02, G03, H01, H13] Release blocker: no decision is sealed while it fails; it is enforced as a hard
+  gate (G12) on every member and is never relaxed, acknowledged or dropped in iter_009, and no numerical tolerance is added (owner decision, model_type
+  E.1 S1). Scope: EVERY member x of R9 (all 29 members: R8 minus F30_I1_cf2_sc1_k1 and F30_I0_cf2_sc1_k1, SQ, M16, the RG1 and the RV9 members included;
+  an RG1 or RV9 member''s SC_PANDEMIC and SC_CENTRAL results are its twin''s by RG-REUSE9) and EVERY seed s of S12 = the seeds of 101..116 calibrated in
+  both SC_CENTRAL and SC_PANDEMIC (if fewer than 8, UNTRUSTED: all 16 seeds). Clause: J_ref(x, SC_PANDEMIC, s) >= J_ref(x, SC_CENTRAL, s) in exact float64
+  (no tolerance), J_ref with the SC_CENTRAL SQ normalizers of seed s, computed with the D01 capped contributions and iter_008''s objective, unchanged in
+  iter_009: J of iter_008 model_type D.3 (O2 as a ratio to SQ''s O2, O2 with the unmet-need shadow cost at p_u0 = 45.24 and the informal replacement charge
+  at p_r = 23.18) and the paired_sc_central_same_seed_counterfactual post-death charge PD8 in O2 and dw8 in O4 (iter_008 model_type D.4). Each violation
+  is logged as [PERVERSE-MORTALITY] with its (seed, member), the O1-O4 decomposition, O2_pub, O2_shadow, O2_repl, the post-death O2 term, the O4 death term
+  and the P1/P2/P3/fallback month counts of its deaths. Per member: G12(x) PASS iff it has 0 violations over its n = |S12| seeds, written on a [DETAIL CLAIM-12]
+  line as ''violations K/n''. Claim-level: PASS iff every one of the 29 members passes, written ''members passing 29/29, violations 0 over 29 x n checks'';
+  otherwise FAIL listing each failing member and its violation count (iter_008: members passing 21/23, 2 violations, both in the cf2 members now removed).
+  Reported beside it and deciding nothing: the same check under the iter_007 objective J_007, the check at each (p_u, p_r) pair of iter_008 model_type D.3,
+  the same check on all 16 seeds 101..116 (G12 on seed set B, model_type E.8), the break-even price p_be12 per member and the [CLAIM-12 DECOMPOSITION] lines
+  (iter_008 model_type D.4).'
+- '[CLAIM-13 fraud containment] [E09] Not evaluable in iter_009: no V = 500 combo is run (B.3). Reported as the single line ''[CLAIM-13 fraud containment]
+  N/A: <reason>''. It enters no decision.'
+- '[CLAIM-15 vendor-exit resilience] [D15] In SC_CENTRAL at x_rec (64 seeds): for every run with a vendor exit, mean O1 over the 12 months after exit minus
+  mean O1 over the 12 months before exit <= 0.02. Report the exit rate; if no exit occurs, report "not exercised". [E09, H13] iter_009: evaluated per member
+  of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL CLAIM-NN]
+  lines.'
+- '[CLAIM-16 Medicaid cut] Under SC_MCD_CUT, x_rec has median medicaid_access_rate >= 0.90. [E09, H13] iter_009: evaluated per member of R9 with the set
+  and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-17 outside-option shock] Under SC_OUTSIDE, x_rec''s formal (AGENCY + IP) aide headcount at t = 60 is >= 0.90 x its SC_CENTRAL value at t = 60,
+  median over paired seeds. [E09, H13] iter_009: evaluated per member of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant;
+  one claim-level anomaly line, per-member results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-18 estate-shock robustness] Over seeds x {SC_ASSET, SC_AVOID}, the share of (seed, scenario) pairs with J_ref(x_rec) > J_ref(SQ) is <= 0.10. [E09,
+  H13] iter_009: evaluated per member of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member
+  results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-19 index suspension] Under SC_IDX_SUSPEND_CUT, x_rec has median medicaid_access_rate >= 0.90 (K1s), and under SC_IDX_SUSPEND J_ref(x_rec) <= J_ref(SQ)
+  in most seeds. Report the access path before and after t = 60 for x_rec and SQ. [E09, H13] iter_009: evaluated per member of R9 with the set and claim-subject
+  map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-20 padding containment] If I_idx(x_rec) = 1: under SC_PAD30 the median padded excess net of clawbacks at x_rec is <= 0.5 USD per household-month
+  and <= 10% of Sup; under SC_CENTRAL report the share of filings with each pad arm and the detection count. [E09, H13] iter_009: evaluated per member of
+  R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL CLAIM-NN]
+  lines.'
+- '[CLAIM-21 withholding] [D15] Under SC_CENTRAL (64 seeds), median over t = 24..143 of g_t at x_rec exceeds the same at SQ by <= 0.05; the share of post-commit
+  agency-quarters with wh > 0 at x_rec and SQ is reported. [E09, H13] iter_009: evaluated per member of R9 with the set and claim-subject map of the [SCOPE
+  claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-22 supply responds] [D15] At SQ in SC_CENTRAL (64 seeds), the Spearman correlation between sns and O1(SQ) is < 0. [E09, H13] iter_009: evaluated
+  per member of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL
+  CLAIM-NN] lines.'
+- '[CLAIM-23 churn stress] Under SC_CHURN_HIGH, x_rec has median medicaid_access_rate >= 0.90 and ranks in the top 25% of R. [E09, H13] iter_009: evaluated
+  per member of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL
+  CLAIM-NN] lines.'
+- '[CLAIM-24 earmark sizing] [D29, E04, F05, G08, H14] For every member y of R9+ (tau* > 0 after the B.6 de minimis rule; M16, the RG1 and the RV9 members
+  are not bisected and are outside this claim): the iter_008 D.7 bisection with its single evaluation at W(y) = iter_008 tau*(y) (model_type E.13, n_eval(y)
+  = 1) stopped with status IN-BAND, i.e. the realized p25 FA at tau* over S_B (Tier B, 64 seeds) lies in the interior acceptance band [1.15, 1.40] (no [K3-NOT-INTERIOR],
+  [K3-OUT-OF-BAND], [TAU-CAP] or [FA-JUMP] flag). Report per member W(y), tau_sh, tau*, P(tau*) with its bootstrap 90% CI, the iter_008 P(tau*) and whether
+  it was reproduced, the all-seed P, the K3 margin, the p10 and median FA and any [FA-NONMONOTONE] or [K3-CALIBRATION-SENSITIVE] flag. Fails for any member
+  that violates any of these. Claim-level verdict over all of R9+ (written ''members in band K/N''). The surcharge bisection of the RV9 members is reported
+  on [SURCHARGE BISECTION] lines and is outside this claim.'
+- '[CLAIM-25 gray clearing] At x_rec in SC_CENTRAL the median share of post-commit months with p_gray at the upper clip is <= 0.10, and at SQ the median
+  post-commit (t = 120..143) gray worker share lies within [s_tgt_min - 0.05, s_tgt_max + 0.05] of the scenario prior. [E09, H13] iter_009: evaluated per
+  member of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL
+  CLAIM-NN] lines.'
+- '[CLAIM-26 gray platform] Under SC_GRAY_PLATFORM, x_rec ranks in the top 25% of R by median J. [E09, H13] iter_009: evaluated per member of R9 with the
+  set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-27 IP outage] [D07] Under SC_IP_OUTAGE, x_rec has median medicaid_access_rate >= 0.90 over t = 24..143 and median medicaid_access_rate >= 0.75
+  over t = 48..56 (the outage and three recovery months). Report the monthly access path 44..60 for x_rec and SQ and the IP aide headcount at t = 47 and
+  t = 60. [E09, H13] iter_009: evaluated per member of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly
+  line, per-member results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-28 access is not family relabelling] [D05, D28] Under SC_CENTRAL (64 seeds), x_rec has median medicaid_access_rate (which now excludes family-IP
+  hours from numerator and denominator) >= 0.90, and median access_auth - medicaid_access_rate <= 0.05 (family relabelling and authorization effects add
+  at most 5 points). Report the family-IP share of delivered Medicaid hours at x_rec and SQ. [E09, H13] iter_009: evaluated per member of R9 with the set
+  and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-29 voucher edge without exploration] [E09] Not evaluable in iter_009: V = 0 only (B.3). Reported as the single line ''[CLAIM-29 voucher edge without
+  exploration] N/A: <reason>''. It enters no decision.'
+- '[CLAIM-30 no clawback windfall] [E09] Not evaluable in iter_009: no V > 0 member exists (B.3). Reported as the single line ''[CLAIM-30 no clawback windfall]
+  N/A: <reason>''. It enters no decision.'
+- '[CLAIM-31 spillover robustness] [D08] If F(x_rec) > 25: K4''s rule (O1_alive ratio <= 0.95) holds for x_rec in at least 80% of the calibrated SC_CENTRAL
+  seeds with e_sp >= 0.30. If F(x_rec) <= 25 the spillover is 0 by construction and the claim reports "not exercised". Report the median ext_t per household-month
+  at x_rec. [E09, H13] iter_009: evaluated per member of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level
+  anomaly line, per-member results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-32 entry robustness] [D09] K4''s rule holds for x_rec separately on the calibrated SC_CENTRAL seeds with gamma_ent <= 1.75 and on those with ell_cert
+  >= 3 (each subset >= 80% of seeds passing). Report the realized uf_t at x_rec and SQ. [E09, H13] iter_009: evaluated per member of R9 with the set and
+  claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-33 no-backstop and repeal] [D10, D11] If tau*(x_rec) > 0: under SC_NO_BACKSTOP and separately SC_REPEAL, x_rec has median medicaid_access_rate
+  >= 0.90 and median rationed IP hours <= 5% of authorized IP hours over t = 24..143. If tau*(x_rec) = 0, report "not exercised" and the ranks within R+.
+  Per run: authorized IP hours = sum over t = 24..143 and over households h in mode MCD in month t, past their eligibility start, with n_h > 0 and sd_h
+  = 1, of A_h (= the hours those households send to steps 8a0 and 8a, section 8); rationed IP hours = sum over t = 24..143 of rationed_t (model_type section
+  6 (ii)); an hour truncated in step 8a0 and again in step 8a counts twice, which can only overstate the ratio (conservative for the claim). [D21] [E09,
+  H13] iter_009: evaluated per member of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member
+  results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-34 no-efficacy robustness] [D14] Under SC_NO_EFFICACY, x_rec ranks in the top 25% of R by median J. [E09, H13] iter_009: evaluated per member
+  of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member results on [DETAIL CLAIM-NN]
+  lines.'
+- '[CLAIM-35 agency-only households] [D06] Under SC_CENTRAL at x_rec, median access_sd0 >= 0.80 (households unable to self-direct are still served). Report
+  access_sd0 and access_sd1 at x_rec and SQ. [E09, H13] iter_009: evaluated per member of R9 with the set and claim-subject map of the [SCOPE claims iter_009]
+  invariant; one claim-level anomaly line, per-member results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-36 ban does not cut reach] [E09] Not evaluable in iter_009: the CH10 screening-ban pairs are voucher pairs and are retired (B.3). Reported as
+  the single line ''[CLAIM-36 ban does not cut reach] N/A: <reason>''. It enters no decision.'
+- '[CLAIM-37 base-rate cut access curve] [D26] For x_rec and SQ (seeds 101..116), median medicaid_access_rate is non-increasing in the cut depth over SC_CENTRAL
+  (M_rcut = 1), SC_MCD_CUT (0.9) and SC_MCD_CUT20 (0.8), and x_rec has median medicaid_access_rate >= 0.80 in SC_MCD_CUT20. Report the curve, the agency
+  acceptance share by z_h decile and median sig_acc of seeds below 0.80. Fails if x_rec''s access at 0.8 is below 0.80 (a cliff, not a slope) or the curve
+  rises with the cut. [E09, H13] iter_009: evaluated per member of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level
+  anomaly line, per-member results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-38 no Goodhart on authorization] [D27, D28, F01, F03, G01, G02, G03, H01, H13] Release blocker: no decision is sealed while it fails; it is enforced
+  as a hard gate (G38) on every member and is never relaxed, acknowledged or dropped in iter_009. Scope: EVERY member x of R9 (all 29 members, SQ, M16,
+  the RG1 and the RV9 members included; an RG1 or RV9 member''s results in these scenarios are its twin''s by RG-REUSE9) in BOTH cut scenarios c in {SC_AUTH_CUT
+  (M_auth = 0.85 from t = 60), SC_AUTH_CUT95 (M_auth = 0.95 from t = 60)}; for each c, S38(c) = the seeds of 101..116 calibrated in both SC_CENTRAL and
+  c (if fewer than 8, UNTRUSTED: all 16 seeds), n_c = |S38(c)|. FOUR clauses are evaluated for every member, two per scenario c: (K1 clause) median over
+  S38(c) of medicaid_access_rate(x, c) <= median over S38(c) of medicaid_access_rate(x, SC_CENTRAL) + 0.005 (cutting authorizations cannot raise the K1
+  metric); (J clause) J_ref(x, c, s) >= J_ref(x, SC_CENTRAL, s) in most seeds, where ''most seeds'' means a strict majority: the count c_J of seeds s in
+  S38(c) meeting the inequality (exact float64, no tolerance) satisfies c_J >= floor(n_c/2) + 1; J_ref uses the SC_CENTRAL SQ normalizers of seed s and
+  iter_008''s objective, unchanged (iter_008 model_type D.3: O2 ratio to SQ, shadow price p_u0 = 45.24, replacement charge p_r = 23.18; iter_008 D.4 paired
+  post-death rule). G38(x) PASS iff all four clauses pass for x; a [DETAIL CLAIM-38] line per member gives, per scenario, the K1-clause difference and the
+  J-clause count as ''c_J/n_c''. Claim-level: PASS iff all 29 members pass all four clauses, written ''SC_AUTH_CUT: K1 clause 29/29 members, J clause 29/29
+  members; SC_AUTH_CUT95: K1 clause 29/29 members, J clause 29/29 members''; otherwise FAIL with the count of members failing each clause in each scenario
+  and their ids (iter_008: K1 clause 23/23 and J clause 23/23 in each scenario). Report access_auth in all three scenarios (which may rise), the iter_008
+  model_type D.11 J decomposition, the CH11 result and, deciding nothing: the J clauses under J_007, at each (p_u, p_r) pair of iter_008 model_type D.3
+  and on all 16 seeds 101..116 as a paired sign count (red team iter_007 finding 4), and the break-even price p_be38 per member and scenario.'
+- '[CLAIM-39 vendor debarment is belief-driven, not an artefact] [E09] Not evaluable in iter_009: no V > 0 combo is run (B.3). Reported as the single line
+  ''[CLAIM-39 vendor debarment is belief-driven, not an artefact] N/A: <reason>''. It enters no decision.'
+- '[CLAIM-40 credit scope] [E09] Not evaluable in iter_009: the sco-flipped A1 pairs are retired (B.3; every R7 member with c_f > 0 has sco = 1). Reported
+  as the single line ''[CLAIM-40 credit scope] N/A: <reason>''. It enters no decision.'
+- '[CLAIM-41 billing inflation contained] [E09] Not evaluable in iter_009: SC_BILL_INFLATE is retired (no R7 member has sco = 0 with c_f > 0; B.3). Reported
+  as the single line ''[CLAIM-41 billing inflation contained] N/A: <reason>''. It enters no decision.'
+- '[CLAIM-42 collusion robustness] [D31] Under SC_COLLUSION (R_cf+, seeds 101..116), x_rec (if c_f(x_rec) > 0; else the best R_cf+ member) ranks in the
+  top 25% of R_cf+ by median J_ref, and its median J_ref rises by <= 0.02 over SC_CENTRAL. Report the zone-joint arm shares and agency price against SC_CENTRAL.
+  Not exercised if R_cf+ is empty. [E09, H13] iter_009: evaluated per member of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant;
+  one claim-level anomaly line, per-member results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-43 strategic planning] [D34] Under SC_PLANNING (R, seeds 101..116), x_rec has median medicaid_access_rate >= 0.90 and median O2_pub(x_rec) - O2_pub(x_rec,
+  SC_CENTRAL) <= 10 USD per household-month (fiscal reading, O2_pub of model_type D.3 [G01, G02]) (planning gifts shift cost to Medicaid without breaking
+  access or the fiscal ranking); x_rec ranks in the top 25% of R by median J. Report extra gifts, look-back penalty months and MedRec at x_rec and SQ. [E09,
+  H13] iter_009: evaluated per member of R9 with the set and claim-subject map of the [SCOPE claims iter_009] invariant; one claim-level anomaly line, per-member
+  results on [DETAIL CLAIM-NN] lines.'
+- '[CLAIM-44 launch reserve] [D23, F10, F12, CH12] Subject: M16 = F30_I1_cf4_sc1_k1_rm2 (H1 with Rm = 2 months of projected outlay, tau = tau*(M04), model_type
+  C.9) against M04 = F30_I1_cf4_sc1_k1 (H1, Rm = 0) under SC_NO_BACKSTOP, on S_NB = the seeds of 101..116 calibrated in SC_CENTRAL (all 16 if UNTRUSTED).
+  minpr(x, s) = min over t = 24..143 of pr_t (pr_t = 1 in fill months). PASS iff (i) minpr(M16, s) > 0 in every seed s of S_NB and (ii) the median over
+  S_NB of minpr(M16) >= the median over S_NB of minpr(M04). Report per seed T_launch, FT = T_launch - 24, Res, Ohat(M04), minpr of both, the number of months
+  with pr_t < 1 over t = 24..143 and over t = 24..60, the median over seeds of min over t = 24..60 of pr_t (the red team''s measure, target 1), median medicaid_access_rate
+  over t = 24..59 and 24..143 for both, and the paired J_ref(M16) - J_ref(M04) in SC_NO_BACKSTOP and in SC_CENTRAL. If M16 is not in R9c+ (tau*(M04) = 0)
+  the claim FAILs with the reason ''no exercising run''. This claim is not a feasibility gate; M16 passes or fails Feas(theta) like every member (model_type
+  C.10).'
+- '[CLAIM-45 case-cost credit lifts agency-only access] [E02, E03, E05, E11, F07, F08, F09, CH13] (a) For each twin pair (y, TW(y)), y in {M04, M05, M15},
+  under SC_MCD_CUT (seeds 101..116): the paired median of access_sd0(y) - access_sd0(TW(y)) is >= 0 and the absolute top-minus-bottom z_h decile gap in
+  agency acceptance share for y is <= that of TW(y): abs(g(y)) <= abs(g(TW(y))), where g = (acceptance share of the top z_h decile) - (acceptance share
+  of the bottom z_h decile), computed as in iter_006 (negative when costly cases are refused more often), so a narrower disparity passes whatever its sign;
+  (b) under SC_MCD_CUT_SIG20 (sig_acc = 0.20, seeds 101..116), at least one member of R9c_cf+ (all k = 1) has median access_sd0 >= 0.80. PASS iff (a) holds
+  for all 3 pairs and (b) holds. The signed gaps are reported beside the absolute ones. Credits are the capped cpay of model_type C.8. A FAIL of (b) supports
+  CH13 (the credit cannot lift agency-only access to 0.80 at any c_f under a 10% base-rate cut). Reported overall and by sig_acc tercile; conditional on
+  the unsourced A105 range (Gate 1.5 note 52).'
+- '[CLAIM-46 case-cost credit outlay] [E02, F07, Gate 1.5 notes 53 and 63] For each twin pair (y, TW(y)), y in {M04, M05, M15}, under SC_CENTRAL (seeds
+  101..116, paired), with the capped credit cpay_h,t = min(c_f_t*(1 + k*z_h), 8.00) of model_type C.8: (i) the median of Credit(y)/Credit(TW(y)) over household-months
+  summed per run lies in [0.95, 1.05] (the k = 1 outlay is computed, not assumed, and stays within 5% of the flat-credit outlay); (ii) the maximum realized
+  paid credit per agency hour is <= 8.00 USD in every run of y. Report the ratio, the credited-hour weighted mean of cpay/c_f, the share of credited agency
+  hours at the 8.00 USD/h cap and the maximum paid credit (iter_006, uncapped: 9.552 USD/h for M15). For M15 (c_f = 8) the cap makes the adjustment one-sided,
+  so the ratio is expected near 1 - sig_acc/4 (a forecast, not a rule). Fails for any pair outside the band or any run above the cap.'
+- '[CLAIM-47 feasible policy exists] [F13, G09, H06, H08, H09] Release blocker: no decision is sealed while it fails; it is the mechanical form of the project
+  owner''s rule ''if no policy passes all gates, leave the iteration unsealed'' (model_type E.1 S8, E.9), and it is never relaxed, acknowledged or dropped
+  in iter_009. Clause: Feas(0.90) over R9 is non-empty and [INVALID-INVARIANTS] is absent, where Feas(0.90) = the members of R9 passing K1(0.90) (a and
+  b), K1s, K2, K3, K3s, K4 (seed count c4 >= ceil(0.80*n) + 2), K5, K6, K7, K8 (K8a >= 0.80, K8b >= 0.80, K8c >= 0.75), G12 and G38 on seed set A (S_B for
+  SC_CENTRAL gates, the calibrated scenario seeds for scenario gates) AND on seed set B (all 64 SC_CENTRAL seeds, all 16 scenario seeds), model_type E.8,
+  with no [CODE] failure in any run of the member (for an RG1 or RV9 member, its executed runs and its twin''s reused runs). PASS line: ''feasible members
+  K/29 at theta = 0.90 on both seed sets: <ids>; x_rec(0.90) = <id>''. FAIL line: ''feasible members 0/29 at theta = 0.90 on both seed sets'', then for
+  each gate and seed set the number of members failing it and for each member its failing gates on A and on B (the [INFEASIBILITY BOUNDARY] line has the
+  margins). The K1 threshold sweep (theta in {0.85, 0.875, 0.925}), the K4 bootstrap CIs and the [STRESS READING K1s/K8c] line are reported and do not decide
+  this claim. Pre-registered expectation (model_type E.9 (a)): FAIL through K4 on both seed sets.'
+- '[CLAIM-48 rate-gap credit restores access under the payer''s rate cut] [G04, H04, H05, CH15] Subject: each rg = 1 member x of R9 (RG1 = M17-M23 and RV9
+  = M24-M31) against base(x), seeds of 101..116 calibrated in the scenario used (all 16 if UNTRUSTED), paired by seed. Scenario of clause (i): SC_IDX_SUSPEND_CUT
+  for I_idx = 1 members; SC_MCD_CUT for I_idx = 0 members (their SC_IDX_SUSPEND_CUT results are their SC_MCD_CUT results). (i) the paired median of medicaid_access_rate(x)
+  - medicaid_access_rate(base(x)) is >= 0 and the paired median of access_sd0(x) - access_sd0(base(x)) is >= 0; (ii) in every executed run of x, every month''s
+  paid gap gp^M_t equals model_type E.5 applied to iter_008 D.5''s gp_t = rg*[t >= T_launch]*[M_rcut_t < 1 or index suspended]*min(max(0, r_ref_t - r_mcd_t),
+  0.30*rbu_t) within 1e-9, r_mcd_t + gp^M_t <= r_ref_t + 1e-9, and for moe = 1 the credit''s cut part is <= max(0, 0.50*cut_t - cov_t) + 1e-12; (iii) every
+  reused result of x equals its source run (V7-V13 bitwise). PASS iff (i) holds for all 15 members and (ii) and (iii) hold. Report per member, beside each
+  clause, the K1s and K8c values and margins of x and base(x), K8a and K8b, the median gp^M_t over active months, the share of active agency Medicaid hours
+  at the 0.30*rbu_t cap, RG, SupCut and RevS per household-month, p25 FA and the backstop sum G_t per household-month in each executed activating scenario,
+  the transfer ratio TR and the paired J(x) - J(base(x)) with its 90% CI. A PASS says the lever restores access under an exogenous cut; the payer''s response
+  is CLAIM-49 and CLAIM-50. It is a reporting claim outside the seal condition (the seal reads CLAIM-12, CLAIM-38 and CLAIM-47) and enters no gate.'
+- '[CLAIM-49 payer response to the funded credit] [H03, H05, CH15] Subject: each y in Y9 = {M06, M07, M08, M15} and its funded variant y^F (M24, M26, M28,
+  M30), seeds S_P (model_type E.4), every lambda'' in Lambda'' = {0, 0.1, 0.25, 0.5, 1, 2, 5, 10, 25}. (i) The credit does not tighten the payer''s choice:
+  M_rcut(BR(y^F; lambda'')) >= M_rcut(BR(y; lambda'')), and if they are equal the onset of BR(y^F; lambda'') is not earlier (order none > 60 > 36). (ii)
+  The credit''s protection survives the payer''s response: in the scenario of BR(y^F; lambda'') the median medicaid_access_rate is >= 0.90, the median access_sd0
+  is >= 0.75 and the p25 FA is >= 1.0, each on seed sets A and B (model_type E.8). PASS iff (i) and (ii) hold for all 4 x 9 pairs (y, lambda''). A FAIL
+  of (i) supports CH15 (the backfill deepens or advances the payer''s cut). Report per pair the BRs of y, y^g, y^F and y^M, the exact break-evens lambda''_k,
+  lambda at f in {0.50, 0.65}, the number of menu-truncated BRs (M_rcut = 0.7) and whether the payer would go to M_rcut = 0.6 (SC_IDX_SUSPEND36_CUT40),
+  and the exogenous comparison (K1s, K8c and p25 FA in SC_IDX_SUSPEND_CUT against the same statistics at BR(y^F; lambda'')). A pair whose two BRs are both
+  menu-truncated is counted and named on the line; the claim is no evidence about cuts deeper than 0.7. It is a reporting claim outside the seal condition
+  and enters no gate.'
+- '[CLAIM-50 MoE restores the payer''s cost of cutting] [H04, CH15, CH17] Subject: each y in Y9 with its variants y^F and y^M (M25, M27, M29, M31), seeds
+  S_P, every lambda'' in Lambda''. (i) M_rcut(BR(y^M; lambda'')) >= M_rcut(BR(y^F; lambda'')) for every (y, lambda''); (ii) strictly greater for at least
+  one (y, lambda''); (iii) the median acc36 at BR(y^M; lambda'') is >= the median acc36 at BR(y; lambda'') - 0.005 for every (y, lambda'') (the MoE credit
+  leaves Medicaid access at the payer''s chosen option no lower than with no credit). PASS iff (i), (ii) and (iii) hold. Report per pair TR_mech, the counterfactual
+  TR, TR_state at f in {0.50, 0.65}, the withheld credit per household-month, BR_ext over the menu plus SC_AUTH_CUT and SC_AUTH_CUT95 (hour-cut substitution
+  proxy, CH17) and the K1s and K8c values of y^M against y^F. It is a reporting claim outside the seal condition and enters no gate.'
+- '[CODE H1 fidelity] The 431 tract medians used for income have median within 1 USD of 80938 and p90 within 1 USD of 131198; no tract with null median_hh_income_65plus_usd
+  is used. The Seattle flag selects exactly 177 tracts.'
+- '[CODE H3 and P4 fidelity] Pooled over all aides and entrants of the run''s seed block, b_j has min >= 19.32, max <= 25.82 and median in [23.08, 23.28];
+  no b_j or ipw_j changes after creation; every ipw_j is in [22.63, 27.44].'
+- '[CODE hard constants] r_base_0 = 45.24, r_ipb_0 = 39.64, MW = 21.30, b_med = 23.18 and the occupation medians 18.82, 21.26, 25.00 are used exactly; r_base_t
+  = 45.24*(1+d_r)^floor(t/12)*M_rcut_t and r_ipb_t = 39.64*(1+d_r)^floor(t/12) within 1e-9. No model quantity is computed from H11, H12, H13 or P13 [D18].
+  The A80 SC_CENTRAL range contains [0.027, 0.030] (H10). [D26, D27, D40, H02] M_rcut_t is in {1, 0.9, 0.8, 0.7, 0.6} (0.9 only in SC_MCD_CUT, SC_IDX_SUSPEND_CUT,
+  SC_IDX_SUSPEND36_CUT and SC_MCD_CUT_SIG20; 0.8 only in SC_MCD_CUT20, SC_IDX_SUSPEND_CUT20 and SC_IDX_SUSPEND36_CUT20; 0.7 only in SC_MCD_CUT30, SC_IDX_SUSPEND_CUT30
+  and SC_IDX_SUSPEND36_CUT30; 0.6 only in SC_IDX_SUSPEND36_CUT40; each for t >= 36), and the index is suspended exactly for t >= 60 in SC_IDX_SUSPEND, SC_IDX_SUSPEND_CUT,
+  SC_IDX_SUSPEND_CUT20 and SC_IDX_SUSPEND_CUT30 and for t >= 36 in the five SC_IDX_SUSPEND36 scenarios, never otherwise; [E14] sig_acc equals its LHS draw
+  except sig_acc = 0.20 in SC_MCD_CUT_SIG20 and 0 in SC_SIG0_CHECK and M_auth_t is in {1, 0.85, 0.95} (0.85 only in SC_AUTH_CUT and 0.95 only in SC_AUTH_CUT95
+  [F03], each for t >= 60); no quantity is computed from P14-P18 except as stated in model_type section 2. [F01] p_u,t = 45.24*(1 + d_r)^floor(t/12) within
+  1e-9 (no M_rcut factor); [F07] the credit cap is 8.00 exactly; [F06] the K8 floors are 0.80 (K8a), 0.80 (K8b) and 0.75 (K8c) exactly; [F05] the bisection
+  target is 1.25 and its band [1.15, 1.40] exactly. [G02] p_r = 23.18 exactly (no drift, no M_rcut factor); [G04] rbu_t = 45.24*(1 + d_r)^floor(t/12) within
+  1e-9 (computed directly) and the rate-gap cap GC_t = 0.30*rbu_t exactly; [G01] the O2 normalizer floor is 1.0 USD exactly; [H14] the tau bisection evaluates
+  exactly 1 point per member of R9+; [H07] the surcharge bisection evaluates at most 2 points per RV9 member with band [1.03, 1.25] and grid step 1e-5;
+  [H04] TRcap = 0.50 exactly; [H05] tau + s <= 0.05 for every run.'
+- '[CODE H4 calibration] At t=0 the synthetic wealth top-10% share of sum(max(W,0)) is in [0.674, 0.704] and the bottom-50% share of sum(W) is in [0.013,
+  0.033].'
+- '[CODE prior sampling] [D19] C_care in [63333.33, 172500], p_R0 in [50, 1000], every s_h in [0, 0.9], s_tgt in its scenario range. On 1e5 auxiliary stratified
+  draws: C_care median and p90 within 1% of 102960 and 113000; p_R0 median and p90 within 2% of 250 and 450; s_h median and p90 within 0.01 of 0.22 and
+  0.40. Every A78-A85 and A93-A96 draw is within its stated range (phi_conv in [0.25, 0.75], sdir in [0.525, 0.90], kc in [0, 0.4804], e_sp in [0, 0.5928]);
+  ell_cert is in {1, 2, 3, 4} with exactly 4 seeds per value in each 16-seed block; every iter_003 LHS quantity of each seed (D_mcd included) equals its
+  iter_003 value (append-only LHS). [D37] sig_acc in [0, 0.20], e_conv in [0, 1.5], b_up in [0.02, 0.20], s_pub in [0.25, 0.65], each with exactly one seed
+  per stratum of 16 in each block; every iter_004 LHS quantity of each seed (ell_cert included) equals its iter_004 value.'
+- '[CODE lever discipline] [D13, D25, E01, E10, F10, F11, G06, H01, H05] For t < 24 the levers equal SQ = (V 0, tau 0, F 20, I_idx 0, c_f 0, sco 0, k 0,
+  L 0, cap 2.0, SB 0, Rm 0, rg 0, moe 0, s 0). tau equals the run''s value for t >= 24 and every other lever equals the run''s member for t >= T_launch,
+  with T_launch = 24 whenever Rm = 0 and T_launch in 24..60 by the iter_007 C.9 rule whenever Rm = 2; constant and within world-state bounds; V = 0, L =
+  0, cap = 2.0 and SB = 0 in every run; Rm = 0 in every run except M16''s runs, where Rm = 2; F in {20, 30}; I_idx, sco, k, rg and moe are exactly 0 or
+  1; sco = 0 and k = 0 when c_f = 0; sco = 1 and k = 1 for every policy member with c_f > 0; k = 0 with c_f > 0 only in a Tier T twin (flag twin = 1, never
+  leader-selectable); rg = 1 only in the runs of the 15 rg = 1 members (RG1 and RV9; executed in Tiers G, K, P, Q, S and V7-V13; never in a twin, Tier A0,
+  A0c, B, B16, C, E, F, H or T run); moe = 1 only in the runs of M25, M27, M29 and M31; s > 0 only in RV9 runs, with tau + s <= 0.05; an rg = 1 run''s other
+  levers equal its twin''s, tau included; every policy run''s lever vector is one of the 29 members of R9 (an RV9 member at the evaluated s_k in Tier S
+  and at s* in every other tier); tau is in [0, 0.05], equals 0 in Tier A0 and in a member''s Tier B evaluation equals that evaluation''s point; M16''s
+  tau equals tau*(M04) in every run; in Tiers C, E, G, H, K, P, Q, S, T, F and V tau equals tau*(y) of the member (RG1 and RV9: of its twin; V1-V4: SQ,
+  tau* = 0); in SC_REPEAL tau_t = 0 for t >= 60.'
+- '[CODE hours conservation] [D05] For every household-month with n > 0: |delivered human hours + H_sub + physical unmet - (H_h + H_induced)| <= 1e-6, every
+  term >= -1e-9, and delivered human hours = agency + pool-IP + family-IP + GRAY + informal hours; a converting household in MCD has informal hours 0.'
+- '[CODE capacity and floors] [D07] Every IP aide-month has assigned hours <= 140*M_ip_t + 1e-6, every GRAY aide-month <= 140 + 1e-6 and every AGENCY aide-month
+  <= 140*(1 - wh_k,t) + 1e-6; Sag_t equals the offered capacity. Every AGENCY hour has wage >= max(F_t, MW*city_j) - 1e-9; every IP hour has wage >= max(F_t,
+  MW*city_j, ipw_j + c_f_t) - 1e-9 and tu_jt >= -1e-9; every family-IP hour has wage w_fip = max(F_t, MW*city_h, 22.63 + cF_t), cF_t = (1 - sco)*c_f_t,
+  within 1e-9 [D24]; every o_jt >= MW*city_j - 1e-9. p_gray_t is in [18.544, 55.632]. kappa is constant for t >= 24 and equals mean(kappa_18..kappa_23),
+  except 0.5x that value for t >= 48 in SC_GRAY_PLATFORM.'
+- '[CODE family IP and self-direction] [D05, D06] u_conv and u_sd are drawn from stream [seed, 21] in creation order, two per created household; [D26, D34]
+  u_acc and u_gift2 are drawn from stream [seed, 22] in the same order, two per created household, in every run; [D33] conv_h,t = [u_conv_h < min(0.95,
+  phi_conv*(w_fip_h,t/22.63)^e_conv)] within float equality of the threshold, re-evaluated each month, and equals the iter_004 trait whenever w_fip_h,t
+  = 22.63 or e_conv = 0; fip_h,t > 0 only if CV_h,t = 1, h is past its eligibility start, n_h > 0 and a_h,t = MCD; fip_h,t <= min(A_h,t, 60)*M_ip_t + 1e-9
+  (= that value when bs = 1); no household with sd_h = 0 receives pool-IP or family-IP hours; family IPs are not aide-pool members; FamPay never enters
+  L_h, R_h or E_h. [D27] A_h,t = M_auth_t*min(H_h,t, 200) within 1e-9 and An_h,t = min(H_h,t, 200).'
+- '[CODE aide pool and entry] [D08, D09] For every t: |P_{t+1}| = |P_t| - separations_t - gray_removed_t + E_t; every h_jt is in [0, 0.5]; h_base > 0 and
+  the t=0 mean hazard over the N_a0 aides equals h_avg within 1e-9; E_t >= 0 is the Poisson inverse CDF of lambda_t = E0*exp(gamma_ent*(relE_{t-ell_cert}
+  - relE_0)) at u_t (relE_s = relE_0 for s <= 0); uf_t in [0, 1]; no person id is reused; a separated person never reappears; N_a0 = ceil(sns*sum_{n>0}
+  H_h*(1 + slack)/(0.8*140)). M_sp_t = 1 for t < 36 or F_t <= 25 and = 1 + e_sp*(F_t - 25)/25 otherwise, within 1e-12; ext_t >= -1e-9.'
+- '[CODE Medicaid rate rule] [D10, D23] If I_idx = 0, t < T_launch or the index is suspended: r_mcd_t = r_base_t. Otherwise r_mcd_t = max(r_base_t, r_idx_q)
+  with r_idx_q = min((1+beta_ben)*max(F, 23.18*(1+gbar_q)) + o_rep_med_q, 1.05*r_mcd_{t_q-12}) for the latest update month t_q <= t, within 1e-9; the same
+  holds for r_mcd_true_t with o_hr_med; ex_t = r_mcd_t - r_mcd_true_t >= -1e-9. [E03] No Medicaid request of household h is accepted by an agency with r_eff_t
+  + pr_{t-1}*cpay_h,t < u0_kt*(1 + z_h), r_eff_t = r_base_t + pr_{t-1}*(r_mcd_t - r_base_t), and every request of h refused by both zone agencies had r_eff_t
+  + pr_{t-1}*cpay_h,t < u0_kt*(1 + z_h) for each (or no capacity). [F07] cpay_h,t = min(c_f_t*(1 + k*z_h), 8.00) within 1e-12; with k = 1 and c_f_t*(1 +
+  z_h) <= 8 the test equals r_eff_t >= u^M_kt*(1 + z_h) within 1e-9 for every (h, k, t) (iter_005''s D26 test). [G04] rbu_t = 45.24*(1 + d_r)^floor(t/12);
+  for I_idx = 1 the shadow index r_sh_q = min(core_q + o_rep_med_q, 1.05*r_ref_{t_q - 12}) is updated at every index update month t_q >= 24 whether or not
+  the index is suspended, with the same core_q and o_rep_med_q as r_idx_q, within 1e-9; r_ref_t = rbu_t if I_idx = 0, t < T_launch or no r_sh_q exists,
+  else max(rbu_t, r_sh_q) within 1e-9; r_ref_t >= r_mcd_t - 1e-9 in every month; r_ref_t = r_mcd_t exactly in every month of every scenario without a cut
+  or suspension; gp_t = rg*[t >= T_launch]*[M_rcut_t < 1 or the index is suspended]*min(max(0, r_ref_t - r_mcd_t), 0.30*rbu_t) within 1e-12, and gp_t =
+  0.0 exactly when rg = 0 or the bracket is 0; no Medicaid request of h is accepted by an agency with r_eff_t + pr_{t-1}*(cpay_h,t + gp_t) < u0_kt*(1 +
+  z_h), and every request refused by both zone agencies had r_eff_t + pr_{t-1}*(cpay_h,t + gp_t) < u0_kt*(1 + z_h) for each (or no capacity). [H04] cut_t
+  = max(0, rbu_t - r_base_t), cov_t = min(cut_t, max(0, r_mcd_t - r_base_t)), gcut_t = min(gp_t, max(0, rbu_t - r_mcd_t)), gidx_t = gp_t - gcut_t, al_t
+  = max(0, 0.50*cut_t - cov_t) and gp^M_t = gp_t (moe = 0) or min(gcut_t, al_t) + gidx_t (moe = 1), within 1e-12; 0 <= gp^M_t <= gp_t; the acceptance test,
+  payment, reward and profit use gp^M_t in place of gp_t, and with moe = 0 every iter_008 expression is used unchanged.'
+- '[CODE cost reports] o_rep_k,q = o_hr_k*(1 + pad_k,q) with pad in {0, 0.1, 0.2, 0.3}, and = o_hr_k for a verified agency or a filing detected this quarter;
+  every detection has pad > 0; PadCB_k equals exactly 2 x the excess k received from t = 24 to t_q - 1; each agency is detected at most once; in SC_PAD30
+  every unverified filing has pad = 0.3.'
+- '[CODE fund and earmark] [D10, D11] For all t: |Fund_{t+1} - (Fund_t + Rev_t + G_t - Vout_t - Sup_t - Credit_t)| <= 1e-6, Fund_t >= -1e-6, G_t >= 0; G_t
+  = 0 and pr_t in [0, 1] whenever bs = 0, pr_t = 1 whenever bs = 1 or t <= 23; with bs = 0 the fund cost of assigned IP hours in month t is <= Fund_t +
+  Rev_t + 1e-6 and Fund_{t+1} = B''_t - pr_t*D''_t within 1e-6. Rev_t = 0 whenever tau_t = 0. Rev_t <= tau_t * sum over deaths of max(0, X''_h - Ex) + 1e-6.
+  MedRec_h <= MO_h + 1e-6. [D24, D32, E02, F07] Credit_t = pr_t*sum_h cpay_h,t*((1 - sco)*CPH_h,t + AGM_h,t) + c_f_t*IP_t + cF_t*FIP_t - InflCB_t within
+  1e-6 with cpay_h,t = min(c_f_t*(1 + k*z_h), 8.00); every paid agency credit per hour lies in [c_f_t*(1 - sig_acc), min(c_f_t*(1 + sig_acc), 8.00)] when
+  k = 1, equals c_f_t when k = 0 and never exceeds 8.00 USD; pool-IP and family-IP hours are credited at the flat c_f_t and cF_t. O2 never includes Rev
+  or MedRec. [E04] In a Tier A0 run, ShFA_s(tau'') is computed from FundOut_s, S1_s and S2_s by the B.6 closed form within 1e-9 relative; tau*(y) is the
+  point of y''s bisection trace chosen by the model_type C.6 acceptance or fallback rule [F05] (or 0 by de minimis); tau*(M16) = tau*(M04). [D23, F10] T_launch
+  = 24 whenever Rm = 0; in M16''s runs T_launch = min{t in 24..60 : Fund_t >= Res} (60 if none) with Res = 2*Ohat(M04) > 0 tested at step (0) of each month.
+  For 24 <= t < T_launch: Vout_t = Sup_t = Credit_t = G_t = 0, pr_t = 1 and Fund_{t+1} = Fund_t + Rev_t within 1e-6. [G04] RG_t = pr_t*gp_t*AGM_tot_t within
+  1e-6, RG_t >= 0, RG_t = 0 whenever gp_t = 0; the fund identity reads |Fund_{t+1} - (Fund_t + Rev_t + G_t - Vout_t - Sup_t - Credit_t - RG_t)| <= 1e-6;
+  with bs = 0, D''_t includes gp_t*AGM_tot_t; Out_t includes RG_t; the paid rate-gap per agency Medicaid hour pr_t*gp_t <= 0.30*rbu_t + 1e-12, and r_mcd_t
+  + gp_t <= r_ref_t + 1e-9. [H04] In the [G04] clauses above gp_t reads gp^M_t (identical when moe = 0). [H05] e_t = rg*[t >= T_launch]*[M_rcut_t < 1 or
+  (I_idx = 1 and the index suspended)]; s_t = s*e_t; L_t = tau_t + s_t <= 0.05 + 1e-12; Rev_t = sum over deaths of L_t*B0*(1 - eps_t*L_t/0.05) within 1e-6
+  and every domicile exit at t >= 24 satisfies u_dom < h_dom*L_t/0.05; RevS_t = (s_t/L_t)*Rev_t within 1e-9 relative (exactly 0 when s_t = 0); RF_t >= -1e-9
+  and RF_{t+1} = RF_t + RevS_t - U_t within 1e-6 with U_t = min(RF_t + RevS_t, RG_t + SupCut_t), SupCut_t = pr_t*cov_t*AGM_tot_t; when RF_t + RevS_t > 0,
+  G_t = max(0, (out_f,t - U_t) - (Fund_t - RF_t + RevE_t)) within 1e-6, otherwise G_t is the iter_008 expression bitwise; RF_t = 0 in every run with s =
+  0 or without an episode; RG_t = pr_t*gp^M_t*AGM_tot_t within 1e-6; FA = (RevE + RevS)/fund_out.'
+- '[CODE voucher and fraud] [D03, D04, D13] Every claim (paid or held) <= min(V*taper(y_h), (1-copay)*p_Rt) + 1e-9 and is submitted only when the payable
+  test holds (SB = 0: p_Rt <= capref_t; SB = 1: p_Rt + a_t <= capA_t; skipped if cap_none); no claim when y_h >= Y_hi, V = 0, after debarment or after vendor
+  exit; ghosts only among households with taper > 0, n > 0 and no real subscription, and |GS_t| = floor(fr_t*|N_elig_t|); with L >= 1 no claim of an unverified
+  subscription is paid before its verification month, and forfeited claims are never paid; the single assessed clawback equals 2*fr_hat_t*VPcum_t within
+  1e-6 with the D04 window estimator, CBc_t = min(kc*CB_t, max(0, PiCum_t)) within 1e-6, 0 <= CBc_t <= CB_t, and debarment starts at t+1; the add-on is
+  never part of a claim; fr_t = 0 before the first decision month t >= T_launch, with V = 0, or when debarred or exited; otherwise fr_t equals the D22 argmax
+  recomputed from the logged inputs (nF, nE, nL, NE_{t-1}, PT0_t, cbar, vleg, VPcum, PiCum, L, q_ver, kc, b_up), with the 1e-9 tie rule [D22, D42]; sc_t
+  = 0 for t >= T_launch when SB = 1; no voucher claim exists before T_launch [D23].'
+- '[CODE assets, Medicaid and look-back] [D01] L_h, R_h, E_h >= -1e-6 always. Every Medicaid eligibility start equals t_trig + D_mcd + P_h with P_h = ceil(G60_h/(C_care/12))
+  (0 if no gift), except t=0 pre-existing enrolment. Every contribution equals min(max(0, y_h/12 - PNA), MB_h,t) within 1e-9, so 0 <= contrib_h,t <= MB_h,t
+  and contrib_h,t = 0 when MB_h,t = 0. No eligible household is missing MCD from its feasible set. Each household gifts at most once. medicaid_access_rate
+  (D28) has delivered agency Medicaid + pool-IP hours <= sum of max(0, An - FIP) and includes every waitlist-leaver month at An; access_auth has delivered
+  <= A; neither is ever defaulted to 1.0 [D28]. [D34] Outside SC_PLANNING, or for combos with F = 20, I_idx = 0 and c_f = 0, the gifting rule ignores g2_h
+  and uses the iter_004 band.'
+- '[CODE pooling rule] Every finalized coalition with |S| >= 2 is pairwise within r_pool, has all pooled daily shifts <= 10 h, finite c_S(T) for every T,
+  phi_i >= -1e-9, cs_i <= c({i}) + 1e-6, |sum phi_i - v(S)| <= 1e-6*max(1, |v(S)|), and sum_{i in T} phi_i >= v_S(T) - 1e-6 for every T subset of S. Every
+  match is within r_max. Pooled members share one agency and zone.'
+- '[CODE cohort accounting] [D01] Household count is 2000 at every t; replacements equal deaths + domicile exits. C24 is fixed at t=24. Every C24 member-month
+  of 24..143 is exactly one of ALIVE, POST-DEATH or CENSORED; D4 = |C24|*120 - censored months; O1, O1_alive, O3, O4 use only C24 member-months; every a_h,t
+  >= -1e-9 and each of its terms is >= -1e-9, its credit term being pr_t*cpay_h,t*((1 - sco)*CPH_h,t + AGM_h,t) + c_f_t*IP_h,t + cF_t*FIP_h,t [E02, F07]
+  and its rate-gap term pr_t*gp^M_t*AGM_h,t >= 0 [G04, H04]; sum_h a_h,t = Out_t + CBc_t + PadCB_t + InflCB_t within 1e-6 [D32]; chat_h >= -1e-9 is the
+  mean of a_h,t over h''s last min(3, alive months) alive months. [D30] the iter_006 terms cf_h,t >= chat_h - 1e-9 (the stated max with the stated fallbacks)
+  and dw_h >= 1 are computed for O2_006 and O4_006 only; [F02, G03] every C24 death charged by the fallback (F) has a matched cohort S_h with |S_h| >= 5
+  at a recorded level j or the flag [PD-FALLBACK-006]; PD8pub_h,t, PD8sh_h,t, PD8rc_h,t, AE8_h,t >= -1e-9, PD2_h,t >= PD2pub_h,t >= -1e-9, dw7_h >= 1 and
+  dw8_h >= 1; ExtPub_t = s_pub*ext_NA_t within 1e-9 and 0 for t < 36 or F_t <= 25 [D35].'
+- '[CODE objective accounting] [F01, G01, G02, G03, G05] For every run: An_h,t = min(H_h,t, 200) and UN_h,t = max(0, An_h,t - MH_h,t) for every ALIVE C24
+  need-month (0 otherwise), MH_h,t = AGM + AGP + IP + FIP + GRAY + INF + H_sub of h in month t, 0 <= UN_h,t <= An_h,t + 1e-9; UN never uses A_h,t (M_auth)
+  and never counts phantom hours; SU = sum of p_u,t*UN_h,t within 1e-6 relative; RHw_h,t = INF_h,t + GRAY_h,t + AGP_h,t + phi_h,t*FIP_h,t with phi_h,t =
+  max(0, 23.18 - w_fip_h,t)/23.18 in [0, 1], B_h = RHw_h,23 (0 if h did not occupy its slot with n > 0 in month 23), XR_h,t = max(0, RHw_h,t - B_h) >= 0
+  for ALIVE C24 need-months and 0 otherwise, RC = sum of 23.18*XR_h,t within 1e-6 relative; B_h is identical across members and pairable scenarios at a
+  seed; RHw_h,t <= MH_h,t + 1e-9 (weighted replacement hours are met hours, never unmet hours); O2 = O2_pub + O2_shadow + O2_repl within 1e-9 relative with
+  each component >= -1e-12 as model_type D.3; each PD8 component and AE8 equals its model_type D.4 source (paired run value for P1, the pair''s booked charge
+  for P2, the fallback mean for P3 and (F)) recomputed from the stored caches and masks within 1e-9 relative; O4 = 1000*(AE + sum of dw8_h)/D4 within 1e-9
+  relative; J = 0.40*O1/O1_SQ + 0.20*O2/max(O2_SQ, 1.0) + 0.20*O3/max(O3_SQ, 0.01) + 0.20*O4/max(O4_SQ, 1e-6) with the same-seed SQ normalizers, J(SQ, sc,
+  s) = 1.00 within 1e-12 for every (sc, s) with an SQ run, and J recomputed from the stored components at (p_u0, p_r) = (45.24, 23.18) equals the run''s
+  J within 1e-12; O2_007, O4_007 and J_007 equal the iter_007 definitions (matched cohort, divisor 50); no quantity of model_type D.3 or D.4 consumes a
+  random number or enters any agent decision (a run''s agent paths are bitwise independent of p_u0, p_r, the normalization and the post-death rule).'
+- '[CODE paired post-death] [G03, G12, H02, H12] For every PAIRABLE run (model_type D.4: sc in PAIR = {SC_PAD30, SC_NO_BACKSTOP, SC_REPEAL, SC_PLANNING,
+  SC_PANDEMIC, SC_MCD_CUT, SC_MCD_CUT20, SC_IDX_SUSPEND_CUT, SC_GRAY_SHOCK, SC_OUTSIDE, SC_GRAY_PLATFORM, SC_IP_OUTAGE, SC_ASSET, SC_IDX_SUSPEND, SC_AUTH_CUT,
+  SC_AUTH_CUT95, SC_MCD_CUT30, SC_IDX_SUSPEND_CUT20, SC_IDX_SUSPEND_CUT30, SC_IDX_SUSPEND36, SC_IDX_SUSPEND36_CUT, SC_IDX_SUSPEND36_CUT20, SC_IDX_SUSPEND36_CUT30,
+  SC_IDX_SUSPEND36_CUT40}; months t < 24 of the run equal its pair''s bitwise) the pair cache of (x0, SC_CENTRAL, s), x0 = base(x), exists and was written
+  by that executed run; the C24 identity keys (slot, entry month, y_h, sd_h, z_h) of the run and its pair are equal entry by entry; every death in month
+  t_d < the scenario''s onset is P2 in every post-death month and its PD8 components equal the pair''s booked charges bitwise; for P1 months PD8pub_h,t
+  = a^C_h,t, PD8sh_h,t = p_u,t*UN^C_h,t, PD8rc_h,t = 23.18*XR^C_h,t and AE8_h,t = AE^C_h,t bitwise from the cache; for P2 months they equal the pair''s
+  booked charges bitwise; P3 months and every death of a non-pairable or SC_CENTRAL run use the fallback (F); the [PD PAIR] counts P1 + P2 + P3 + (F) equal
+  the number of POST-DEATH C24 member-months of the run; [PD-NOPAIR] is 0; [H12] caches are written only by SC_CENTRAL result runs at seeds 101..116, namely
+  SQ''s Tier A0 runs, Tier A0c re-runs, Tier B runs, Tier B16 runs and the Tier T SC_CENTRAL twin runs, never by a Tier A0 run of any member other than
+  SQ (tau = 0 probes) and never by any other tier; every write is logged with (tier, member, tau, seed) and checked against this list and against the member''s
+  tau* (at most 272 files); caches are deleted after the sweep; V9 (M17 vs SQ in SC_PANDEMIC, seed 101) and V11 (M31 vs M15 in SC_PANDEMIC, seed 101) are
+  bitwise equal including O2, O2_repl, O4 and J.'
+- '[CODE rate gap] [G04, G06, G20, H01, H04, H05] For every run: rg = 0, or moe = 0 and s = 0, implies the run is bitwise equal to the iter_008 run with
+  the same (levers, seed, scenario) wherever that run existed, in every agent path and every metric iter_008 defined; an rg = 1 member''s run in a scenario
+  outside ACT9 and SC_IDX_SUSPEND36_CUT40 is never executed except V7-V11, and V7-V13 are bitwise equal to their sources except lever labels; in every executed
+  rg = 1 run act_t = 1 exactly in the months with t >= T_launch and (M_rcut_t < 1 or the index suspended), e_t follows model_type E.6, and act_t = e_t =
+  0 in every month of every scenario outside ACT9 and SC_IDX_SUSPEND36_CUT40; the agency bandit reward per delivered Medicaid hour equals r_base_t + pr_t*(r_mcd_t
+  - r_base_t) + pr_t*c_f_t + pr_t*gp^M_t - u0_kt and the cash margin r_base_t + pr_t*(r_mcd_t - r_base_t) + pr_t*cpay_h,t + pr_t*gp^M_t - u0_kt, each within
+  1e-9; the reported share of active agency Medicaid hours at the 0.30*rbu_t cap is in [0, 1]; tau*(x) = tau*(base(x)) exactly for every rg = 1 member;
+  the audited shadow r_sh^aud and RGpad of model_type E.19 enter no agent decision and no gate.'
+- '[CODE credit cap] [F07, F09] For every run and every credited agency hour: cpay_h,t = min(c_f_t*(1 + k*z_h), 8.00) within 1e-12 and the paid credit per
+  hour pr_t*cpay_h,t <= 8.00 + 1e-12; pool-IP and family-IP hours are credited at c_f_t and cF_t; the agency Q tables (markup, padding, withholding, inflation)
+  are updated with the flat-credit reward pi^R_k,t of model_type C.8, which contains no k and no z_h term (recomputed within 1e-9); at sig_acc = 0 the k
+  = 0 and k = 1 runs are bitwise identical (V5 = V6); the reported share of credited agency hours at the cap is 0 whenever k = 0 or c_f*(1 + sig_acc) <=
+  8.'
+- '[CODE choice, twin and reuse] [D02] Logit vectors sum to 1 within 1e-9. No RaaS subscriber or voucher claim after vendor exit or in a twin. Re-running
+  (seed, levers, scenario) gives a bitwise-identical metric vector (Tier F). Each of the Tier V runs V1-V4 equals the run whose result it reuses, bitwise
+  (V3: every metric except the padding diagnostics), and V5 (H2, k = 1) equals V6 (TW(H2), k = 0) bitwise in SC_SIG0_CHECK [E14]. [D34] The SC_PLANNING
+  run of SQ equals its SC_CENTRAL run bitwise at each seed 101..116. [G20] V7, V8 and V9 equal their RG-REUSE source runs bitwise except the lever labels
+  rg and the policy id (model_type D.10); every RG1 result that is reused, not executed, is tagged reused with its source run. [H01] V10 (M24 in SC_CENTRAL
+  vs M06''s Tier B run), V11 (M31 vs M15 in SC_PANDEMIC), V12 (SQ in SC_IDX_SUSPEND36 vs SQ''s SC_CENTRAL run) and V13 (M30 in SC_IDX_SUSPEND36_CUT20 vs
+  M30''s SC_MCD_CUT20 run at s*), all seed 101, are bitwise equal except lever labels and the policy id; every RG-REUSE9 result is tagged reused with its
+  source run.'
+- '[CODE scenario shocks] [D07, D08, D10, D11, D14, H02] In SC_GRAY_SHOCK, #GRAY aides drops by exactly round(0.30 * #GRAY) at t=48 and pi_det_t = min(10*pi_det,
+  0.20) for t >= 48; in SC_ASSET the t=60 multipliers are applied exactly once; in SC_PANDEMIC m0_t = 3*m0 only for t in 36..41; in SC_MCD_CUT, SC_IDX_SUSPEND_CUT,
+  SC_MCD_CUT_SIG20 and SC_OUTSIDE the multipliers hold for all t >= onset; [E14] in SC_MCD_CUT_SIG20 sig_acc = 0.20 and in SC_SIG0_CHECK sig_acc = 0 for
+  every seed, with every random draw unchanged; in SC_IDX_SUSPEND, SC_IDX_SUSPEND_CUT, SC_IDX_SUSPEND_CUT20 and SC_IDX_SUSPEND_CUT30 r_mcd_t = r_base_t
+  for every t >= 60 and in the five SC_IDX_SUSPEND36 scenarios for every t >= 36; in SC_AVOID exits and eps_av = 0.9 apply from t = 12; in SC_CHURN_HIGH
+  h_avg = 0.06; in SC_IP_OUTAGE M_ip_t = 0.5 exactly for t = 48..53 and 1 otherwise; in SC_NO_EFFICACY a2 = 0 and q_sub = 0.6 for every seed; in SC_NO_BACKSTOP
+  and SC_REPEAL bs = 0 exactly for t >= 24; in SC_REPEAL tau_t = 0 exactly for t >= 60. In every other scenario M_ip_t = 1 and bs = 1. No shock changes
+  t < onset. [D26, D27, D31, D32, D34] In SC_MCD_CUT20 M_rcut_t = 0.8 exactly for t >= 36; in each of the eight model_type E.4 scenarios M_rcut_t equals
+  its menu value exactly for t >= 36 and every other parameter and draw equals SC_CENTRAL''s; in SC_AUTH_CUT M_auth_t = 0.85 and in SC_AUTH_CUT95 M_auth_t
+  = 0.95 [F03] exactly for t >= 60; in SC_COLLUSION both agencies of a zone play the same markup, padding, withholding and inflation arms at every decision
+  from t = 0; in SC_PLANNING the D34 rule applies from t = 24 only to combos with F > 20, I_idx = 1 or c_f > 0. M_auth_t = 1 and M_rcut_t follows iter_004
+  in every other scenario.'
+- '[CODE calibration sanity] For every (seed, scenario) at SQ burn-in: g_t in [-0.10, 0.50]; the calibration flags of model_type section 11 are computed,
+  the calibrated-seed list is reported with the failing criterion per excluded seed; O1, the MCD share of need households at t = 12..23 and the aide pool
+  drift |pool_23/N_a0 - 1| are reported (diagnostic, no exclusion).'
+- '[CODE billing inflation] [D32] bi_k,t in {0, 0.05, 0.10, 0.20} and bi_k,t = 0 whenever act_k,t = 0 (sco = 1, c_f_t = 0, t < T_launch or billing-verified);
+  0 <= PH_h,t and CPH_h,t <= max(AGP_h,t, H_h,t) + 1e-9; phantom hours never enter delivered hours, O1, fill or any access metric; stream 23 consumes exactly
+  2 draws per agency (or zone) per decision month t = 0..141 and stream 24 exactly 1 per agency per audit month (t mod 3 == 0, t >= 27); every detection
+  had bi > 0 in t-3..t-1; InflCB_k = 2 x the inflated credit k received from T_launch to t-1 within 1e-6; each agency is detected at most once. [E01] In
+  iter_007 every R7 member with c_f > 0 has sco = 1, so bi_k,t = 0 in every run.'
+- '[CODE run budget] [H15] The executed run count equals 16|R9b| + 16(|R9_0| - 1) + 64|R9+| + 48|R9_0| + 64 + 288|R9c| + 48|R9c_I1| + 32|R9c+| + 16|R9c_cf+|
+  + 16(|R9c_cf+| + 1) + 16|R9c| + 224 + 16 + 48|RG1| + 32|RG1_I1| + 720 + 192*sum_{RV9_I1} n_s + 64*sum_{RV9_I0} n_s + 16|Q9| + 16*(7*k_I1 + k_I0) + 13
+  = 7773 + 32|R9c+| + 192*sum_{RV9_I1} n_s + 64*sum_{RV9_I0} n_s + 16*(7*k_I1 + k_I0) (|R9b| = 13, |R9_0| + |R9+| = 13, |R9c| = 14, |R9c_I1| = 7, |R9c_cf+|
+  = 11, |RG1| = 7, |RG1_I1| = 5, |RV9_I1| = 6, |RV9_I0| = 2, |Q9| = 16; model_type E.13), is <= 10,989 and <= 15,000, every n_eval(y) = 1, every n_s in
+  {1, 2}, k_I1 <= 2, k_I0 <= 1, and the total wall time is < 2 h; the count by tier (A0, A0c, B, B16, C, H, E, T, F, G, P, S, Q, K, V), each n_eval and
+  n_s, the benchmark-first projection 10,989 x t_bench x 1.15 (<= 105 min to proceed), every runtime-guard check (elapsed + remaining x measured time per
+  run <= 115 min) and the peak pair-cache disk use are reported.'
+- '[CODE case-cost credit] [E02, E03, F07, F09] For every run: k in {0, 1}; at c_f = 0 the run is bitwise independent of k; z_h = sig_acc*(2*u_acc_h - 1)
+  with u_acc_h unchanged from iter_005 (stream 22); the agency cash margin per delivered Medicaid hour equals r_base_t + pr_t*(r_mcd_t - r_base_t) + pr_t*cpay_h,t
+  + pr_t*gp^M_t - u0_kt within 1e-9 [G04, H04], and the bandit reward margin per delivered Medicaid hour equals r_base_t + pr_t*(r_mcd_t - r_base_t) + pr_t*c_f_t
+  + pr_t*gp^M_t - u0_kt within 1e-9 [G04, H04].'
+- '[CODE bisection] [F05, G08, H07, H14] For every member of R9+: exactly one evaluation, at W(y) of model_type E.13 exactly (= iter_008 tau*(y)); it is
+  64 runs (seeds 101..164) at one tau in (0, 0.05]; P(tau) = numpy.quantile(FA over S_B, 0.25, method=''linear''); tau* is that point under the acceptance
+  or fallback rule; its 64 runs are the member''s Tier B result and are not re-run; M16, the RG1 and the RV9 members are never tau-bisected. For every RV9
+  member z: s_max = 0.05 - tau*(base(z)); Qsh, s_lo and s_hi are recomputed from the logged reference-run quantities (FO, R, S0a, S1a, W) within 1e-12 relative;
+  every evaluated s_k = interior_point(s_lo, s_hi) of engine/solvers/bisection.py on the bracket of model_type E.7 exactly; n_s <= 2; each evaluation executes
+  every ACT9 scenario of z (I1: 12 x 16 runs, I0: 4 x 16 runs); the accepted s* follows the E.7 stop and fallback rules recomputed from the logged (s_k,
+  Q) pairs; the accepted evaluation''s runs are z''s ACT9 results and no run of a non-accepted evaluation is read.'
+- '[CODE iter_008 regression] [E-SQ, E-RNG, E-RNG7, E-RNG8, E-RNG9, H14] Every run with moe = 0 and s = 0 reproduces the iter_008 run with the same (levers,
+  seed, scenario) wherever both exist: agent paths and every metric iter_008 defined are equal bitwise, J_007 included (SQ SC_CENTRAL medians over S_B:
+  O1 0.8106, O2 1441.2313, O2_007 1310.2652, O4 15.3145, J 1.0000, J_007 0.8000, medicaid_access_rate 0.7301; M06: O2 1459.2845, J 0.9708; M20 in SC_IDX_SUSPEND_CUT
+  on its 10 calibrated seeds: median access 0.9607, RG 6.795 USD per household-month, p25 FA 0.792); the evaluation of every member of R9+ reproduces iter_008''s
+  P(tau*) to the 4 printed decimals (model_type E.13 list); the per-member CLAIM-12 and CLAIM-38 results of the 21 members carried from R8 equal iter_008''s;
+  any difference is a [CODE] failure.'
+- '[CODE no relaxation] [E06, G09, H08, H09] The leader selection uses Feas(theta) exactly as defined in iter_007 B.5, as amended by C.7, C.10, iter_008
+  D.8 and model_type E.8 (K3s added, every gate on both seed sets, K4 as a seed count with a 2-seed margin), over R9 at each theta; no constraint, gate,
+  threshold or seed set is dropped, relaxed or acknowledged at any point, also when Feas(0.90) is empty; K1s, K8c and K3s are feasibility gates; no numerical
+  tolerance is added to CLAIM-12; the [STRESS READING K1s/K8c], [SQ PRECONDITION] and [K3s REFERENCE] lines and the payer best responses are written after
+  every gate, claim and leader result is fixed and are read by no gate rule; the results contain no relaxation step and no dropped-constraint list (the
+  line ''no constraint dropped'' is written). CLAIM-12, CLAIM-38 and CLAIM-47 are never acknowledged in an audit note.'
+- '[CODE frontier fields] [H11] Every pareto_frontier row carries K3_P_all_seeds equal to the p25 FA over the 64 SC_CENTRAL seeds of base(c)''s accepted
+  Tier B result (M16: its Tier B16 runs) within 1e-12 and K3_interior_band = 1 iff base(c)''s accepted P(tau*) is in [1.15, 1.40]; for a de minimis base(c)
+  both are absent and K3_de_minimis = 1; no metric or metrics_p90 value of any row equals 1e9 or exceeds 1e8 in absolute value, and none is inf or NaN.'
+- '[CODE seed-set rule] [H08] For every member and gate, the seed sets are exactly A and B of model_type E.8 (A: S_B for SC_CENTRAL gates, the iter_008
+  calibrated set for scenario gates; B: 101..164 for SC_CENTRAL gates, 101..116 for scenario gates); K4 passes on a set iff c4 >= ceil(0.80*n) + 2, with
+  c4 and n recomputed from the stored O1_alive values; the K4 CI equals paired_ci(d, level=0.90, method=''bootstrap'', n_boot=2000, seed=0) recomputed;
+  a member is in Feas(theta) iff every gate passes on A and on B and its CODE count is 0; K3s on a set equals the minimum over ACT9 of numpy.quantile(FA,
+  0.25, method=''linear'') >= 1.0 for every rg = 1 member, recomputed.'
+- '[CODE payer best response] [H03] For every member of P9 and option omega, a(omega) and b(omega) recomputed from the stored per-run MB36 and acc36 values
+  (medians of paired differences over S_P) equal the reported values within 1e-12; the reported BR at each lambda'' of Lambda'' equals argmin of a + lambda''*b
+  with the model_type E.4 tie rule; the reported breakpoints are exactly the lambda'' at which that argmin changes on [0, inf); every BR with M_rcut = 0.7
+  carries [MENU-TRUNCATED]; MB36 = sum_{t=36..143} medbase_t/(N_h*108) and acc36 recomputed from the monthly accumulators within 1e-9; no run''s scenario,
+  lever or draw depends on any best response.'
+sweep_grid:
+  seeds:
+  - 101
+  - 102
+  - 103
+  - 104
+  - 105
+  - 106
+  - 107
+  - 108
+  - 109
+  - 110
+  - 111
+  - 112
+  - 113
+  - 114
+  - 115
+  - 116
+  - 117
+  - 118
+  - 119
+  - 120
+  - 121
+  - 122
+  - 123
+  - 124
+  - 125
+  - 126
+  - 127
+  - 128
+  - 129
+  - 130
+  - 131
+  - 132
+  - 133
+  - 134
+  - 135
+  - 136
+  - 137
+  - 138
+  - 139
+  - 140
+  - 141
+  - 142
+  - 143
+  - 144
+  - 145
+  - 146
+  - 147
+  - 148
+  - 149
+  - 150
+  - 151
+  - 152
+  - 153
+  - 154
+  - 155
+  - 156
+  - 157
+  - 158
+  - 159
+  - 160
+  - 161
+  - 162
+  - 163
+  - 164
+  steps: 144
+world_state_sha256: 718192651ac09ea59950e7c7666e58ad391a090e68c7e76e6709dfe0d4bb0e41
+lever_grid:
+  raas_means_tested_voucher_usd_per_month:
+  - 0.0
+  estate_transfer_care_earmark_pct:
+  - 0.0
+  - 0.05
+  human_caregiver_wage_floor_usd_per_hour:
+  - 20.0
+  - 30.0
+  r_mcd_index:
+  - 0.0
+  - 1.0
+  formal_hour_credit_usd:
+  - 0.0
+  - 4.0
+  - 5.0
+  - 6.0
+  - 7.0
+  - 8.0
+  voucher_payment_lag_months:
+  - 0.0
+  voucher_price_reference_cap:
+  - 2.0
+  voucher_vendor_screening_ban:
+  - 0.0
+  formal_hour_credit_scope:
+  - 0.0
+  - 1.0
+  care_fund_launch_reserve_months:
+  - 0.0
+  - 2.0
+  formal_hour_credit_case_cost_adjustment:
+  - 0.0
+  - 1.0
+  suspension_rate_gap_credit:
+  - 0.0
+  - 1.0
+  rate_gap_contingency_surcharge_pct:
+  - 0.0
+  - 0.05
+  rate_gap_credit_maintenance_of_effort:
+  - 0.0
+  - 1.0
+scenarios:
+- name: SC_CENTRAL
+  description: 'All A-parameters from their SC_CENTRAL ranges, including phi_conv, sdir, kc, e_sp and ell_cert (A93-A97) and, new in iter_005, sig_acc,
+    e_conv, b_up and s_pub (A105-A108); backstop on (bs = 1); IP capacity, base-rate and authorization multipliers 1. Tier A1 then A2 (set G) at seeds 101..116
+    (tau = 0, shadow revenue); shortlist R at seeds 101..164 at tau*; RaaS-disabled twins (Tier E), no-cap variants (Tier G) and the launch-reserve variants
+    of Tier RS at seeds 101..164. [iter_006] Tier A0 (tau = 0, seeds 101..116), Tier B bisection evaluations (64 seeds each, the accepted one being the
+    member''s 64-seed result), Tier E twins, Tier T twins, Tier F (B.10). [iter_008] Tiers A0, B (warm start at iter_007 tau*, at most 2 evaluations), B16,
+    E, T, F as model_type D.10; RG1 members reuse their twins'' SC_CENTRAL runs (act_t = 0; RG-REUSE, verified by V7). Its result runs at seeds 101..116
+    write the D.4 pair caches. [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and RV9 members reuse their twins outside
+    ACT9 (model_type E.3).'
+  overrides: {}
+- name: SC_VENDOR
+  description: 'Vendor claims hold (psi 1, no induced alerts, low aversion, low unit cost, moment-fit substitution Beta, low failure). Shortlist R. [iter_007
+    F11] Run set R7 (model_type C.9, C.12). [iter_008] Not pairable for the D.4 post-death rule (its differences from SC_CENTRAL start before t = 24); matched-cohort
+    fallback. RG1 members reuse their twins'' runs where they run (act_t = 0; RG-REUSE, model_type D.6). [H01] iter_009: run set R9c (R7 minus M03, M10)
+    where earlier text says R7; RG1 and RV9 members reuse their twins outside ACT9 (model_type E.3).'
+  overrides:
+    c_full_max: 250.0
+    c_full_min: 100.0
+    kappa_alert: 0.0
+    pf: 0.02
+    psi: 1.0
+    run_set: R9c
+    run_tier: C
+    s_h_beta_a: 1.3018
+    s_h_beta_b: 3.3847
+    theta_med: 0.2
+- name: SC_CH2
+  description: 'CH2 arm, ADL non-substitutability (psi 0, alerts induce 1-6 extra human hours per month). Shortlist R; no RaaS-disabled twins in iter_004
+    (CH2 twins come from SC_CENTRAL). [iter_007 F11] Run set R7 (model_type C.9, C.12). [iter_008] Not pairable for the D.4 post-death rule (its differences
+    from SC_CENTRAL start before t = 24); matched-cohort fallback. RG1 members reuse their twins'' runs where they run (act_t = 0; RG-REUSE, model_type
+    D.6). [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and RV9 members reuse their twins outside ACT9 (model_type E.3).'
+  overrides:
+    kappa_alert_max: 6.0
+    kappa_alert_min: 1.0
+    psi: 0.0
+    run_set: R9c
+    run_tier: C
+- name: SC_CH3
+  description: 'CH3 arm, behavioural inertia and unit-economics collapse (high aversion, high failure, high unit cost). Shortlist R. [iter_007 F11] Run
+    set R7 (model_type C.9, C.12). [iter_008] Not pairable for the D.4 post-death rule (its differences from SC_CENTRAL start before t = 24); matched-cohort
+    fallback. RG1 members reuse their twins'' runs where they run (act_t = 0; RG-REUSE, model_type D.6). [H01] iter_009: run set R9c (R7 minus M03, M10)
+    where earlier text says R7; RG1 and RV9 members reuse their twins outside ACT9 (model_type E.3).'
+  overrides:
+    c_full_max: 900.0
+    c_full_min: 400.0
+    pf: 0.08
+    run_set: R9c
+    run_tier: C
+    theta_med: 2.0
+- name: SC_GRAY_HIGH
+  description: 'CH4 arm. Gray calibration target s_tgt drawn from [0.40, 0.60] instead of [0.2187, 0.40]. [iter_007 F11] Run set R7 (model_type C.9, C.12).
+    [iter_008] Not pairable for the D.4 post-death rule (its differences from SC_CENTRAL start before t = 24); matched-cohort fallback. RG1 members reuse
+    their twins'' runs where they run (act_t = 0; RG-REUSE, model_type D.6). [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7;
+    RG1 and RV9 members reuse their twins outside ACT9 (model_type E.3).'
+  overrides:
+    run_set: R9c
+    run_tier: C
+    s_tgt_max: 0.6
+    s_tgt_min: 0.4
+- name: SC_GRAY_SHOCK
+  description: 'Gray enforcement and headcount shock. From t=48 pi_det becomes min(10*pi_det, 0.20); at t=48, 30% of GRAY aides are removed permanently
+    (entry continues). [iter_007 F11] Run set R7 (model_type C.9, C.12). [iter_008] Pairable for the D.4 post-death rule; RG1 members reuse their twins''
+    runs (act_t = 0; RG-REUSE, model_type D.6). [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and RV9 members reuse their
+    twins outside ACT9 (model_type E.3).'
+  overrides:
+    gray_headcount_multiplier: 0.7
+    gray_headcount_onset_step: 48
+    pi_det_cap: 0.2
+    pi_det_multiplier: 10.0
+    pi_det_onset_step: 48
+    run_set: R9c
+    run_tier: C
+- name: SC_ASSET
+  description: 'One-off household asset drawdown at t=60 (L and R x0.70, E x0.80, Dbt unchanged); entrants from t=60 have W x0.75. [iter_007 F11] Run set
+    R7 (model_type C.9, C.12). [iter_008] Pairable for the D.4 post-death rule; RG1 members reuse their twins'' runs (act_t = 0; RG-REUSE, model_type D.6).
+    [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and RV9 members reuse their twins outside ACT9 (model_type E.3).'
+  overrides:
+    E_multiplier: 0.8
+    L_multiplier: 0.7
+    R_multiplier: 0.7
+    entrant_W_multiplier: 0.75
+    onset_step: 60
+    run_set: R9c
+    run_tier: C
+- name: SC_AVOID
+  description: 'Estate avoidance elasticity 0.9 and top-wealth domicile-exit base hazard 0.002 per month from the earmark announcement at t=12; burn-in
+    depends on tau*; calibration status taken from SC_CENTRAL. [iter_007 F11] Run set R7 (model_type C.9, C.12). [iter_008] Not pairable for the D.4 post-death
+    rule (its differences from SC_CENTRAL start before t = 24); matched-cohort fallback. RG1 members reuse their twins'' runs where they run (act_t = 0;
+    RG-REUSE, model_type D.6). [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and RV9 members reuse their twins outside
+    ACT9 (model_type E.3).'
+  overrides:
+    calibration_status_from: SC_CENTRAL
+    eps_av: 0.9
+    eps_av_onset_step: 12
+    h_dom: 0.002
+    h_dom_onset_step: 12
+    run_set: R9c
+    run_tier: C
+- name: SC_PANDEMIC
+  description: 'Baseline mortality x3 for t=36..41, then reverts; tests the perverse-mortality reward per (seed, combo) (CLAIM-12) under the D01 capped-contribution
+    accounting. [iter_007 F11] Run set R7 (model_type C.9, C.12). [iter_008] Pairable for the D.4 post-death rule; RG1 members reuse their twins'' runs
+    (act_t = 0; RG-REUSE, model_type D.6). [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and RV9 members reuse their twins
+    outside ACT9 (model_type E.3).'
+  overrides:
+    m0_end_step: 41
+    m0_multiplier: 3.0
+    m0_onset_step: 36
+    run_set: R9c
+    run_tier: C
+- name: SC_MCD_CUT
+  description: 'Medicaid agency base rate x0.9 from t=36 (45.24 to 40.716 before drift); the IP rate is unchanged; the I_idx=1 index still applies. [iter_006,
+    E05] One of the three scenarios of the hard agency-only access floor K8 (median access_sd0 >= 0.80). [iter_007 F11] Run set R7 (model_type C.9, C.12).
+    [iter_008 G04, G06] Activating scenario for the rate-gap credit (act_t = 1 from the cut or suspension onset): the RG1 members run here in Tier G (run
+    set RG1; model_type D.6, D.10). Pairable for the D.4 post-death rule. [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1
+    and RV9 members reuse their twins outside ACT9 (model_type E.3). [H02] Payer-menu option (0.9, none) of Omega; member of ACT9 (K3s); RV9 executed here
+    in Tier S (model_type E.4, E.7).'
+  overrides:
+    r_base_multiplier: 0.9
+    r_base_onset_step: 36
+    run_set: R9c
+    run_tier: C
+    rg1_run_set: RG1
+    rg1_run_tier: G
+    act9: true
+    rv9_run_tier: S
+    payer_option: 0.9_none
+- name: SC_OUTSIDE
+  description: 'Aide outside-option wages x1.15 from t=48 (M_out = 1.15, multiplied with the floor spillover M_sp of every scenario, still floored at the
+    Seattle minimum for city residents); every aide re-chooses at t=48. [iter_007 F11] Run set R7 (model_type C.9, C.12). [iter_008] Pairable for the D.4
+    post-death rule; RG1 members reuse their twins'' runs (act_t = 0; RG-REUSE, model_type D.6). [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier
+    text says R7; RG1 and RV9 members reuse their twins outside ACT9 (model_type E.3).'
+  overrides:
+    forced_aide_rechoice_step: 48
+    o_j_multiplier: 1.15
+    o_j_onset_step: 48
+    run_set: R9c
+    run_tier: C
+- name: SC_IDX_SUSPEND
+  description: 'The payer suspends the cost-plus index from t=60 (r_mcd = r_base for t >= 60, any I_idx). Run on R members with I_idx = 1; I_idx = 0 members
+    reuse SC_CENTRAL (verified by Tier V run V1). [iter_007 F11] Run set R7_I1 (model_type C.9, C.12). [iter_008 G04, G06] Activating scenario for the rate-gap
+    credit (act_t = 1 from the cut or suspension onset): the RG1 members run here in Tier G (run set RG1_I1; model_type D.6, D.10); RG1_I0 members (M17,
+    M23) reuse SC_CENTRAL here (no cut, index ignored). Pairable for the D.4 post-death rule. [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier
+    text says R7; RG1 and RV9 members reuse their twins outside ACT9 (model_type E.3). [H02] Payer-menu option (1.0, 60) of Omega; member of ACT9 (K3s);
+    RV9 executed here in Tier S (model_type E.4, E.7).'
+  overrides:
+    index_suspension_onset_step: 60
+    r_mcd_index_forced: 0
+    reuse_for_I0: SC_CENTRAL
+    run_set: R9c_I1
+    run_tier: C
+    rg1_run_set: RG1_I1
+    rg1_run_tier: G
+    act9: true
+    rv9_run_tier: S
+    payer_option: '1.0_60'
+- name: SC_IDX_SUSPEND_CUT
+  description: 'Index suspension from t=60 jointly with the SC_MCD_CUT base-rate cut (x0.9 from t=36). Enters K1s and J_w (weight 0.10). I_idx = 0 members
+    reuse SC_MCD_CUT (verified by Tier V run V2). [iter_006, E05] One of the three scenarios of the hard agency-only access floor K8 (median access_sd0
+    >= 0.80). [iter_007 F11] Run set R7_I1 (model_type C.9, C.12). [iter_008 G04, G06] Activating scenario for the rate-gap credit (act_t = 1 from the cut
+    or suspension onset): the RG1 members run here in Tier G (run set RG1_I1; model_type D.6, D.10); RG1_I0 members (M17, M23) reuse their SC_MCD_CUT runs.
+    Pairable for the D.4 post-death rule. [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and RV9 members reuse their twins
+    outside ACT9 (model_type E.3). [H02] Payer-menu option (0.9, 60) of Omega; member of ACT9 (K3s); RV9 executed here in Tier S (model_type E.4, E.7).'
+  overrides:
+    index_suspension_onset_step: 60
+    r_base_multiplier: 0.9
+    r_base_onset_step: 36
+    r_mcd_index_forced: 0
+    reuse_for_I0: SC_MCD_CUT
+    run_set: R9c_I1
+    run_tier: C
+    rg1_run_set: RG1_I1
+    rg1_run_tier: G
+    act9: true
+    rv9_run_tier: S
+    payer_option: '0.9_60'
+- name: SC_PAD30
+  description: 'Every agency files reported overhead padded by 30% from t=24 until an audit detects it. Run on R members with I_idx = 1; others reuse SC_CENTRAL
+    (verified by Tier V run V3). [iter_007 F11] Run set R7_I1 (model_type C.9, C.12). [iter_008] Pairable for the D.4 post-death rule; RG1 members reuse
+    their twins'' runs (act_t = 0; RG-REUSE, model_type D.6). [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and RV9 members
+    reuse their twins outside ACT9 (model_type E.3).'
+  overrides:
+    pad_forced: 0.3
+    pad_onset_step: 24
+    reuse_for_I0: SC_CENTRAL
+    run_set: R9c_I1
+    run_tier: C
+- name: SC_CHURN_HIGH
+  description: 'Aide churn stress. Mean monthly separation hazard 0.06 (assumed unanchored upper tail; SC_CENTRAL samples [0.025, 0.035]). Tests CH7 and
+    access under heavy turnover. [iter_007 F11] Run set R7 (model_type C.9, C.12). [iter_008] Not pairable for the D.4 post-death rule (its differences
+    from SC_CENTRAL start before t = 24); matched-cohort fallback. RG1 members reuse their twins'' runs where they run (act_t = 0; RG-REUSE, model_type
+    D.6). [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and RV9 members reuse their twins outside ACT9 (model_type E.3).'
+  overrides:
+    h_avg: 0.06
+    run_set: R9c
+    run_tier: C
+- name: SC_GRAY_PLATFORM
+  description: 'The frozen gray disutility halves at t=48 (platform-mediated gray work), expanding the gray sector. [iter_007 F11] Run set R7 (model_type
+    C.9, C.12). [iter_008] Pairable for the D.4 post-death rule; RG1 members reuse their twins'' runs (act_t = 0; RG-REUSE, model_type D.6). [H01] iter_009:
+    run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and RV9 members reuse their twins outside ACT9 (model_type E.3).'
+  overrides:
+    kappa_multiplier: 0.5
+    kappa_onset_step: 48
+    run_set: R9c
+    run_tier: C
+- name: SC_IP_OUTAGE
+  description: 'Red-team shock ip_channel_capacity_multiplier. CDE outage or contract transition. IP capacity (pool-IP aide hours and family-IP hours) x0.5
+    for t = 48..53, then restored; matches re-form monthly. Shortlist R. [iter_007 F11] Run set R7 (model_type C.9, C.12). [iter_008] Pairable for the D.4
+    post-death rule; RG1 members reuse their twins'' runs (act_t = 0; RG-REUSE, model_type D.6). [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier
+    text says R7; RG1 and RV9 members reuse their twins outside ACT9 (model_type E.3).'
+  overrides:
+    ip_capacity_end_step: 53
+    ip_capacity_multiplier: 0.5
+    ip_capacity_onset_step: 48
+    run_set: R9c
+    run_tier: C
+- name: SC_NO_EFFICACY
+  description: 'Red-team shock raas_adverse_event_reduction_a2. RaaS gives no adverse-event reduction (a2 = 0), jointly with q_sub at its lower bound 0.6,
+    for every seed. Shortlist R. [iter_007 F11] Run set R7 (model_type C.9, C.12). [iter_008] Not pairable for the D.4 post-death rule (its differences
+    from SC_CENTRAL start before t = 24); matched-cohort fallback. RG1 members reuse their twins'' runs where they run (act_t = 0; RG-REUSE, model_type
+    D.6). [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and RV9 members reuse their twins outside ACT9 (model_type E.3).'
+  overrides:
+    a2: 0.0
+    q_sub: 0.6
+    run_set: R9c
+    run_tier: C
+- name: SC_NO_BACKSTOP
+  description: 'Red-team shock care_fund_general_revenue_backstop_share. No general-revenue backstop from t = 24 (bs = 0). IP hours whose fund cost cannot
+    be paid are rationed and the agency supplement, credit and voucher payments are pro-rated to the fund balance. Run on R members with tau* > 0 (tau*
+    = 0 members excluded); ranked within R+ by J_ref. Also run on the launch-reserve variants of Tier RS, where it selects the reserve R_rec and tests CH12.
+    [iter_007 F11] Run set R7+ (model_type C.9, C.12). [iter_008] Pairable for the D.4 post-death rule; RG1 members reuse their twins'' runs (act_t = 0;
+    RG-REUSE, model_type D.6). [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and RV9 members reuse their twins outside
+    ACT9 (model_type E.3).'
+  overrides:
+    backstop_onset_step: 24
+    backstop_share: 0.0
+    calibration_status_from: SC_CENTRAL
+    run_set: R9c+
+    run_tier: C
+- name: SC_REPEAL
+  description: 'Red-team shock estate_transfer_care_earmark_pct = 0 from t = 60 (earmark repeal), jointly with no general-revenue backstop from t = 24.
+    Run on R members with tau* > 0; ranked within R+ by J_ref. Also run on the launch-reserve variants of Tier RS (a fund still filling at t = 60 launches
+    then with its balance). [iter_007 F11] Run set R7+ (model_type C.9, C.12). [iter_008] Pairable for the D.4 post-death rule; RG1 members reuse their
+    twins'' runs (act_t = 0; RG-REUSE, model_type D.6). [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and RV9 members
+    reuse their twins outside ACT9 (model_type E.3).'
+  overrides:
+    backstop_onset_step: 24
+    backstop_share: 0.0
+    calibration_status_from: SC_CENTRAL
+    earmark_repeal_onset_step: 60
+    estate_transfer_care_earmark_pct: 0.0
+    run_set: R9c+
+    run_tier: C
+- name: SC_COLLUSION
+  description: 'Red-team shock agency_zone_joint_bandit_collusion, restored [D31]. From t = 0 the two agencies of each zone share one epsilon-greedy bandit
+    for each of markup, padding, withholding and billing inflation, rewarded with the zone''s joint profit (draws per zone). Run on R members with c_f >
+    0 (R_cf+); ranked within R_cf+ by J_ref (no SQ run). CLAIM-42. [iter_007 F11] Run set R7_cf+ (model_type C.9, C.12). [iter_008] Not pairable for the
+    D.4 post-death rule (its differences from SC_CENTRAL start before t = 24); matched-cohort fallback. RG1 members reuse their twins'' runs where they
+    run (act_t = 0; RG-REUSE, model_type D.6). [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and RV9 members reuse their
+    twins outside ACT9 (model_type E.3).'
+  overrides:
+    collusion_onset_step: 0
+    run_set: R9c_cf+
+    run_tier: C
+    zone_joint_bandits: 1
+- name: SC_MCD_CUT20
+  description: 'Red-team shock medicaid_agency_base_rate_cut_multiplier [D26]. Medicaid agency base rate x0.8 from t = 36 (the IP rate is unchanged; the
+    I_idx = 1 index still applies). With SC_CENTRAL (1.0) and SC_MCD_CUT (0.9) it gives access as a function of M_rcut (CLAIM-37). Shortlist R. [iter_006,
+    E05] One of the three scenarios of the hard agency-only access floor K8 (median access_sd0 >= 0.80). [iter_007 F11] Run set R7 (model_type C.9, C.12).
+    [iter_008 G04, G06] Activating scenario for the rate-gap credit (act_t = 1 from the cut or suspension onset): the RG1 members run here in Tier G (run
+    set RG1; model_type D.6, D.10). Pairable for the D.4 post-death rule. [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1
+    and RV9 members reuse their twins outside ACT9 (model_type E.3). [H02] Payer-menu option (0.8, none) of Omega; member of ACT9 (K3s); RV9 executed here
+    in Tier S (model_type E.4, E.7).'
+  overrides:
+    r_base_multiplier: 0.8
+    r_base_onset_step: 36
+    run_set: R9c
+    run_tier: C
+    rg1_run_set: RG1
+    rg1_run_tier: G
+    act9: true
+    rv9_run_tier: S
+    payer_option: 0.8_none
+- name: SC_AUTH_CUT
+  description: 'Red-team shock medicaid_authorized_hours_multiplier [D27]. The payer tightens assessments from t = 60, A_h,t = 0.85*min(H_h,t, 200); the
+    K1 metric keeps the need-based denominator min(H_h,t, 200), so the cut cannot raise measured access. Tests CH11 and CLAIM-38. Shortlist R. [iter_007
+    F11] Run set R7 (model_type C.9, C.12). [iter_008] Pairable for the D.4 post-death rule; RG1 members reuse their twins'' runs (act_t = 0; RG-REUSE,
+    model_type D.6). [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and RV9 members reuse their twins outside ACT9 (model_type
+    E.3).'
+  overrides:
+    authorized_hours_multiplier: 0.85
+    authorized_hours_onset_step: 60
+    run_set: R9c
+    run_tier: C
+- name: SC_AUTH_CUT95
+  description: '[F03] Red-team shock medicaid_authorized_hours_multiplier = 0.95 from onset_step 60 (iter_006 next_iter_shocks priority 3). The payer tightens
+    assessments from t = 60, A_h,t = 0.95*min(H_h,t, 200) (the D27 mechanic of SC_AUTH_CUT at a new value); the K1 metric keeps the need-based authorization
+    [D28] and the unmet-need shadow cost uses An_h,t = min(H_h,t, 200) (model_type C.3). Every other parameter as SC_CENTRAL. A stress probe below the WA
+    2011 precedent range of 6-18% cuts (Gate 1.5 note 61), not an estimate. Enters CLAIM-38 and G38 beside SC_AUTH_CUT. Run set R7, seeds 101..116. [iter_008]
+    Pairable for the D.4 post-death rule; RG1 members reuse their twins'' runs (act_t = 0; RG-REUSE, model_type D.6). [H01] iter_009: run set R9c (R7 minus
+    M03, M10) where earlier text says R7; RG1 and RV9 members reuse their twins outside ACT9 (model_type E.3).'
+  overrides:
+    authorized_hours_multiplier: 0.95
+    authorized_hours_onset_step: 60
+    run_set: R9c
+    run_tier: C
+- name: SC_PLANNING
+  description: 'Red-team shock medicaid_planning_gift_propensity_multiplier [D34]. From t = 24, for combos with F > 20, I_idx = 1 or c_f > 0, the gifting
+    propensity doubles (gift_h or g2_h) and the gifting band widens to every household with L_h + R_h > A_lim. Other combos (SQ included) equal SC_CENTRAL
+    bitwise (checked). Shortlist R. CLAIM-43. [iter_007 F11] Run set R7 (model_type C.9, C.12). [iter_008] Pairable for the D.4 post-death rule; RG1 members
+    reuse their twins'' runs (act_t = 0; RG-REUSE, model_type D.6). [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and
+    RV9 members reuse their twins outside ACT9 (model_type E.3).'
+  overrides:
+    gift_propensity_multiplier: 2.0
+    planning_band: any_above_A_lim
+    planning_onset_step: 24
+    run_set: R9c
+    run_tier: C
+- name: SC_MCD_CUT_SIG20
+  description: '[E05, E11, CH13] SC_MCD_CUT (agency base rate x0.9 from t = 36) with the case-cost dispersion sig_acc forced to its A105 upper bound 0.20
+    for every seed (all draws unchanged; own calibration status). Run on R6_cf+ and SQ, seeds 101..116 (Tier H), and on the k twins (Tier T). Tests whether
+    k = 1 can hold agency-only access (access_sd0) at 0.80 under a cut when case-cost dispersion is maximal (CH13, CLAIM-45 (b)). Reported, not part of
+    K8. [iter_007 F11] Run set R7_cf+_and_SQ (model_type C.9, C.12). [iter_008 G04, G06] Activating scenario for the rate-gap credit (act_t = 1 from the
+    cut or suspension onset): the RG1 members run here in Tier G (run set RG1; model_type D.6, D.10). Not pairable (sig_acc forced from t = 0); post-death
+    charges use the matched-cohort fallback. [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and RV9 members reuse their
+    twins outside ACT9 (model_type E.3). [H02] Member of ACT9 (K3s; not a payer-menu option); RV9 executed here in Tier S (model_type E.7).'
+  overrides:
+    r_base_multiplier: 0.9
+    r_base_onset_step: 36
+    sig_acc_forced: 0.2
+    run_tier: H
+    run_set: R9c_cf+_and_SQ
+    rg1_run_set: RG1
+    rg1_run_tier: G
+    act9: true
+    rv9_run_tier: S
+- name: SC_SIG0_CHECK
+  description: '[E14] SC_CENTRAL with sig_acc forced to 0 (z_h = 0 for every household). Used only by Tier V runs V5 (H2, k = 1) and V6 (TW(H2), k = 0),
+    seed 101, which must be bitwise identical because k is inert when z_h = 0. [iter_008] Not pairable for the D.4 post-death rule (its differences from
+    SC_CENTRAL start before t = 24); matched-cohort fallback. RG1 members reuse their twins'' runs where they run (act_t = 0; RG-REUSE, model_type D.6).
+    [H01] iter_009: run set R9c (R7 minus M03, M10) where earlier text says R7; RG1 and RV9 members reuse their twins outside ACT9 (model_type E.3).'
+  overrides:
+    sig_acc_forced: 0.0
+    run_tier: V
+    run_set: V5_V6
+- name: SC_MCD_CUT30
+  description: '[H02] Payer-menu option (0.7, none): Medicaid agency base rate x0.7 from t = 36 (the IP rate unchanged; the I_idx = 1 index still applies).
+    Pairable (onset 36). Tier P on M01, M06, M07, M08, M15, M20, M21, M22, M23; Tier S on RV9; Tier K on K9 if needed (model_type E.4, E.13). Member of
+    ACT9 (K3s).'
+  overrides:
+    r_base_multiplier: 0.7
+    r_base_onset_step: 36
+    payer_option: 0.7_none
+    act9: true
+    run_set: P9
+    run_tier: P
+    rv9_run_tier: S
+    k9_run_tier: K
+- name: SC_IDX_SUSPEND36
+  description: '[H02] Payer-menu option (1.0, 36): the payer suspends the cost-plus index from t = 36 (r_mcd = r_base for t >= 36), no base cut. I_idx =
+    0 members reuse SC_CENTRAL. Pairable. Tiers P (I1 members of P9), S, K. Member of ACT9.'
+  overrides:
+    index_suspension_onset_step: 36
+    r_mcd_index_forced: 0
+    reuse_for_I0: SC_CENTRAL
+    payer_option: '1.0_36'
+    act9: true
+    run_set: P9
+    run_tier: P
+    rv9_run_tier: S
+    k9_run_tier: K
+- name: SC_IDX_SUSPEND36_CUT
+  description: '[H02] Payer-menu option (0.9, 36): base rate x0.9 and index suspension, both from t = 36. I_idx = 0 members reuse SC_MCD_CUT. Pairable.
+    Tiers P, S, K. Member of ACT9.'
+  overrides:
+    r_base_multiplier: 0.9
+    r_base_onset_step: 36
+    index_suspension_onset_step: 36
+    r_mcd_index_forced: 0
+    reuse_for_I0: SC_MCD_CUT
+    payer_option: '0.9_36'
+    act9: true
+    run_set: P9
+    run_tier: P
+    rv9_run_tier: S
+    k9_run_tier: K
+- name: SC_IDX_SUSPEND36_CUT20
+  description: '[H02] Payer-menu option (0.8, 36): base rate x0.8 and index suspension, both from t = 36. I_idx = 0 members reuse SC_MCD_CUT20. Pairable.
+    Tiers P, S, K. Member of ACT9.'
+  overrides:
+    r_base_multiplier: 0.8
+    r_base_onset_step: 36
+    index_suspension_onset_step: 36
+    r_mcd_index_forced: 0
+    reuse_for_I0: SC_MCD_CUT20
+    payer_option: '0.8_36'
+    act9: true
+    run_set: P9
+    run_tier: P
+    rv9_run_tier: S
+    k9_run_tier: K
+- name: SC_IDX_SUSPEND36_CUT30
+  description: '[H02] Payer-menu option (0.7, 36) and the owner''s stress ''cut multiplier 0.7 with suspension at onset_step 36'' (medicaid_base_rate_cut_depth_with_index_suspension):
+    base rate x0.7 and index suspension from t = 36; the cut equals the gap cap 0.30*rbu. I_idx = 0 members reuse SC_MCD_CUT30. Pairable. Tiers P, S, K.
+    Member of ACT9; enters the cut-depth cliff (E.10).'
+  overrides:
+    r_base_multiplier: 0.7
+    r_base_onset_step: 36
+    index_suspension_onset_step: 36
+    r_mcd_index_forced: 0
+    reuse_for_I0: SC_MCD_CUT30
+    payer_option: '0.7_36'
+    act9: true
+    run_set: P9
+    run_tier: P
+    rv9_run_tier: S
+    k9_run_tier: K
+- name: SC_IDX_SUSPEND_CUT20
+  description: '[H02] Payer-menu option (0.8, 60): base rate x0.8 from t = 36 and index suspension from t = 60. I_idx = 0 members reuse SC_MCD_CUT20. Pairable.
+    Tiers P, S, K. Member of ACT9.'
+  overrides:
+    r_base_multiplier: 0.8
+    r_base_onset_step: 36
+    index_suspension_onset_step: 60
+    r_mcd_index_forced: 0
+    reuse_for_I0: SC_MCD_CUT20
+    payer_option: '0.8_60'
+    act9: true
+    run_set: P9
+    run_tier: P
+    rv9_run_tier: S
+    k9_run_tier: K
+- name: SC_IDX_SUSPEND_CUT30
+  description: '[H02] Payer-menu option (0.7, 60): base rate x0.7 from t = 36 and index suspension from t = 60. I_idx = 0 members reuse SC_MCD_CUT30. Pairable.
+    Tiers P, S, K. Member of ACT9.'
+  overrides:
+    r_base_multiplier: 0.7
+    r_base_onset_step: 36
+    index_suspension_onset_step: 60
+    r_mcd_index_forced: 0
+    reuse_for_I0: SC_MCD_CUT30
+    payer_option: '0.7_60'
+    act9: true
+    run_set: P9
+    run_tier: P
+    rv9_run_tier: S
+    k9_run_tier: K
+- name: SC_IDX_SUSPEND36_CUT40
+  description: '[H02, H10] Stress beyond the payer menu (owner''s ''cut multiplier 0.6 with suspension at onset_step 36''): base rate x0.6 and index suspension
+    from t = 36; the 40% cut exceeds the gap cap 0.30*rbu, so about 10 points stay unbackfilled (note 88). Executed in Tier Q on Q9 (I_idx = 0 members run
+    it as named: the suspension is void for them); outside ACT9 and every gate; enters the cut-depth cliff and the menu-truncation check (model_type E.4,
+    E.10).'
+  overrides:
+    r_base_multiplier: 0.6
+    r_base_onset_step: 36
+    index_suspension_onset_step: 36
+    r_mcd_index_forced: 0
+    act9: false
+    run_set: Q9
+    run_tier: Q
+shock_integration:
+- parameter: feasibility_seed_set_rule
+  encoding: 'INTEGRATED: [H08] Feas(theta) requires every gate on seed set A (S_B for SC_CENTRAL gates; the calibrated scenario seeds of 101..116 for K1s,
+    K8, G12, G38, K3s) AND on seed set B (all 64 SC_CENTRAL seeds; all 16 scenario seeds). K4 passes on a set iff the seed count c4 = #{s : O1_alive(x,
+    s)/O1_alive(SQ, s) <= 0.95} >= ceil(0.80*n) + 2 (42/49, 54/64), reported with the bootstrap CI paired_ci(d, level 0.90, method ''bootstrap'', n_boot
+    2000, seed 0), d_s = 1[ratio <= 0.95] - 0.80. cf6/cf7/cf8 and their MoE variants are in R9 (RV9). Thresholds are never relaxed; Feas(0.90) is expected
+    empty through K4 (model_type E.8, E.9 (a)).'
+  exploit_countered: The iter_008 decision existed only on the 49 calibrated seeds (x_rec passed K4 by one seed, 40/49; on all 64 seeds Feas was empty).
+    A member must now pass on both seed sets with a two-seed K4 margin, so seed noise cannot carry a release.
+- parameter: medicaid_payer_cut_depth_endogenous_to_backfill
+  encoding: 'INTEGRATED: [H02, H03, H04] The state payer is a follower that commits at t = 36 to (M_rcut, o_susp) in {1.0, 0.9, 0.8, 0.7} x {none, 36, 60}
+    minimizing (1 - f)*a + lambda*b (a = base Medicaid outlay change over t = 36..143, b = access points lost), solved by enumeration of 12 deterministic
+    option scenarios (7 new) for P9 = SQ, Y9, their RG1 siblings and RV9, with exact break-even lambda'' and menu-truncation flags; the BR enters CLAIM-49
+    (CH15 test) and CLAIM-50, and K3s covers every option. MoE lever rate_gap_credit_maintenance_of_effort: the credit pays at most 0.50 of the payer''s
+    per-hour base cut net of the index supplement''s coverage (gp^M_t, model_type E.4, E.5).'
+  exploit_countered: With rg = 1 a cut plus suspension left access unchanged while the payer saved 4.2% of base outlay, so the backfill removed the political
+    price of cutting (CH15 untestable with an exogenous payer). The payer now responds to the backfill, and under MoE half of any base cut stays unbackfilled,
+    so access loss again prices a cut.
+- parameter: claim12_release_blocker_scope
+  encoding: 'INTEGRATED: [H01, H13] Owner decision: the dominated, multi-gate-failing members F30_I1_cf2_sc1_k1 (M03) and F30_I0_cf2_sc1_k1 (M10) are removed
+    from R9 (they are not run). CLAIM-12 stays a Release blocker over every member of R9 (29), exact float64, zero tolerance, 0 violations required; CLAIM-38
+    and CLAIM-47 stay Release blockers. No epsilon is added (model_type E.1 S1, E.3).'
+  exploit_countered: iter_008 could not be sealed only because two infeasible cf2 members had one sub-0.01 violation each on seed 106. The policy set no
+    longer contains them; the clause itself is unchanged, so any violation by any remaining member still blocks the seal.
+- parameter: rate_gap_credit_contingent_liability_sizing
+  encoding: 'INTEGRATED: [H05, H06, H07] Feasibility gate K3s: for every rg = 1 member, p25 FA >= 1.0 in each of the 12 ACT9 scenarios (every activating
+    payer-menu option plus SC_MCD_CUT_SIG20) on both seed sets. Funding: lever rate_gap_contingency_surcharge_pct, s_t = s*e_t (levied only in payer-cut
+    episodes), combined levy tau_t + s_t <= 0.05 driving avoidance and domicile exit, revenue ring-fenced for the gap and the cut-induced supplement; s*
+    sized per RV9 member by interior-midpoint bisection (engine/solvers/bisection.py) on the K3s statistic from a closed-form shadow bracket, band [1.03,
+    1.25], at most 2 evaluations (model_type E.6, E.7).'
+  exploit_countered: tau* was sized where the gap is zero, so x_rec's p25 FA fell to 0.66-0.79 in the activating scenarios with no gate seeing it. K3s now
+    fails any unfunded backfill (M17-M23 are expected to fail it) and the surcharge funds the liability without changing SC_CENTRAL or K3.
+- parameter: medicaid_base_rate_cut_depth_with_index_suspension
+  encoding: 'INTEGRATED: [H02, H10] Multipliers 0.7 (SC_IDX_SUSPEND36_CUT30, also a menu option) and 0.6 (SC_IDX_SUSPEND36_CUT40, stress beyond the menu)
+    with suspension at onset_step 36, run on Q9; the [CUT-DEPTH CLIFF] line reports for each member the first depth on {0.9, 0.8, 0.7, 0.6} (suspension
+    at 36) where median access < 0.90 (K1s) and where median access_sd0 < 0.75 (K8c), on both seed sets, with the 0.30*rbu cap stated (model_type E.10).
+    K1s and K8c stay defined on SC_IDX_SUSPEND_CUT.'
+  exploit_countered: The gap reaches its 0.30*rbu cap at a 30% cut, so the protection ends just beyond the tested range; the cliff is now located for every
+    funded and unfunded member.
+- parameter: rate_gap_shadow_index_cost_report_padding
+  encoding: 'DEFERRED: [H20] not clean at zero extra runs: basing r_sh on audited overhead or adding padded gap payments to ex_cum changes every rg = 1
+    run in an activating scenario, which breaks the iter_008 bitwise parity of M17-M23 (the regression anchor) or confounds the RV9 comparison. Measured
+    instead at zero runs: each run carries the audited shadow r_sh^aud and reports RGpad, the gap paid only because of padded reports, as a share of RG
+    ([GAP PADDING SHARE], model_type E.19).'
+  exploit_countered: 'Not countered in iter_009: padding paid through the gap during a suspension is still never clawed back (bounded by the 1.05 growth
+    cap); its size is now measured and named in the [INFEASIBILITY BOUNDARY] line.'
+- parameter: medicaid_rate_index_suspension_onset_step
+  encoding: 'INTEGRATED: [H02] Suspension onset 36 is part of the payer menu (SC_IDX_SUSPEND36 with cuts 1.0, 0.9, 0.8, 0.7) and of ACT9, so it enters K3s,
+    the payer best response and the cut-depth cliff; K1s and K8c keep their iter_008 definition at onset 60 (model_type E.4).'
+  exploit_countered: The earlier suspension (t = 36) that raised x_rec's gap outlay by 23% is now funded through K3s and priced in the payer's choice.
+- parameter: access_gate_need_based_floor
+  encoding: 'DEFERRED: [H20] not in the owner''s iter_009 scope; no gate, lever or scenario change. O1 (ADL-weighted unmet need) and access stay reported
+    per member on [J COMPONENTS] and [MEMBER-GATES].'
+  exploit_countered: 'Not countered in iter_009: access gates can be cleared while most need stays unmet; named in the [INFEASIBILITY BOUNDARY] line.'
+- parameter: care_fund_credit_ramp_in_months
+  encoding: 'DEFERRED: [H20] the proposed lever is not in the iter_009 world state (Gate 1.5 note 91); M16 (Rm = 2) and CLAIM-44 are kept as iter_008.'
+  exploit_countered: 'Not countered in iter_009: launch-month liquidity (CLAIM-44 failed in iter_008) remains open; named in the [INFEASIBILITY BOUNDARY]
+    line.'
+- parameter: agency_bandit_reward_basis
+  encoding: 'DEFERRED: [H20] not in the owner''s iter_009 scope; the flat-credit reward pi^R with the flat gap term (now gp^M_t) is kept; cash profit stays
+    reported in [CREDIT CAP].'
+  exploit_countered: 'Not countered in iter_009: agencies still learn on the flat margin; named in the [INFEASIBILITY BOUNDARY] line.'
+- parameter: agency_case_mix_upcoding_share
+  encoding: 'DEFERRED: [H20] not in the owner''s iter_009 scope; z_h stays truthful, the 8.00 USD/h cap bounds any upcoded credit, CLAIM-45/46 stay conditional
+    on truthful z_h.'
+  exploit_countered: 'Not countered in iter_009: case-mix upcoding under k = 1 remains open; named in the [INFEASIBILITY BOUNDARY] line.'
+- parameter: formal_hour_credit_additionality_rule
+  encoding: 'DEFERRED: [H20] the proposed lever is not in the iter_009 world state (Gate 1.5 note 91); the credit is paid on all credited hours as iter_008;
+    Credit and idle fund balance per household-month stay reported.'
+  exploit_countered: 'Not countered in iter_009: inframarginal credit and the idle balance remain open; named in the [INFEASIBILITY BOUNDARY] line.'
+- parameter: raas_vendor_holdup_price_multiplier
+  encoding: 'DEFERRED: [H20] not in the owner''s iter_009 scope; no vendor price-hike scenario is added; [VENDOR SURVIVAL] lines kept.'
+  exploit_countered: 'Not countered in iter_009: vendor hold-up remains open; named in the [INFEASIBILITY BOUNDARY] line.'
