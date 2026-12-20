@@ -209,7 +209,7 @@ def test_registry_entry_and_cli():
     assert registry.validate_registry(ROOT) == []
     entry = next(d for d in registry.load_registry(ROOT).domains if d.slug == SLUG)
     assert entry.archetype == "matching" and entry.status == "active"
-    assert entry.latest_iter == "iter_003" and entry.last_sealed_iter is None
+    assert entry.latest_iter == "iter_004" and entry.last_sealed_iter is None
     out = subprocess.run([sys.executable, "engine/gates/validate.py", "validate-registry"], cwd=ROOT,
                          capture_output=True, text=True)
     assert out.returncode == 0 and "[PASS]" in out.stdout
