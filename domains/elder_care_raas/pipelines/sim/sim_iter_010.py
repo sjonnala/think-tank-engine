@@ -5355,7 +5355,7 @@ assert all(c in CLAIM_NAMES for c in NA_CLAIMS) and "CLAIM-14" not in CLAIM_NAME
 
 
 def run_full(workers: int, out_path: Path = OUTPUT_PATH, plan: Plan = FULL_PLAN, ckpt_dir: Path | None = None,
-             resume: bool = False) -> SimResultsContract | None:
+             resume: bool = False, owner_budget_ok: bool = False) -> SimResultsContract | None:
     if str(REPO_ROOT / "contracts") not in sys.path:  # contracts/lineage.py imports its siblings as top-level modules
         sys.path.append(str(REPO_ROOT / "contracts"))
     from contracts.lineage import UNVERIFIED_CLAUSE_RE
@@ -5432,7 +5432,7 @@ def run_full(workers: int, out_path: Path = OUTPUT_PATH, plan: Plan = FULL_PLAN,
         print(msg, flush=True)
         guard_log.append(f"{stage} {proj / 60:.1f}")
         peak_disk[0] = max(peak_disk[0], dir_bytes(pair_dir))
-        if not plan.smoke and proj > GUARD_MIN * 60.0:
+        if not plan.smoke and proj > GUARD_MIN * 60.0 and not owner_budget_ok:
             print(f"[STOP] F.12 runtime guard after {stage}: elapsed + ({RUN_BOUND:,} - executed) x measured = {proj / 60:.1f} min > "
                   f"{GUARD_MIN:.0f} min; "
                   "nothing written (completed runs are kept in the checkpoint).", flush=True)
@@ -5461,7 +5461,11 @@ def run_full(workers: int, out_path: Path = OUTPUT_PATH, plan: Plan = FULL_PLAN,
                  f"projected {RUN_BOUND:,} x t_bench x 1.15 = {proj_bench:.1f} min (stop above {GUARD_MIN:.0f} min); free disk in "
                  f"the checkpoint directory {free_gb:.1f} GB [I15].")
     print(bench_txt, flush=True)
-    if not plan.smoke and proj_bench > GUARD_MIN:
+    if owner_budget_ok:
+        bench_txt += (" The benchmark projection exceeded 75 min in the first attempt (0.559 s/run, 81.4 min); the project owner "
+                      "approved on 2026-12-20 running the full plan with no runs, seeds, scenarios or evaluations dropped and no "
+                      "further budget pauses (--owner-approved-budget). The 7,603-run bound and the 12,000 cap still apply.")
+    if not plan.smoke and proj_bench > GUARD_MIN and not owner_budget_ok:
         print(f"[STOP] F.12 benchmark projection exceeds {GUARD_MIN:.0f} min; nothing written.", flush=True)
         save_meta()
         sw.close()
@@ -5934,7 +5938,7 @@ def run_full(workers: int, out_path: Path = OUTPUT_PATH, plan: Plan = FULL_PLAN,
         cf_add("run budget", -1, "general formula differs from F.12's closed form", "-")
     if (sw.n_runs != n_formula or n_V != len(v_specs) or sw.n_runs > 12000 or any(not (1 <= n_eval[y] <= plan.max_eval) for y in Rp)
             or any(not (1 <= n_s[z] <= 2) for z in RVm)
-            or (not plan.smoke and (sw.n_runs > RUN_BOUND or t_elapsed > GUARD_MIN * 60.0))):
+            or (not plan.smoke and (sw.n_runs > RUN_BOUND or (t_elapsed > GUARD_MIN * 60.0 and not owner_budget_ok)))):
         code_fail["run budget"] = [(-1, f"executed {sw.n_runs} vs formula {n_formula}; Tier V {n_V}; elapsed {t_elapsed:.0f} s", "-")]
     if prior_errs:
         code_fail["prior sampling"] = [(-1, e, "-") for e in prior_errs]
@@ -7957,6 +7961,9 @@ def main() -> None:
     ap.add_argument("--checkpoint-dir", type=Path, default=None,
                     help="checkpoint directory (default /tmp/sim_iter_010_ckpt, /tmp/sim_iter_010_smoke_ckpt with --smoke)")
     ap.add_argument("--resume", action="store_true", help="reuse completed tasks from the checkpoint directory")
+    ap.add_argument("--owner-approved-budget", action="store_true",
+                    help="the project owner approved running past the 75-min projection (no stop at the benchmark or the guards; "
+                         "the run bound still applies); recorded on the [RUN BUDGET benchmark] line")
     ap.add_argument("--no-checkpoint", action="store_true")
     a = ap.parse_args()
     if a.benchmark:
@@ -7965,7 +7972,7 @@ def main() -> None:
     plan = SMOKE_PLAN if a.smoke else FULL_PLAN
     out = a.out or (Path("/tmp/sim_iter_010_smoke.json") if a.smoke else OUTPUT_PATH)
     ck = None if a.no_checkpoint else (a.checkpoint_dir or Path("/tmp/sim_iter_010_smoke_ckpt" if a.smoke else "/tmp/sim_iter_010_ckpt"))
-    res = run_full(a.workers, out, plan=plan, ckpt_dir=ck, resume=a.resume)
+    res = run_full(a.workers, out, plan=plan, ckpt_dir=ck, resume=a.resume, owner_budget_ok=a.owner_approved_budget)
     if res is None:
         sys.exit(2)
     print(f"wrote {out} with {len(res.pareto_frontier)} frontier entries; invariants_passed={res.invariants_passed}; n_runs={res.n_runs}")
