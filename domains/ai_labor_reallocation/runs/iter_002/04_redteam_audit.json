@@ -1,0 +1,134 @@
+{
+  "run_id": "iter_002",
+  "target_policy_id": "s35_k1_c24_v00_b12_l12",
+  "vulnerabilities": [
+    {
+      "type": "goodhart_exploit",
+      "actor": "churn_mill_firm (ai_augmented_firm of any size rank, unilateral deviation) in worlds where junior_to_mid_promotion_months > clawback_retention_months",
+      "mechanism": "Clawback-boundary churn. B.4 S3 and B.7 claw back credits only if tenure_i < clawback_retention_months, so a credited apprentice terminated at exactly tenure_i = clawback_retention_months = 24 repays nothing. T_JM is drawn SU(18, 24, 36), so in about half the seeds a credited apprentice is still a junior at tenure 24 (more when lambda < 1 slows accrual). With junior_wage_productivity_passthrough_share = 0.5 and review cost charged on every junior, that junior's private monthly margin w_J*m_AI*phi0*(1+0.15*ab) + 0.5*(y - y0) - w_J - c_rev_f,t is still near zero or negative, and the firm has already collected all 12 credit months. Shedding the junior costs the firm only one termination debit, which removes the credit on one future otherwise-credited hire (at most 12*s*w_J, about 31,500 USD at s = 0.35). The planner pays ITS = 6 months of SC per termination, and the dropped junior's training investment is lost. The gain is not a horizon artefact: the deviation pays as much or more when terminations are restricted to t < 36.",
+      "severity": "high",
+      "evidence": "CLAIM-2 FAIL line (x_rec s35_k1_c24_v00_b12_l12). Red-team read-only re-runs of sim_iter_002.run, termination-only variants (flood = 0, tau_term in 12, 23, 24), s_pt = 0.5, tau* = 0.0234375, all 20 ranks x 64 seeds: 191 of 1280 firm-seeds have dPi > 0 (median gain 0.056 MUSD, max 0.797 MUSD). Winning tau_term = 24 in 145 of 191 cases, 12 in 31, 23 in 15. 90 percent of winners have T_JM > 24 (53 percent of all firm-seeds). Per-rank p90 of the best termination-only dPi is positive at 15 of 20 ranks (max 0.091 MUSD at rank 0), so the firm_payoff clause fails even with no flood. Restricting terminations to t < 36 does not remove the gain (p90 at ranks 0, 8, 9, 10, 18 = 0.091, 0.082, 0.079, 0.060, 0.082). With clawback_retention_months = 36 (same tau), profitable firm-seeds fall from 14.9 to 5.8 percent; the remaining cases sit at the new boundary tau_term = 36 when lambda < 1 delays promotion.",
+      "proposed_countermeasure": "Vest the clawback at promotion, not at a fixed month count: repay cred_recv_i for any firm-initiated termination before e_i >= T_JM (promotion), or when tenure_i < clawback_retention_months, whichever is later. Scale the termination debit to the forgone credit value (one debit per credit month already received). Add tau_term = clawback_retention_months and tau_term = first month after the credit expires to Theta_c in every arm."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "training_fund_planner (CLAIM-2 measurement harness in B.11/B.14) and the compliant ai_augmented_firm hiring rule",
+      "mechanism": "The B.11 variant family is flood in {0,1} x tau_term in Theta_c, so it never contains the pure flood (flood = 1 with no terminations). That is the strongest unilateral deviation, and it is a hiring best-response gap, not a churn mill. In the profitable seeds of the claim's own flood variants (1, 23) and (1, 24), the deviant often makes zero terminations: the reported CLAIM-2 FAIL is mostly the flood. The flood also raises planner J at the median for most ranks. So the compliant quantal-response rule V = min(D(chi), bw) - J is neither the firm's private best response nor planner-optimal under x_rec, and the compliant counterfactual used for every claim and every frontier metric is not an equilibrium. The planner_J clause failure (median dJ +0.0111 MUSD at ITS 6) comes from welfare-improving flood variants, not from churn. As a result, CLAIM-2 as specified cannot tell harmful churn from beneficial over-hiring, and it reports a lower bound on the true best deviation.",
+      "severity": "high",
+      "evidence": "03_sim_results.json [CLAIM-2] max p90 best-variant dPayoff 0.3644 (rank 8), [FLOOD] diagnostic dJ median > 0 at ranks 0, 9, 14. Red-team re-runs (x_rec, s_pt 0.5, 64 seeds): pure flood p90 dPi is positive at all 20 ranks, max 0.399 MUSD at rank 17 (above the reported 0.364). Pure-flood median dJ is positive at 12 of 20 ranks (for example rank 2 +0.083, rank 0 +0.062, rank 8 +0.044). At rank 8, the variants (1, 23)/(1, 24) profit with 0 terminations in seeds 3, 15, 27, 30, 37, 38, 40, 43, 58. If all 20 firms flood at once (x_rec, s_pt 0), J changes by median -0.16 MUSD, p10 -8.90, p90 +2.48; the fund is unharmed (p10 2.63 -> 3.85 MUSD) because E9 denies over-bandwidth credits. senior_mentorship_ratio_cap is inert in compliant runs (s25_k1_c24_v00_b12_l12 and s25_k2_c24_v00_b12_l12 have identical J 254.31).",
+      "proposed_countermeasure": "Split CLAIM-2 into (a) a churn clause on termination-bearing variants, measured against a compliant baseline in which firms already best-respond on vacancies (pick V up to floor(cap*S) - C if that raises expected Pi), and (b) a separate best-response check that includes pure flood. Report both; never let a welfare-improving flood mask or trigger the churn verdict. Keep the p90 statistic and every-firm coverage; do not weaken them."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "ai_augmented_firm flooding beyond senior bandwidth",
+      "mechanism": "Quota manufacturing. B.7 counts every uncredited hire in UH_f,t, including over-bandwidth hires whose E9 share is 0 and who are diluted (lambda < 1). Those hires fill the trailing net_additionality_baseline_months window Ubase_f,t toward Q_f,t = Nb*b_f,t. A firm can flood diluted, uncredited juniors to clear the quota, then post within-bandwidth vacancies in later months that are credited. Additionality is then measured against hires that carry no mentoring, which is the deadweight the quota was meant to stop. It also adds to the dilution and underemployment the planner pays for.",
+      "severity": "medium",
+      "evidence": "sim_iter_002.py S9: the else branch increments UH[t, f] and Ub_run[f] for every uncredited hire, with no check that Jrun[f] <= bw[f]. In CLAIM-2 flood runs, credited hires rise against the compliant counterfactual in several seeds at rank 8 (seed 30 +14, seed 12 +10, seed 37 +10, seed 15 +8). Pure-flood p90 dPi is positive at every rank (previous vulnerability).",
+      "proposed_countermeasure": "Count toward Ubase_f,t only uncredited hires with J_f (after the hire) <= floor(span_eff*S_f,t), and weight each counted hire by lambda_f,t."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "training_fund_planner (statutory net-additionality quota) under a demand collapse",
+      "mechanism": "Pro-cyclical quota. b_f,t = theta_f*(M_f,t + S_f,t)*(h_sep + 1/T_JM) is the pre-AI replacement rate and ignores the demand shift Delta_t. When AI demand falls sharply, uncredited hiring stays far below Q_f,t = 12*b_f,t for the whole trailing window, so E7 blocks every credit exactly when displaced juniors need it most. Meanwhile the levy keeps collecting at tau*, so the policy becomes a pure excess-burden tax: J falls below SQ, and the fund piles up unspent revenue. The headline ranking (x_rec has Nb = 12) relies on central-arm behaviour where Delta_t is mild.",
+      "severity": "high",
+      "evidence": "03_sim_results.json [ARM vendor_replacement_stress] x_rec: credited hires 0, fund median 11.595 MUSD, median J - J(SQ) = -2.299; [STRESS vendor_replacement_stress] CI [-3.509, 0.852]. Red-team re-runs (seeds 0..31): vendor stress x_rec J median -120.3 (credited 0, fund 11.68) vs SQ -118.0 vs the same policy with net_additionality_baseline_months = 0: -73.8 (credited 167). ai_capability_jump: x_rec J 186.6, pipeline 1.037, credited 382 vs Nb = 0: J 220.6, pipeline 1.113, credited 889 (but fund median -4.34 MUSD, so removing the quota is not free). The vendor arm is an echo-chamber stress, so the shock below is a measured-demand jump, not the vendor claim.",
+      "proposed_countermeasure": "Index the statutory baseline to current sector demand: b_f,t = theta_f*(M_f,t+S_f,t)*(h_sep + 1/T_JM)*Delta_t (or to the realised sector-wide uncredited hire rate over the window). Add an idle-fund rule that suspends or rebates the levy when credited outlays have been zero for a full window."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "training_fund_planner (levy solvency) facing all adverse behaviours together",
+      "mechanism": "tau* is bisected on the p10 of a fund that is stressed only by 25 percent base erosion, with s_pt = 0, baseline poaching and zeta x 1. Under the combined adversarial_stress arm, the doubled quantal scale and 0.5 pass-through change hiring, credited hires rise, and the base still erodes. The fund then runs a deficit in the bottom decile, financed from general revenue at an extra lambda_mcpf. The B.13 stress-solvency condition is checked on central only, so a policy can be called stress-solvent while it is insolvent in the stress arm the spec itself defines.",
+      "severity": "medium",
+      "evidence": "03_sim_results.json [ARM adversarial_stress]: x_rec fund median 1.550, p10 -0.462 MUSD (credited hires 502 vs 458 central); x_J fund p10 -1.631. [CHURN-FUND] x_rec deviations: fund change p10 -0.039 MUSD. tau* for x_rec 0.0234375 with F(tau*) = 0.1279 MUSD, one of the thinnest margins in Feas_pre (only s50_k1_c24_v00_b12_l06 at 0.1215 and s25_k1_c24_v00_b24_l12 at 0.0278 are thinner).",
+      "proposed_countermeasure": "Bisect tau* on the p10 over pilot seeds in adversarial_stress (or the minimum p10 across central-with-erosion and adversarial_stress), and add 'adversarial_stress p10 FundBalance >= 0' to Feas_pre."
+    },
+    {
+      "type": "coalition_defection",
+      "actor": "non-training poacher firms and affiliated firm groups (sister subsidiaries, staffing intermediaries)",
+      "mechanism": "Every anti-churn device is firm-scoped or exogenous. (a) Poaching is an exogenous hazard, routed to the firm with the most spare bandwidth, never a strategic choice. The poacher fee applies only while tenure < clawback_retention_months, and poaching only starts at tenure >= 12. So a firm that never trains can wait until tenure 24 and poach a fully trained, credit-funded apprentice for free. The training firm keeps the review cost, and the free-rider gets the senior pipeline: the prisoner's dilemma the mechanism exists to fix. (b) The E4 rehire block and the termination debit are per firm. Two affiliates can rotate a worker: A terminates after the credit and B rehires, with no clawback once past the boundary and A's debit unused if A hires uncredited. They can also launder low-experience uncredited incumbents into credited apprentices at B. The serial-dictatorship market with a common score rules out targeted transfers by construction, so the model cannot see referral or side-contract channels.",
+      "severity": "medium",
+      "evidence": "Spec B.17 limitations: 'a strategic non-training poacher is not modelled'. B.4 S2 poach fee condition tenure_i < clawback_retention_months; sim_iter_002.py S2 candidates require tenure >= T_TRAINED and destination = argmax spare bandwidth. E4 checks last_emp_i = f only; debit is a per-firm array. Calibration line: credited apprentices promoted 8237 vs lost before promotion 15102 (lost includes poached apprentices who stay in the industry).",
+      "proposed_countermeasure": "Pay a training-compensation fee to the origin firm (not only the fund) for any poach before promotion. Apply E4 and the termination debit at corporate-group level. Add a strategic poacher class that hires no entrants and poaches at the fee-free boundary, and test CLAIM-3 with it present."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "Agent 3 invariant harness ([RELABEL] line and credit_eligibility_and_ledger check)",
+      "mechanism": "The relabel defence is asserted rather than tested. In adversarial_stress, relabel requests are counted, but they never pass through the E1-E9 credit decision. relabel_credit is initialised to 0.0 and never updated, so '[RELABEL] credits paid on them 0' cannot fail whatever the eligibility code does. A regression in E1/E2 (for example crediting a non-pool hire) would go unnoticed. The real-world relabel path, terminate-to-pool then rehire through a related entity, is the coalition channel in the previous vulnerability.",
+      "severity": "low",
+      "evidence": "sim_iter_002.py run(): 'relabel_credit = 0.0' with no later assignment; relabel requests only update RC_m/RC_j counters. 03_sim_results.json [RELABEL] median 302 requests, credits 0.",
+      "proposed_countermeasure": "Evaluate each relabel request with the same eligibility function used in S9 (as a hire candidate with its own e_i, ever_mid_i, last_emp_i), assert that it is rejected, and count credits computed by that function."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "junior_seeker (pool members) and the planner's scarring valuation",
+      "mechanism": "87 percent of the J gain of x_rec over SQ is avoided scarring, priced at SC = 11,600 USD per pool junior-month. Pool members never exit to adjacent occupations (B.17 counter-hypothesis 'self-reallocation'). That inflates SQ unmatched months (13,773 median) and so inflates the CLAIM-3 margin. If displaced juniors move into adjacent analyst, IT-support or data roles at a realistic hazard, both SQ scarring and the policy's measured benefit shrink. The pipeline_t60 clause is unaffected, but the J_ci lower bound may not be.",
+      "severity": "medium",
+      "evidence": "03_sim_results.json [J-DECOMPOSITION] median J gain 167.40 MUSD, avoided scarring 145.33 MUSD (0.87). [CLAIM-3] empirical CI [129.377, 218.429]; [SC-SENSITIVITY] SC_low lower bound 103.541. SQ unmatched_junior_months median 13773 vs x_rec 14.6.",
+      "proposed_countermeasure": "Add a monthly pool exit hazard to adjacent occupations (exiters leave U_t and are charged a reduced partial-scarring rate rather than full SC). Re-run CLAIM-3 at that hazard and report the J_ci lower bound."
+    }
+  ],
+  "next_iter_shocks": [
+    {
+      "parameter": "clawback_vesting_rule",
+      "proposed_lever": true,
+      "value": "until_promotion_or_clawback_retention_months_whichever_later",
+      "rationale": "Closes the tenure = clawback_retention_months boundary churn (191 of 1280 firm-seeds profitable at c = 24; 5.8 percent remain at c = 36 because lambda < 1 delays promotion). Encode as a lever with values {fixed_months, until_promotion}; Theta_c must include the new boundary."
+    },
+    {
+      "parameter": "churn_mill_deviant_firm_rule",
+      "value": "every_firm_p90_full_family_pure_flood_and_termination_only",
+      "rationale": "Extend the B.11 family with pure flood (flood = 1, no terminations) and termination-only variants. Evaluate the churn clause against a vacancy best-response compliant baseline, and report flood as a separate best-response check, so welfare-improving flood neither masks nor triggers the churn verdict. Keep p90 and every-firm coverage."
+    },
+    {
+      "parameter": "net_additionality_quota_counting_rule",
+      "proposed_lever": true,
+      "value": "within_bandwidth_lambda_weighted",
+      "rationale": "Only uncredited hires with J_f <= floor(span_eff*S_f) count toward Ubase_f,t, each weighted by lambda_f,t, so diluted flood hires cannot manufacture the quota."
+    },
+    {
+      "parameter": "net_additionality_baseline_demand_index",
+      "proposed_lever": true,
+      "value": "delta_t_indexed",
+      "rationale": "Index b_f,t by Delta_t (or by the realised sector uncredited hire rate) so the quota does not shut off every credit in a demand collapse (vendor arm: 0 credited hires, 11.68 MUSD idle levy, J below SQ)."
+    },
+    {
+      "parameter": "early_career_ai_exposed_employment_change",
+      "multiplier": 3.0,
+      "onset_step": 36,
+      "rationale": "Measured-demand tail (not the vendor claim): Delta_t = 1 + 3*dE from t = 36 (a fall of about 30 to 48 percent of junior seats). It tests the pro-cyclical quota and levy solvency late in the horizon, when the senior pipeline at t = 60 is most exposed, without leaning on the advocacy_or_media figure."
+    },
+    {
+      "parameter": "idle_fund_levy_rebate_rule",
+      "proposed_lever": true,
+      "value": "suspend_levy_when_window_credit_outlay_zero",
+      "rationale": "Stops the levy becoming a pure excess-burden tax when no credit can be paid (vendor arm J - J(SQ) = -2.3 MUSD with 11.6 MUSD unspent)."
+    },
+    {
+      "parameter": "fund_solvency_stress_scenario",
+      "value": "adversarial_stress",
+      "rationale": "Bisect tau* on the p10 over pilot seeds in adversarial_stress (or the minimum with central-with-erosion), and require adversarial p10 FundBalance >= 0 in Feas_pre. x_rec p10 is -0.462 MUSD and x_J -1.631 MUSD in that arm today."
+    },
+    {
+      "parameter": "strategic_poacher_firm_share",
+      "value": 0.2,
+      "rationale": "A fifth of firms hire no entrants and poach trained apprentices at the fee-free boundary (tenure >= clawback_retention_months). This tests whether the senior-pipeline gain (CLAIM-3) survives free-riding on training. It needs a training-compensation fee to the origin firm as the paired lever."
+    },
+    {
+      "parameter": "corporate_group_debit_scope",
+      "proposed_lever": true,
+      "value": "group_of_2_firms",
+      "rationale": "Pair firms into affiliated groups. Test a rotation deviation (A terminates after the credit, B rehires), with E4 and the termination debit applied per firm (current) vs per group (proposed)."
+    },
+    {
+      "parameter": "mid_level_apprentice_reclassification_share",
+      "value": 0.1,
+      "onset_step": 0,
+      "rationale": "Same rate as iter_002, but every relabel request must go through the S9 eligibility function and credits must be counted by that function, so the [RELABEL] check can fail."
+    },
+    {
+      "parameter": "pool_exit_to_adjacent_occupation_rate_monthly",
+      "value": 0.02,
+      "rationale": "Self-reallocation counter-hypothesis: pool members leave for adjacent occupations at 2 percent a month (about 21.5 percent a year), and exiters carry reduced scarring. Gate 1.5 must source a range (CPS occupational mobility) before it becomes a prior. It stresses the CLAIM-3 J_ci margin, which is 87 percent avoided scarring."
+    }
+  ]
+}

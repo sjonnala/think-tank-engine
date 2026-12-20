@@ -1,0 +1,453 @@
+run_id: iter_001
+model_type: |-
+  MULTI_PERIOD_DEFERRED_ACCEPTANCE_JUNIOR_LABOR_MARKET_ABM_WITH_MYOPIC_QUANTAL_RESPONSE_FIRMS_SENIOR_BANDWIDTH_PIPELINE_STOCKS
+  _APPRENTICESHIP_CREDIT_CAP_CLAWBACK_VOUCHERS_AND_BISECTED_SOLVENT_TRAINING_LEVY
+  (discrete time, monthly, 60 steps, stochastic, common random numbers, 64 seeds). Archetype: matching
+  (engine.mechanisms.matching.MatchingMechanism). Solvers: engine.solvers.bisect (tau*), engine.solvers.paired_ci
+  (CLAIM-3), engine.solvers.pareto (frontier). First iteration of cartridge ai_labor_reallocation; no prior red-team
+  audit exists, so shock_integration is empty.
+
+  ==== A.0 HOW TO READ THIS SPEC (binding) ====
+  World state: domains/ai_labor_reallocation/runs/iter_001/01_world_state.json (epistemic_status audited; sha256 in
+  world_state_sha256). Every world-state key is cited by its exact name. Release blockers come from
+  domains/ai_labor_reallocation/release_blockers.yaml and are addressed by key only (CLAIM-1, CLAIM-2, CLAIM-3, clause
+  names all_seed_periods, firm_payoff, planner_J, pipeline_t60, J_ci; parameter keys by exact name). Agent 3 writes
+  domains/ai_labor_reallocation/pipelines/sim/sim_iter_001.py, a fast NumPy implementation of sections A.1-A.16; every
+  constant not taken from the world state is listed in A.1 (structural constants) with its value and is flagged for
+  the red team. Where two readings are possible, A.16 (edge cases) governs. Nothing here changes engine/, contracts/
+  or the world state. Units: USD per month unless stated; t = 0..59 are months; "state at t = 60" is the state after
+  month 59 is processed.
+
+  ==== A.1 SCALE, STRUCTURAL CONSTANTS AND INITIAL STATE ====
+  Model slice: one stylized regional software labor market with N_F = 20 firms (f = 0..19) and an experienced plus
+  junior workforce of N_W0 = 1000 incumbents (about 1/1650 of software_dev_employment_us median 1,650,000; scale only,
+  never used as a constraint). Incumbent classes: junior (J), mid (M), senior (S); job seekers (pool) and voucher
+  trainees are tracked as individuals with integer worker ids.
+  Structural constants (no measured series in the world state; each is a red-team target):
+    J0 = 250                 initial junior stock (25% of incumbents). GAP: audit note "entry-to-senior ratios absent".
+    MS0 = 750                initial mid + senior stock.
+    phi0 = 0.5               new-hire junior output as a share of the junior wage (before AI multiplier).
+    mu = 1.25                output-to-wage ratio of mids and seniors (labor share 0.8).
+    H_myopic = 24            firm hiring horizon, months (bounded rationality).
+    T_cr = 12                credit window: credit is paid for tenure months 0..11 of a credited apprentice.
+    T_trained = 12           tenure (months at firm) after which a junior is "trained" and exposed to poaching.
+    gamma_e = 0.5, gamma_v = 0.5, ab_out = 0.15   firm-score weights on experience and voucher credential; output
+                             effect of ability (see A.5, A.6).
+    kappa_V = 0.15           voucher tuition per funded month as a share of w_J (no WIOA cost series ingested; GAP).
+    omega_V = 0.5            a completed training month counts as 0.5 month of on-the-job experience.
+    d_vouch = 6              unmatched months before a pool member is voucher-eligible.
+    lambda_mcpf = 0.20       marginal excess burden per USD of levy revenue (public-finance convention; not in world state).
+    beta = 0.97 ** (1/12)    monthly discount factor (3 percent per year real), = 0.9974649514.
+    sigma_w = ln(212000/133000)/1.2816 = 0.363793   log-sd of the OEWS wage distribution, from software_dev_annual_wage_usd
+                             median 133,000 and p90 212,000 (audit: 212,000 is a p90, never a ceiling).
+  Seed-level derived calibration (closed form, per seed, from A.2 draws; pre-AI steady state at t = 0):
+    delta_ms = J0 / (T_JM * MS0)                         monthly exit hazard (out of the industry) of mids and seniors.
+    M0 = round_half_up((J0 / T_JM) / (1 / T_MS + delta_ms)),  S0 = MS0 - M0.
+      (Steady state: promotions J0/T_JM = delta_ms*MS0, and M0/T_MS = delta_ms*S0.)
+    lambda_E = (J0 / T_JM) / (1 - u_cs - ue_cs)          mean monthly graduate entrants (Poisson).
+    U_init = round_half_up(J0 * (u_cs + ue_cs) / (1 - u_cs - ue_cs))   initial pool size (new graduates, e = 0, spell 0).
+  Firm allocation: size weights omega_f = max(exp(0.5*Z_f), 0.02) normalized to sum 1 (Z_f ~ N(0,1), stream init).
+  J_f0, M_f0, S_f0 each allocated from J0, M0, S0 by largest remainder on omega_f (ties: lower f). theta_f =
+  J_f0 / max(M_f0 + S_f0, 1). Initial juniors: experience e_i ~ U[0, T_JM), tenure_i = floor(e_i), credited = false,
+  ability ab_i ~ N(0,1). Mids and seniors are individuals (ids) with no other attributes.
+
+  ==== A.2 PER-SEED DRAWS (stream priors unless stated; every draw is made in every scenario, in this order) ====
+  Sampler SU(lo, med, hi): with probability 0.5 draw U[lo, med], else U[med, hi] (respects bounds, median = med,
+  right-skew when hi - med > med - lo). Tri(lo, mode, hi): triangular.
+  Seed level:
+    w_J = U[79000, 104000] / 12            entry_level_annual_wage_usd (audit: sample within bounds, do not pin 90k).
+    w_M = 133000 / 12                       software_dev_annual_wage_usd median (mid wage; no seniority split exists).
+    h_sep = SU(0.020, 0.026, 0.032)         monthly_separation_rate_information.
+    u_cs = U[0.061, 0.075]                  recent_grad_unemployment_rate_cs.
+    ue_cs = SU(0.15, 0.165, 0.19)           recent_grad_underemployment_rate_cs.
+    dE = U[-0.16, -0.10]                    early_career_ai_exposed_employment_change (a measured demand shift of
+                                            unidentified cause; never read as a causal AI effect size).
+    T_JM = SU(18, 24, 36)                   junior_to_mid_promotion_months (real valued).
+    T_MS = SU(36, 48, 60)                   mid_to_senior_promotion_months.
+    span = SU(1.0, 2.0, 4.0)                mentoring_span_juniors_per_senior (real valued).
+    a_v = U[0.70, 0.90]                     junior_task_automation_share_vendor_claim (drawn always; used ONLY in
+                                            scenario vendor_replacement_stress).
+  Firm level (20 draws each, in f order):
+    r_f = SU(15, 25, 40)                    senior_review_hours_per_junior_month.
+    u_f = Tri(0.0, 0.32, 0.46)              ai_completed_task_uplift_share (mode 0.32 gives the world-state mean 0.26).
+    p_f = 1 - (1 - SU(0.15, 0.25, 0.35)) ** (1/12)   monthly poaching hazard from trained_junior_poaching_rate_annual.
+    w_Sf = 133000 * exp(sigma_w * abs(Z'_f)) / 12    senior wage: upper half of the fitted OEWS lognormal (median of
+                                            seniors = OEWS p75 = 170,000/yr), skewed, no ceiling.
+  Per worker at entry: ab_i ~ N(0,1); taste eps_i,f ~ Gumbel(0,1) for the 20 firms (persistent); tiebreak_i ~ U[0,1).
+  Per voucher enrollment: L_i = SU(6, 9, 18) retraining_lag_months (right-skewed; median 9 is flagged unverified).
+  Not used in iter_001 (reason): software_dev_employment_growth_2023_33 (projection predating AI adoption data);
+  experienced_dev_ai_time_change_share (METR measures own-task completion time, not review time; no closed-form mapping
+  without invention; candidate for iter_002); ai_task_speedup_share (single synthetic vendor task, commercial_stake;
+  ai_completed_task_uplift_share is the better-grounded uplift); apprenticeship_completion_rate (calibration diagnostic
+  only, A.15); early_career_scarring_earnings_penalty_share and scarring_penalty_half_life_years (enter the fixed
+  shadow cost in A.9 at their medians and its sensitivity bounds).
+
+  ==== A.3 SCENARIOS (exact rules; field scenarios) ====
+  Demand index Delta_t and review/bandwidth parameters by scenario:
+    central:                  Delta_t = 1 + dE for all t.  m_AI_f = 1 + u_f.
+    rate_cycle:               Delta_t = 1 + dE * max(0, 1 - t/24)  (counter-hypothesis: rates and over-hiring, not AI).
+    bandwidth_slack:          as central, but r_f = 15 for every firm and span = 4.0 (counter-hypothesis: AI review
+                              tooling makes senior bandwidth non-binding).
+    vendor_replacement_stress: Delta_t = 1 - a_v for all t (vendor/media 70-90 percent claim as a stress test only).
+  The vendor claim never enters central, any hard invariant, the calibration or the recommendation rule.
+  Pre-AI calibration diagnostic (not a scenario, not in C3 pareto_frontier): SQ with Delta_t = 1, seeds 0..7.
+
+  ==== A.4 MONTHLY TIMELINE (each month t = 0..59, in this order) ====
+  S1 Mid/senior flows: each mid and senior exits the industry if U_exit < delta_ms; each surviving mid becomes a senior
+     at the same firm if U_ms < 1/T_MS.
+  S2 Junior flows: each employed junior separates to the pool if U_sep < h_sep (keeps e_i; spell_i = 0; credit stops;
+     exogenous, exempt from clawback). Each surviving junior with tenure_i >= T_trained is poached if U_poach < p_f of
+     its firm: destination g = argmax over g != f of spare_g = floor(span*S_g) - J_g (ties lower g, recomputed after
+     each move, workers processed in id order); if max spare_g <= 0 the poach does not happen. A poached worker keeps
+     e_i, gets tenure_i = 0 and credited = false at g; the origin keeps credits already received (exogenous, exempt).
+  S3 Churn-mill terminations (deviation runs only, A.11).
+  S4 Accrual: lambda_f,t = 1 if J_f,t = 0 else min(1, span*S_f,t / J_f,t) (J, S after S1-S3). Each employed junior:
+     e_i += lambda_f,t; tenure_i += 1 (new hires of month t-1 reach tenure 1 here).
+  S5 Promotions: each junior with e_i >= T_JM becomes a mid at its firm (credited flag cleared).
+  S6 Pool: N_E,t ~ Poisson(lambda_E) entrants join (e = 0, spell 0); trainees whose training ends this month return
+     (A.8); pool members with spell_i >= d_vouch, never vouchered, enroll if voucher_retraining_months > 0 (A.8).
+  S7 Firm posting (A.5) gives vacancies V_f,t.
+  S8 Matching (A.6): DA assignment and is_stable check.
+  S9 Hires: tenure_i = 0, spell cleared; credited = true iff apprenticeship_wage_credit_share > 0 and
+     C_f,t < floor(senior_mentorship_ratio_cap * S_f,t), assigned in descending firm score order, C_f,t incremented per
+     credited hire (C_f,t = credited juniors currently employed at f).
+  S10 Accounting of month t on the post-hire state (A.7, A.9); U_t = pool size + trainees; spell_i += 1 for pool members.
+
+  ==== A.5 FIRM HIRING RULE (compliant AI-augmented firm; myopic quantal response) ====
+  Junior output: y_i,t = w_J * m_AI_f * (1 + ab_out*ab_i) * phi(e_i), phi(e) = phi0 + (phi1 - phi0)*min(e/T_JM, 1),
+  phi1 = mu * w_M / w_J (a junior reaching promotion produces exactly mid output mu*w_M).
+  Review cost per junior-month c_rev_f = r_f * w_Sf / 160 (span*r_f <= 4*40 = 160 hours, so bandwidth never exceeds a
+  senior month).
+  Myopic private NPV of one new hire at firm f in month t (lambda held at lambda_f,t; k = 0..H_myopic-1; e_k = k*lambda):
+    Surv_f,k = (1 - h_sep)^k * (1 - p_f)^max(0, k - T_trained)
+    junior phase (e_k < T_JM): pi_k = w_J*m_AI_f*phi(e_k) - w_J*(1 - s*cred_f,t*[k < T_cr]) - c_rev_f - tau*w_J
+    mid phase (e_k >= T_JM):   pi_k = (mu - 1)*w_M - tau*w_M
+    NPV_f,t = sum_k beta^k * Surv_f,k * pi_k
+  where s = apprenticeship_wage_credit_share, tau = training_levy_rate in force (tau* of the policy), cred_f,t = 1 if
+  s > 0 and C_f,t < floor(senior_mentorship_ratio_cap*S_f,t) else 0. Ability is excluded (unknown before hiring).
+  The firm ignores poaching losses to rivals as social gains and the post-horizon pipeline (the prisoner's dilemma).
+  Reference: NPV_f,ref = NPV_f,0 under s = 0, tau = 0 in the same scenario and seed (identical across policies by CRN).
+  Logit scale: zeta = max(0.5, (sqrt(3)/pi) * sd_f(NPV_f,ref) / w_J), sd = population sd over the 20 firms (firm
+  heterogeneity in r_f, u_f, p_f, w_Sf sets the quantal-response noise; flagged: it governs credit additionality).
+  Participation: chi_f,t = 2 / (1 + exp(-(NPV_f,t - NPV_f,ref) / (zeta*w_J)))  (chi = 1 at the reference; max 2).
+  Seats: D_f,t = round_half_up(theta_f * (M_f,t + S_f,t) * Delta_t * chi_f,t).
+  Target: Jstar_f,t = min(D_f,t, floor(span * S_f,t)) (senior bandwidth caps juniors).
+  Vacancies: V_f,t = max(0, Jstar_f,t - J_f,t). Firms never lay off to reach the target.
+
+  ==== A.6 MATCHING MARKET (MatchingMechanism; worker-proposing deferred acceptance) ====
+  Proposers: pool members (string ids "w<id>"); receivers: firms with V_f,t > 0 ("f<f>"); capacities V_f,t.
+  Seeker utility: util_i,f,t = ln(1 + span*S_f,t / max(J_f,t, 1)) + eps_i,f (mentoring quality plus persistent taste;
+  same wage everywhere). Every firm with a vacancy is acceptable to every seeker and vice versa; seeker lists rank all
+  firms with V_f,t > 0 by util descending.
+  Firm score (common to all firms): z_i,t = ab_i + gamma_e*min(e_i/T_JM, 1) + gamma_v*[completed voucher] + 1e-9*tiebreak_i;
+  receiver lists rank all seekers by z descending.
+  Class AILaborDeferredAcceptance in sim_iter_001.py satisfies isinstance(obj, MatchingMechanism):
+    match(proposers, receivers, capacities): textbook worker-proposing DA (proposals in list order, each receiver holds
+      its top capacities[f] proposers by its list, rejects the rest; repeat until no unmatched proposer has an untried
+      receiver). Returns every proposer id -> receiver id or None. Stores the lists and capacities of the last market.
+    is_stable(assignment): True iff (a) every matched pair is on both lists, (b) receiver loads <= capacities, and (c) no
+      blocking pair (i, f) exists: i strictly prefers f to its match (any f if unmatched) AND (load_f < capacity_f OR f
+      ranks i above its lowest-ranked assignee). Implemented vectorized over the stored arrays (P x F boolean).
+  Fast path (allowed for the monthly sweep): with a common firm ranking the stable matching is unique and equals serial
+  dictatorship in descending z (each seeker in z order takes its best firm with remaining capacity; stop when total
+  capacity is filled or seekers run out). match_arrays(util, z, V) implements it. Every market of every run calls
+  is_stable on the fast-path assignment. Audit subsample: central arm, seeds 0..7, policies SQ and x_rec, all 60 months
+  (960 markets): the generic match() is also run and its assignment must equal the fast path exactly.
+
+  ==== A.7 CREDIT, MENTORSHIP CAP, CLAWBACK, LEVY, FUND ====
+  Credit paid in month t to firm f: s * w_J for each credited junior with tenure_i < T_cr.
+  Cap: a new hire is credited only while C_f,t < floor(senior_mentorship_ratio_cap * S_f,t) (A.4 S9); existing
+  credited juniors are not decredited if S later falls.
+  Clawback: a FIRM-INITIATED termination of a credited apprentice with tenure_i < clawback_retention_months obliges the
+  firm to repay, in the termination month, the undiscounted sum of all credits received for that apprentice.
+  Exogenous separations (h_sep), poaching and promotion are exempt. Compliant firms never initiate terminations, so
+  clawbacks are zero outside deviation runs (asserted).
+  Levy: Rev_t = tau * Payroll_t, Payroll_t = sum_f (w_J*J_f,t + w_M*M_f,t + w_Sf*S_f,t). Compute spend is set to zero
+  in iter_001 (no measured series; GAP), so the payroll-only base makes tau* an upper bound.
+  Fund flows: Out_t = credits_t + tuition_t - clawback_t. FundBalance(tau) = sum_t beta^t * (Rev_t - Out_t).
+  Firm payoff (CLAIM-2, 60 months, no terminal value, which favors a churner): Pi_f = sum_t beta^t * [ sum_i (y_i,t -
+  w_J) + credits_f,t - c_rev_f*min(J_f,t, floor(span*S_f,t)) + M_f,t*(mu-1)*w_M + S_f,t*(mu-1)*w_Sf - tau*Payroll_f,t
+  - clawback_f,t ].
+
+  ==== A.8 PORTABLE RETRAINING VOUCHER ====
+  V = voucher_retraining_months. If V > 0, a pool member with spell_i >= d_vouch who was never vouchered enrolls at S6
+  (take-up 1, documented bounded-rationality simplification). It draws L_i = SU(6, 9, 18) (stream voucher), leaves the
+  pool for L_i months rounded half up (counted in U_t, charged the shadow cost), and the fund pays tuition kappa_V*w_J
+  for each of the first min(V, L_i) training months. At the end it completes with probability min(1, V/L_i) (stream
+  voucher). Completion: e_i = min(e_i + omega_V*L_i, T_JM - 1), completed-voucher flag set (z bonus gamma_v). Either way
+  the worker returns to the pool with spell 0 and is never eligible again.
+
+  ==== A.9 PLANNER OBJECTIVE J AND THE SHADOW COST ====
+  objective_displaced_cohort_scarring_shadow_cost_usd = SC = 11,600 USD per unmatched or underemployed junior-month
+  (fixed for all seeds; declared release-blocker parameter). Derivation from world-state keys:
+    forgone entry earnings = entry_level_annual_wage_usd median 90,000 / 12 = 7,500;
+    persistent penalty PV = (early_career_scarring_earnings_penalty_share median 0.07 / 12) * software_dev_annual_wage_usd
+      median 133,000 * G(h), G(h) = (1/1.03) / (1 - 0.5^(1/h)/1.03) with scarring_penalty_half_life_years h = 4 ->
+      G = 5.2881; PV = 775.83 * 5.2881 = 4,102.7 (each idle month is mapped to 1/12 of the cohort penalty share on
+      later annual earnings, decaying with half-life h, discounted 3 percent per year);
+    SC = 7,500 + 4,102.7 = 11,602.7, rounded to 11,600 (1.55 times the median junior monthly wage; not near zero).
+  Sensitivity bounds (reported, not gated): SC_low = 6,583.3 + 2,345.2 = 8,928.5 (79k, 0.05, h = 3);
+  SC_high = 8,666.7 + 6,951.0 = 15,617.7 (104k, 0.10, h = 5). Audit note: individual non-employment losses exceed the
+  cohort average, so 0.05 is not used as the anchor.
+  Double counting is avoided: J counts juniors at firm surplus (y - w_J), so a matched junior-month minus an unmatched
+  one is worth y + persistent penalty, never y + 2*w_J.
+  J (MUSD, per policy, scenario, seed) = 1e-6 * { sum_{t=0}^{59} beta^t * [ Surp_t - SC*U_t - tuition_t
+      - lambda_mcpf*Rev_t ] + beta^60 * TV }
+    Surp_t = sum_f [ sum_{i in juniors of f} (y_i,t - w_J) - c_rev_f*min(J_f,t, floor(span*S_f,t))
+                     + M_f,t*(mu-1)*w_M + S_f,t*(mu-1)*w_Sf ]
+    TV = A60 * sum_f [ M_f,60*(mu-1)*w_M + S_f,60*(mu-1)*w_Sf ],  A60 = sum_{k=1}^{60} (beta*(1-delta_ms))^k
+    (credits, clawbacks and the levy are transfers; only the excess burden lambda_mcpf*Rev_t and tuition are real costs).
+  SC enters J only linearly (no agent's behavior reads SC), so J at SC' equals J + (SC - SC')*1e-6*sum_t beta^t*U_t
+  exactly; the sensitivity lines use this identity, no re-simulation.
+  Other planner objectives: pipeline_ratio_t60 = (sum_f M_f,60 + S_f,60) / MS0; unmatched_junior_months = sum_t U_t;
+  fund_outlay_musd = 1e-6 * sum_t beta^t * Out_t.
+
+  ==== A.10 SOLVENT LEVY tau* BY BISECTION ====
+  For each non-SQ policy p (central arm, compliant runs, pilot seeds 0..7):
+    F_p(tau) = median over pilot seeds of 1e-6 * FundBalance_p(tau, seed), tau entering both Rev_t and the hiring NPV.
+    If F_p(0.0) >= 0: tau* = 0.0. Else if F_p(0.03) < 0: tau* = 0.03, tau_feasible = 0, line [TAU-INFEASIBLE <id>].
+    Else r = engine.solvers.bisect(F_p, 0.0, 0.03, target=0.0, tol=5e-4, max_iter=60, split=0.5) (interior midpoint)
+    and tau* = r.high (the solvent end of the final bracket; r.x and r.iterations are reported).
+  SQ: tau* = 0. tau* is solved once in central and reused by the other scenarios (their fund balances are reported,
+  not re-solved). training_levy_rate in lever_grid lists only the bisection bracket [0.0, 0.03], not a grid.
+
+  ==== A.11 CHURN-MILL DEVIATION (CLAIM-2) ====
+  Deviant firm f* = argmax_f S_f0 (ties lower f); all other firms compliant; same policy, tau*, scenario central, seed.
+  Deviation D(tau_term): (1) f* posts V_dev = max(V_f*,t from A.5, floor(senior_mentorship_ratio_cap*S_f*,t) - C_f*,t)
+  vacancies each month, ignoring its chi and its bandwidth target (flooding beyond span*S lowers lambda_f*,t and adds no
+  review cost beyond floor(span*S)); (2) at S3 it terminates every credited apprentice whose tenure_i equals tau_term
+  (firm-initiated; clawback iff tau_term < clawback_retention_months; worker returns to the pool with e_i, spell 0);
+  (3) it never re-credits a terminated worker.
+  Termination family for clawback c = clawback_retention_months:
+    Theta_c = distinct values of { T_cr (credit expiry), c - 1 if c >= 2 (just before vesting),
+                                   max(c, T_cr) (earliest clawback-free exit after the credit window) }.
+    c = 0 -> {12}; c = 12 -> {11, 12}; c = 24 -> {12, 23, 24}.
+  For each tau_term in Theta_c and seed: dPi = 1e-6*(Pi_f*(deviation) - Pi_f*(compliant)), dJ = J(deviation) -
+  J(compliant), paired on the same seed.
+  firm_payoff clause: max over tau_term of median_seeds(dPi) <= 0. planner_J clause: max over tau_term of
+  median_seeds(dJ) <= 0. Screening (A.13) uses seeds 0..15; the claim uses all 64 seeds for x_rec.
+
+  ==== A.12 POLICY SET, RUN PLAN, RUNTIME ====
+  Policy id: s<100*s two digits>_k<cap integer>_c<clawback two digits>_v<voucher two digits>.
+  P (26 policies) = { s00_k1_c00_v00 (= SQ, status quo, all money levers 0, cap inert at its minimum 1.0),
+  s00_k1_c00_v12 (voucher only) } plus the 24 combinations apprenticeship_wage_credit_share in {0.25, 0.5} x
+  senior_mentorship_ratio_cap in {1.0, 2.0} x clawback_retention_months in {0, 12, 24} x voucher_retraining_months in
+  {0, 12}. Each policy carries training_levy_rate = its tau*.
+  Runs (60 months each): bisection 25 policies x 8 seeds x at most 8 evaluations (<= 1,600); central 26 x 64 = 1,664;
+  other three scenarios x comparison set C x 64 seeds (C = {SQ, x_rec, x_J, s00_k1_c00_v12}, x_J = max median J in
+  central over all 26, deduplicated; <= 768); churn screening 25 x 16 x |Theta_c| (<= 1,200); churn claim on x_rec
+  64 x |Theta_c| (<= 192, screening seeds reused); pre-AI calibration 8. Total <= 5,432 runs.
+  Runtime guard: benchmark 20 central runs first; if the projected total exceeds 20 minutes on one CPU, stop before the
+  sweep and report the projection (no silent scope cut). Target well under 25 minutes.
+
+  ==== A.13 PARETO FRONTIER AND RECOMMENDATION RULE ====
+  Selection seeds S_sel = seeds 0..31 (claims are then evaluated on all 64 seeds, limiting selection on test data).
+  Frontier: engine.solvers.pareto.pareto_frontier over the 26 central policies with objectives {J_welfare_musd:
+  maximize, pipeline_ratio_t60: maximize, unmatched_junior_months: minimize, fund_outlay_musd: minimize}, each the
+  median over S_sel.
+  churn_screen_pass(p) = both A.11 clauses hold on seeds 0..15 for p.
+  Feas = {p != SQ : tau_feasible(p) = 1, churn_screen_pass(p), median_Ssel pipeline_ratio_t60(p) >= 1.0, p on frontier}.
+  x_rec = argmax median_Ssel J over Feas; ties (|dJ| <= 1e-6*|J|) to larger clawback_retention_months, then smaller
+  senior_mentorship_ratio_cap, then smaller fund_outlay_musd, then policy id. If Feas is empty: x_rec = argmax J over
+  {tau_feasible and churn_screen_pass}, else over all non-SQ; the failing claims then report FAIL honestly.
+  Planner-objective weights (0.5, 0.2, 0.2, 0.1) are used only for the informational weighted score
+  W = sum weight * (metric normalized to [0,1] over the 26 central medians, direction-adjusted) printed beside the
+  frontier; they never override the J-based rule.
+
+  ==== A.14 CLAIM MEASUREMENT AND ANOMALY LINE FORMATS (one PASS or FAIL line each; exact prefixes) ====
+  CLAIM-1 (all_seed_periods): n_block = count of (policy, scenario, seed, month) markets, over every run of A.12
+  (bisection, central, arms, deviation, calibration), where is_stable returned False; plus the generic-match audit.
+    "[CLAIM-1 all_seed_periods] PASS: blocking-pair markets = 0 of <N> checked; generic match equals fast path on <K>
+    of <K> audit markets." FAIL if n_block > 0 or any audit mismatch (state both counts).
+  CLAIM-2 (firm_payoff, planner_J): A.11 on x_rec with all 64 seeds.
+    "[CLAIM-2 firm_payoff,planner_J] PASS: x_rec=<id>, f*=<f>, Theta=<list>; max median dPayoff = <v> MUSD <= 0;
+    max median dJ = <v> MUSD <= 0; 64 of 64 seeds per tau_term."
+  CLAIM-3 (pipeline_t60, J_ci): central arm, x_rec vs SQ, all 64 seeds.
+    pipeline_t60: median over 64 seeds of pipeline_ratio_t60(x_rec) >= 1.0.
+    J_ci: d_s = J(x_rec, s) - J(SQ, s) (engine.solvers.paired_differences), ci =
+    engine.solvers.paired_ci(d, level=0.90, method="empirical") (percentile interval of the 64 differences, the stricter
+    reading of "across all 64 seeds"); PASS needs ci.lower > 0. The bootstrap CI (n_boot=2000, seed=0) is printed beside.
+    "[CLAIM-3 pipeline_t60,J_ci] PASS: x_rec=<id>; median MS60/MS0 = <r> >= 1.0; 90% paired CI (empirical) of
+    J(x_rec)-J(SQ) = [<lo>, <hi>] MUSD with lower > 0 (64 seeds); bootstrap [<lo>, <hi>]."
+  No PASS line may contain the words unverified, skipped, omitted, not checked, or a "for/in 0/N" count (claim gate).
+  Informational lines (no gate): [DECISION] Feas members, x_rec, x_J and why; [TAU <id>] tau*, r.x, iterations,
+  F_p(tau*); [TAU-INFEASIBLE <id>]; [SC-SENSITIVITY] J_ci lower bound at SC_low and SC_high; [CALIBRATION] pre-AI
+  median J_60/J0 and MS60/MS0, simulated credited-apprentice completion share vs apprenticeship_completion_rate
+  [0.35, 0.50]; [ADDITIONALITY <id>] (hires(p) - hires(SQ)) / credited hires, paired per seed, median;
+  [ARM <scenario>] per comparison-set member: pipeline ratio, J difference to SQ, fund balance median and p10.
+
+  ==== A.15 OUTPUTS (03_sim_results.json, C3 contract) ====
+  run_id iter_001; spec_sha256 = sha256 of this file; seeds_run = 0..63; n_runs = runs actually executed; code_ref =
+  "domains/ai_labor_reallocation/pipelines/sim/sim_iter_001.py@<git short sha>"; convergence_step_median = median
+  r.iterations over bisected policies (0 if none). invariants_passed = all non-claim invariants hold.
+  pareto_frontier: the central frontier (64-seed medians) united with SQ and x_rec (scenario "central"), plus the
+  comparison set for each other scenario (policy_id "<id>@<scenario>", scenario field set). levers: the four grid
+  levers plus training_levy_rate = tau*. metrics (64-seed median) and metrics_p90 (p90 across seeds, same keys) for
+  every entry, at least: J_welfare_musd, pipeline_ratio_t60, unmatched_junior_months, fund_outlay_musd, tau_star,
+  tau_feasible, on_frontier (0/1), ms_ratio_t36, junior_stock_ratio_t60, fund_balance_musd, credited_hires,
+  total_hires, scarring_cost_musd, review_cost_musd, clawback_musd, blocking_pair_markets, churn_max_dpayoff_musd and
+  churn_max_dJ_musd (screened or claim value; NaN is not allowed, use 0 with the policy's s = 0 noted in anomalies),
+  weighted_score.
+
+  ==== A.16 RNG, COMMON RANDOM NUMBERS, EDGE CASES ====
+  Streams: rng(k) = numpy.random.default_rng(numpy.random.SeedSequence([seed, k])) with k: 0 priors, 1 init, 2 entrants
+  (counts, ability, taste, tiebreak), 3 separation, 4 poaching, 5 mid/senior exit and promotion, 6 voucher. Streams never
+  depend on policy or scenario. Per-worker monthly uniforms are pre-drawn as arrays [60, N_max] indexed by worker id
+  (N_max = N_W0 + U_init + total entrants of the seed), so a worker's draws are identical across policies and arms.
+  Entrant counts are drawn for all 60 months before t = 0. Edge cases: round_half_up(x) = floor(x + 0.5); empty pool or
+  no vacancy -> trivial market, still counted by CLAIM-1; S_f,t = 0 -> capacity 0 and lambda = 1 if J = 0 else 0;
+  a worker leaves training before matching in the month it returns; promotion is checked after accrual; a deviant
+  termination and promotion in the same month: termination first (S3 before S5).
+
+  ==== A.17 COUNTER-HYPOTHESES, LIMITATIONS AND RED-TEAM TARGETS ====
+  CH junior uplift (AI raises junior productivity): u_f raises y in every arm; the hiring level is anchored to the
+  measured dE, so policy effects are driven by credits, not by an assumed uplift. CH rates not AI: scenario rate_cycle.
+  CH bandwidth not binding: scenario bandwidth_slack. CH low additionality and relabeling: every new hire is creditable
+  (no net-additionality baseline in iter_001; existing juniors and mids cannot be relabeled); [ADDITIONALITY] measures
+  deadweight; zeta (A.5) drives the credit response and is the main structural assumption to attack. CH levy incidence:
+  tau lowers hiring through the NPV; wage pass-through and offshoring are not modeled. CH self-reallocation: pool members
+  never exit to adjacent occupations, which overstates SQ scarring and so favors policy; flagged. Wages are constant
+  (no senior wage premium dynamics). Clawback never binds on compliant firms because exogenous separations are exempt.
+  Results for the senior pipeline are conditional on eng_practice_estimates priors (audit GAP note).
+planner_objectives:
+  - name: J_welfare_musd
+    weight: 0.5
+    direction: maximize
+  - name: pipeline_ratio_t60
+    weight: 0.2
+    direction: maximize
+  - name: unmatched_junior_months
+    weight: 0.2
+    direction: minimize
+  - name: fund_outlay_musd
+    weight: 0.1
+    direction: minimize
+agent_classes:
+  - name: junior_seeker
+    utility_fn: >-
+      util_i,f,t = ln(1 + span*S_f,t / max(J_f,t, 1)) + eps_i,f, eps_i,f ~ Gumbel(0,1) persistent per worker and firm;
+      all firms pay w_J = entry_level_annual_wage_usd/12 (seed draw in [79000, 104000]/12), so seekers rank firms by
+      mentoring quality plus taste; any job is preferred to the pool (reservation utility below every firm). Separation
+      hazard monthly_separation_rate_information (h_sep); trained juniors (tenure >= 12) are poached at
+      p_f = 1 - (1 - trained_junior_poaching_rate_annual)^(1/12); promotion to mid when experience e_i >=
+      junior_to_mid_promotion_months; voucher enrollment after 6 unmatched months (A.8).
+    bounded_rationality: >-
+      Myopic and truthful: reports util-ranked lists in worker-proposing DA (truthful reporting is a dominant strategy
+      for proposers); no strategic waiting; voucher take-up 1 when eligible; never leaves the software pool.
+  - name: ai_augmented_firm
+    utility_fn: >-
+      Pi_f = sum_t beta^t [ sum_i (w_J*(1+u_f)*(1+0.15*ab_i)*phi(e_i) - w_J) + credits_f,t - r_f*w_Sf/160 *
+      min(J_f,t, floor(span*S_f,t)) + M_f,t*(mu-1)*w_M + S_f,t*(mu-1)*w_Sf - tau*Payroll_f,t - clawback_f,t ], with
+      phi(e) = 0.5 + (mu*w_M/w_J - 0.5)*min(e/T_JM, 1), mu = 1.25, w_M = 133000/12, w_Sf = 133000*exp(0.3638*|Z_f|)/12
+      (software_dev_annual_wage_usd median and p90), r_f ~ senior_review_hours_per_junior_month, u_f ~
+      ai_completed_task_uplift_share.
+    bounded_rationality: >-
+      Myopic quantal response: 24-month private NPV of a junior hire (poaching survival, credit, levy; no value for the
+      industry pipeline or poached workers), participation chi = 2*logistic((NPV - NPV_ref)/(zeta*w_J)), seats
+      D = round(theta_f*(M+S)*Delta_t*chi), vacancies min(D, floor(span*S)) - J; never lays off; ranks seekers by the
+      common score z (A.6).
+  - name: churn_mill_firm
+    utility_fn: >-
+      Same Pi_f as ai_augmented_firm for the deviant f* = argmax S_f0, including clawback repayment of all credits for
+      an apprentice terminated by the firm with tenure < clawback_retention_months.
+    bounded_rationality: >-
+      Committed deviation rule D(tau_term), tau_term in Theta_c (A.11): floods credited vacancies up to
+      floor(senior_mentorship_ratio_cap*S) and terminates each credited apprentice at tenure tau_term; evaluated
+      unilaterally against the compliant counterfactual on the same seed.
+  - name: training_fund_planner
+    utility_fn: >-
+      Maximizes J_welfare_musd = 1e-6*{sum_t beta^t [Surp_t - 11600*U_t - tuition_t - 0.20*Rev_t] + beta^60*TV} subject
+      to fund solvency FundBalance(tau*) >= 0 (pilot-seed median), with objective_displaced_cohort_scarring_shadow_cost_usd
+      = 11600 per unmatched or underemployed junior-month.
+    bounded_rationality: >-
+      Rule-based, not adaptive within a run: chooses tau* by interior-midpoint bisection (engine.solvers.bisect) and
+      x_rec by the A.13 rule from 26 fixed policies; cannot observe additionality or firm intent.
+invariants_to_assert:
+  - >-
+    [CLAIM-1] Release blocker (clause all_seed_periods): is_stable(assignment) of AILaborDeferredAcceptance returns True
+    in every (policy, scenario, seed, month) market of every run (bisection, central, arms, churn deviation,
+    calibration), and the generic match() equals the serial-dictatorship fast path on all 960 audit markets.
+  - >-
+    [CLAIM-2] Release blocker (clauses firm_payoff, planner_J): under x_rec, for every tau_term in Theta_c the median
+    over 64 seeds of the deviant's payoff change dPi and of dJ from the churn-mill deviation D(tau_term) is <= 0
+    (clawback_retention_months, apprenticeship_wage_credit_share by key).
+  - >-
+    [CLAIM-3] Release blocker (clauses pipeline_t60, J_ci): in central, median pipeline_ratio_t60(x_rec) >= 1.0 and the
+    90 percent empirical paired CI (engine.solvers.paired_ci) of J(x_rec) - J(SQ) over all 64 seeds has lower bound > 0,
+    with objective_displaced_cohort_scarring_shadow_cost_usd = 11600.
+  - >-
+    Headcount conservation every month and seed: employed juniors + mids + seniors + pool + trainees + cumulative
+    industry exits of mids and seniors = N_W0 + U_init + cumulative entrants.
+  - >-
+    Market feasibility: hires at f in month t <= V_f,t; each seeker holds at most one job; no hire at a firm with
+    V_f,t = 0; compliant firms satisfy J_f,t <= floor(span*S_f,t) right after hiring whenever S did not fall in S1.
+  - >-
+    Credit accounting: credits are paid only to credited juniors with tenure < 12; credited hires never exceed
+    floor(senior_mentorship_ratio_cap*S_f,t) at hiring; apprenticeship_wage_credit_share = 0 gives zero credits.
+  - >-
+    Clawback accounting: clawback_musd = 0 in every compliant run; in deviation runs each clawback equals the
+    undiscounted credits received by that apprentice and occurs only when tau_term < clawback_retention_months.
+  - >-
+    Fund identity and solvency: FundBalance = sum_t beta^t (Rev_t - credits_t - tuition_t + clawback_t) to 1e-6
+    relative; SQ has tau* = 0 and zero outlays; every tau* lies in [0, 0.03]; for tau_feasible policies the pilot-seed
+    median FundBalance(tau*) >= 0.
+  - >-
+    Shadow cost is not near zero and enters J linearly: SC = 11600 >= w_J median 7500, and J recomputed at SC_low
+    (8928.5) and SC_high (15617.7) by the linear identity matches a direct recomputation on one seed to 1e-9 MUSD.
+  - >-
+    Echo-chamber guard: junior_task_automation_share_vendor_claim (a_v) affects only scenario
+    vendor_replacement_stress; central, rate_cycle, bandwidth_slack, calibration and the recommendation are bitwise
+    unchanged if a_v is replaced by any value in [0.7, 0.9].
+  - >-
+    Bounds: every sampled hard-invariant and uncertain-prior value lies inside its world-state [min, max]; every lever
+    value lies inside its tunable_levers bounds.
+  - >-
+    Determinism and common random numbers: re-running any (policy, scenario, seed) gives bitwise identical metrics;
+    entrant counts, abilities, tastes and the t = 0 state are identical across policies and scenarios for a seed.
+  - >-
+    Pre-AI calibration: SQ with Delta_t = 1 on seeds 0..7 keeps median junior stock and MS stock at t = 60 within
+    [0.90, 1.10] of their t = 0 values (steady-state calibration of delta_ms, M0, S0 and lambda_E is correct).
+sweep_grid:
+  seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63]
+  steps: 60
+world_state_sha256: cc7ed13e35387d3652b6d5385cf4c38ebac99d7a1ea3ac3b2d6dfd2e6ccd9eb3
+lever_grid:
+  apprenticeship_wage_credit_share: [0.0, 0.25, 0.5]
+  senior_mentorship_ratio_cap: [1.0, 2.0]
+  clawback_retention_months: [0.0, 12.0, 24.0]
+  voucher_retraining_months: [0.0, 12.0]
+  training_levy_rate: [0.0, 0.03]
+scenarios:
+  - name: central
+    description: >-
+      Measured demand shift Delta_t = 1 + early_career_ai_exposed_employment_change (seed draw in [-0.16, -0.10]) for all
+      t; junior AI multiplier 1 + ai_completed_task_uplift_share per firm. The only arm used for tau*, the frontier,
+      the recommendation and CLAIM-2/CLAIM-3.
+    overrides:
+      demand_shift_rule: measured_constant
+      use_vendor_claim: false
+  - name: rate_cycle
+    description: >-
+      Counter-hypothesis that the 2022-2025 junior hiring fall reflects rates and over-hiring: Delta_t = 1 +
+      dE*max(0, 1 - t/24), recovering to the pre-AI level by t = 24.
+    overrides:
+      demand_shift_rule: linear_recovery
+      recovery_months: 24
+      use_vendor_claim: false
+  - name: bandwidth_slack
+    description: >-
+      Counter-hypothesis that AI review tooling removes the senior bandwidth constraint: senior_review_hours_per_junior_month
+      set to its world-state minimum 15 for every firm and mentoring_span_juniors_per_senior to its maximum 4.0.
+    overrides:
+      demand_shift_rule: measured_constant
+      senior_review_hours_per_junior_month: 15.0
+      mentoring_span_juniors_per_senior: 4.0
+      use_vendor_claim: false
+  - name: vendor_replacement_stress
+    description: >-
+      Stress test only (advocacy_or_media, commercial_stake source): junior seat demand Delta_t = 1 - a_v with a_v =
+      junior_task_automation_share_vendor_claim drawn in [0.7, 0.9]; never a baseline, never in a hard invariant.
+    overrides:
+      demand_shift_rule: vendor_claim_constant
+      use_vendor_claim: true
+shock_integration: []

@@ -1,0 +1,72 @@
+# Declarative release blockers for ai_labor_reallocation. Key-based addressing only: parameters by
+# their exact key, claims by CLAIM-N, clauses by name. Never by list position.
+#
+# Enforced from iter_001: every claim below is a Release blocker for C3 and verify-seal even if a
+# spec forgets to mark it.
+schema_version: 1
+domain: ai_labor_reallocation
+enforce_from_iter: iter_001
+
+parameters:
+  objective_displaced_cohort_scarring_shadow_cost_usd:
+    description: >-
+      Shadow cost charged in the planner objective J per unmatched or underemployed junior-month
+      (forgone entry earnings plus the present value of the persistent wage penalty documented in the
+      graduating-in-a-recession and displacement literature). Priced near zero, a policy could look
+      cheap by leaving the displaced cohort idle.
+    unit: usd_per_junior_month
+    sanity_check: shadow_cost
+    refs: [CLAIM-3.J_ci]
+  clawback_retention_months:
+    description: >-
+      Months a credited apprentice must be retained (or converted) before the wage credit vests; a
+      termination earlier triggers repayment of every credit paid for that apprentice.
+    unit: months
+    sanity_check: perverse_incentive
+    refs: [CLAIM-2.firm_payoff, CLAIM-2.planner_J]
+  apprenticeship_wage_credit_share:
+    description: Share of a credited apprentice's wage reimbursed by the training fund.
+    unit: share_of_junior_wage
+    sanity_check: bound
+    refs: [CLAIM-2.firm_payoff]
+
+claims:
+  CLAIM-1:
+    title: matching stability and no blocking pairs
+    description: >-
+      The deferred-acceptance assignment has no blocking pair: is_stable(assignment) holds in 100% of
+      seed-periods of every simulated policy and scenario.
+    clauses:
+      all_seed_periods:
+        description: Count of (policy, scenario, seed, month) markets with a blocking pair equals zero.
+  CLAIM-2:
+    title: no Goodhart churn-mill subsidy exploit
+    description: >-
+      A firm cannot raise its own payoff, nor the planner objective J, by cycling subsidized juniors
+      and terminating them just before clawback_retention_months.
+    sanity_check: perverse_incentive
+    parameters: [clawback_retention_months, apprenticeship_wage_credit_share]
+    clauses:
+      firm_payoff:
+        description: >-
+          Median churn-mill firm payoff minus compliant firm payoff is <= 0 under the recommended policy.
+        refs: [clawback_retention_months, apprenticeship_wage_credit_share]
+      planner_J:
+        description: >-
+          J with the churn-mill deviation is <= J without it under the recommended policy.
+        refs: [clawback_retention_months]
+  CLAIM-3:
+    title: no senior-pipeline hollow-out
+    description: >-
+      The recommended policy keeps the t = 60 mid/senior pipeline stock at or above its t = 0 level and
+      beats the status quo on J with a 90% paired CI across all 64 seeds.
+    sanity_check: shadow_cost
+    parameters: [objective_displaced_cohort_scarring_shadow_cost_usd]
+    clauses:
+      pipeline_t60:
+        description: Median ratio of t = 60 mid/senior stock to its t = 0 level is >= 1.0.
+      J_ci:
+        description: >-
+          Lower bound of the 90% paired CI (engine.solvers.paired_ci) of J(recommended) - J(status quo)
+          over all 64 seeds is > 0.
+        refs: [objective_displaced_cohort_scarring_shadow_cost_usd]
