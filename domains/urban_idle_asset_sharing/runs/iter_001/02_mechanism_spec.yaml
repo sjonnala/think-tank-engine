@@ -1,0 +1,118 @@
+run_id: iter_001
+model_type: |
+  shapley_feeder_coalition_game (archetype shapley; engine.mechanisms.ShapleyAllocation implemented by
+  domains/urban_idle_asset_sharing/pipelines/sim/coalition_game.py::ShapleyAllocator; vectorized exact Shapley).
+
+  S0 Units. Energy kWh per day, money USD per day unless stated; 12 monthly steps; DAYS = 365/12 per month.
+     Feeders f = the 121 H3 res-7 parents of the 715 res-8 hexes in 01_spatial_state.geoparquet.
+
+  S1 Players per feeder (n = 8): two registered owner parcels per class, larger share s_c ~ U(0.5, 0.8) per
+     (seed, feeder, class), smaller 1 - s_c.
+     W commercial_roof: roof_kw_f = sum_hex cv_commercial_flat_roof_count * 110 kW_dc * zoning_usable_roof_fraction
+       * roof_owner_registration_share; g = roof_kw * irr_f * PV_SEASON_m; own daytime load lD = 0.31 kWh/kW * roof_kw.
+     R retail_cold_storage: lD = sum_hex retail_cold_storage_day_kwh; lE = 0.25 lD.
+     P lot_battery_host: b = sum_hex cv_surface_parking_lot_count * 85 spaces * battery_kwh_per_parking_space
+       * lot_host_registration_share; lD = lE = 0.05 b.
+     M renter_multifamily: lE = sum_hex renter_mf_households * mf_evening_kwh_per_household * EVE_SEASON_m; lD = 0.3 lE.
+     PV_SEASON = [0.30,0.50,0.85,1.15,1.45,1.55,1.70,1.50,1.15,0.70,0.35,0.25] / mean; EVE_SEASON =
+     [1.25,1.20,1.10,1.00,0.90,0.85,0.85,0.85,0.90,1.00,1.15,1.25] / mean (also applied to feeder peak_kw and LE_M_feeder).
+     eta = battery_round_trip_efficiency lower bound 0.80 (hard invariant, conservative).
+     uncertain_priors are drawn once per seed, uniform on [min, max] (stream 1).
+
+  S2 Characteristic function v(S) for coalition S (closed form, coalition_game.game_parts):
+     G, B, LD, LE = sums over S; LE_M = sum of lE over M players in S.
+     Use values: u_self = p_day; u_store = eta * (p_eve + w_pk * lam * kappa_f) - prem; u_exp = p_exp - w_pk * lam * rho_f;
+     u_out = max(u_exp, 0). Coalitions (>= 2 enrolled members) allocate with net prices u_self - wheel and
+     u_store - eta * wheel. Generation G is allocated greedily to self-consumption (cap LD) and store-and-serve
+     (cap min(B, LE / eta)) in descending value order, skipping uses worth <= u_out; the rest is exported (or
+     curtailed if u_exp <= 0). This is the LP optimum (fractional knapsack), so the energy part is an Owen linear
+     production game. served = eta * ch; served_M = served * LE_M / LE (pro rata, iter_001).
+     energy = p_day * self + p_eve * served + p_exp * export.
+     fees = coal * admin * n_enrolled + wheel * coal * (self + served - sum_{i in S} (self_i + served_i)) + prem * ch.
+     waiver = coal * 1[served_M / LE_M_feeder >= coalition_inclusion_floor] * municipal_waiver_usd_per_parcel_day
+              * #(W and P parcels with assets in S).
+     credit = w_pk * lam * (kappa_f * served - rho_f * export)  (linear peak-coincidence tariff paid by the utility),
+       kappa_f = clip((peak_f,m - 0.8 rating_f) / (0.4 rating_f), 0, 1), rho_f = clip(roof_kw_f / rev_limit_f - 0.5, 0, 1),
+       rev_limit_f = reverse_flow_hosting_fraction_of_rating * rating_f.
+     v(S) = energy - fees + waiver + credit; v(empty) = 0. Annual game v_A(S) = mean over the 12 months.
+
+  S3 Payout rule (iter_001 baseline): exact parcel-level Shapley on v_A over the enrolled parcels,
+     phi_i = sum_{S not containing i} |S|! (n - |S| - 1)! / n! [v_A(S u {i}) - v_A(S)].
+
+  S4 Participation (bounded rationality): myopic best response. Start with every parcel enrolled; any parcel with
+     phi_i < v_A({i}) - 1e-9 exits (keeps its standalone value); recompute phi on the remaining parcels; repeat
+     until no parcel exits (convergence_step = rounds with an exit).
+
+  S5 Liability-pool reserve. Planned monthly gain GP_m = [v_m(N) - sum_{i in N} v_m({i})] * DAYS on the planning
+     basis (iter_001: SAM 3 point estimates). The reserve is pre-funded at enrolment, R_0 = tau * sum_m max(GP_m, 0);
+     members are paid GP_m; R_t = R_0 + sum_{s<=t} (GA_s - GP_s - C_s) with GA the actual gain and C pool-paid
+     claims: Poisson(liability_claim_rate_per_mwh_storage_year * B_MWh / 12) events per feeder-month, severity
+     lognormal(log(liability_claim_severity_median_usd), 1.0) capped at liability_deductible_per_claim_usd.
+     Insolvent if min_t R_t < 0. tau* = smallest tau in [0, 0.95] with pooled insolvency rate over 32 calibration
+     paths x coalition feeders <= reserve_ruin_target, by engine.solvers.bisect (interior midpoint, tol 1e-4).
+     iter_001 calibration paths draw weather and load noise and claims but NO CV capacity error.
+
+  S6 Actual outcomes. True capacity = point estimate x m_class x feeder noise, m_class ~ U(capacity_ci lower/est,
+     upper/est) per seed (city-wide) and feeder noise lognormal(0, 0.05) (SC_CENTRAL); SC_CV_LOWER sets m_class to the
+     capacity_ci lower bound / estimate exactly, no feeder noise. Monthly generation noise lognormal(0,
+     generation_weather_noise_sd), load noise lognormal(0, load_noise_sd) per feeder-month (common random numbers
+     across policies).
+
+  S7 Planner objective (minimize), per feeder-day averaged over feeders and months:
+     J = -social + lam * (overload_kWh + unserved_M_kWh) + waiver + shortfall / 365
+     social = real(N) - sum_{i in N} energy_i (standalone) - claims/DAYS; non-members keep their standalone value.
+     overload_kWh = 4 * max(0, peak - served_total / 4 - rating) + 5 * max(0, export_total / 5 - rev_limit)
+     (served_total, export_total include non-members' standalone flows). unserved_M = LE_M_feeder - served_M_total.
+     shortfall = max(0, -min_t R_t). lam = objective_peak_feeder_overload_and_renter_exclusion_shadow_cost_usd = 0.35
+     USD/kWh (asserted >= 0.16, the upper bound of the residential evening price). Status quo: every parcel
+     standalone, no tariff, no waiver, no reserve: J_SQ = lam * (overload_SQ + LE_M_feeder).
+     Pareto frontier over the 5 planner objectives (engine.solvers.pareto_frontier, medians over seeds, SC_CENTRAL);
+     target policy = frontier policy with the lowest median J.
+planner_objectives:
+  - {name: J, weight: 0.40, direction: minimize}
+  - {name: net_social_surplus_usd_per_feeder_day, weight: 0.20, direction: maximize}
+  - {name: renter_exclusion_share, weight: 0.15, direction: minimize}
+  - {name: feeder_overload_kwh_per_feeder_day, weight: 0.10, direction: minimize}
+  - {name: reserve_insolvency_rate, weight: 0.15, direction: minimize}
+agent_classes:
+  - name: commercial_roof_owner
+    utility_fn: "U_W = payout_W (annual average-day USD) if enrolled else v_A({W}) = p_day * min(g, lD) + u_out * (g - min(g, lD)) + credit"
+    bounded_rationality: "myopic_best_response: exit when phi_W < v_A({W}) - 1e-9 (S4); may split its parcel into 3 registrations (CLAIM-1 audit)"
+  - name: retail_cold_storage_owner
+    utility_fn: "U_R = payout_R if enrolled else 0 (no generation or storage alone; grid purchases are the reference)"
+    bounded_rationality: "myopic_best_response (S4)"
+  - name: lot_battery_host
+    utility_fn: "U_P = payout_P if enrolled else v_A({P}) = 0 (a battery with no generation earns nothing alone)"
+    bounded_rationality: "myopic_best_response (S4); with W and R may form a renter-free enclave (CLAIM-2 audit)"
+  - name: renter_multifamily_block
+    utility_fn: "U_M = payout_M if enrolled else 0"
+    bounded_rationality: "myopic_best_response (S4)"
+  - name: municipality
+    utility_fn: "pays waiver(N) per S2; objective J (S7)"
+    bounded_rationality: "commits to the lever setting before owners respond (leader)"
+invariants_to_assert:
+  - "[CODE] v(empty) = 0 and |sum_i phi_i - v_A(N)| <= 1e-6 USD/day in every feeder game (exact Shapley efficiency)."
+  - "[CODE] Energy balance per coalition-month: self + ch + export (+ curtailed) = G; served = eta * ch <= LE; ch <= B."
+  - "[CODE] Lever values are inside world_state tunable_levers bounds; hard invariants (rating, eta) are never levers."
+  - "[CODE] Opt-out best response converges within n + 1 rounds."
+  - "[CLAIM-1] Release blocker: Shapley efficiency (K_eff), symmetry of injected identical twins (K_sym), zero payout to an injected zero-asset registrant (K_dummy), class-level individual rationality (K_ir) and no owner gain > 1e-6 USD/day from a 3-way parcel split (K_sybil) in every audited feeder game of the target policy, all 64 seeds."
+  - "[CLAIM-2] Release blocker: no renter-stranding enclave (enrolled non-M parcels) has v_A(enclave) > its members' payouts + 1e-6 (K_enclave); no such enclave receives a positive waiver (K_waiver); payout in the core (max sub-coalition excess <= 1e-6) in >= 95% of coalition feeder games in every seed (K_core)."
+  - "[CLAIM-3] Release blocker: in SC_CV_LOWER the median over seeds of the feeder reserve insolvency rate <= reserve_ruin_target (K_solvent), and the 90% paired CI (engine.solvers.paired_ci, empirical) of J(policy) - J(status quo) over all 64 seeds has upper bound < 0 in SC_CENTRAL and SC_CV_LOWER (J_paired)."
+sweep_grid:
+  seeds: [1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029, 1030, 1031, 1032, 1033, 1034, 1035, 1036, 1037, 1038, 1039, 1040, 1041, 1042, 1043, 1044, 1045, 1046, 1047, 1048, 1049, 1050, 1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058, 1059, 1060, 1061, 1062, 1063, 1064]
+  steps: 12
+world_state_sha256: ab87e2926864d6d7cc44b8925493f4112f6859b256dbf85983cf043e428c22fb
+lever_grid:
+  coalition_inclusion_floor: [0.0, 0.05, 0.10]
+  peak_coincidence_penalty_weight: [0.0, 0.5, 1.0]
+  municipal_waiver_usd_per_parcel_day: [0.0, 2.5]
+  reserve_ruin_target: [0.05]
+scenarios:
+  - name: SC_CENTRAL
+    description: "True capacity drawn inside the SAM 3 capacity_ci (city-wide U(lower/est, upper/est)) with feeder noise lognormal(0, 0.05)."
+  - name: SC_CV_LOWER
+    description: "True usable capacity at the SAM 3 capacity_ci lower bound for roofs and lots (cv_capacity_lower_ci_multiplier), no feeder noise."
+    overrides: {cv_capacity_multiplier: capacity_ci_lower}
+  - name: SC_SHADOW_NEAR_ZERO
+    description: "Sensitivity arm: shadow cost lam = 0.01 USD/kWh in J and in the tariff, to show which policy a near-zero shadow cost would pick."
+    overrides: {objective_peak_feeder_overload_and_renter_exclusion_shadow_cost_usd: 0.01}

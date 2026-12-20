@@ -1,0 +1,394 @@
+{
+  "run_id": "iter_002",
+  "domain": "Urban idle-asset sharing coalitions: Seattle feeder-hex microgrids (commercial roofs, retail loads, parking-lot batteries, renter multi-family)",
+  "epistemic_status": "audited",
+  "sources": [
+    {
+      "source_id": "scl_feeder_ratings",
+      "publisher": "Seattle City Light distribution planning (feeder-section thermal ratings)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Utility engineering data; thermal ratings are physics with no sale at stake, but hosting/reverse-flow limits are discretionary utility screens where the utility has an interest in avoiding DER-driven upgrade cost and retail-revenue loss, so they may be conservative. Ranges entered without fetching the document: verify before reuse."
+    },
+    {
+      "source_id": "wa_interconnection_insurance",
+      "publisher": "Washington UTC small-generator interconnection rules and insurer rate filings",
+      "source_type": "empirical_primary",
+      "incentive_bias": "commercial_stake",
+      "cui_bono_note": "Bundles regulatory rules with insurer rate filings; deductibles and coverage floors are insurer product and contract terms, and insurers profit from higher mandated coverage. Jurisdiction unverified: Seattle City Light is a municipal utility, so WA UTC interconnection rules may not govern it. Not fetched in this run: verify before reuse."
+    },
+    {
+      "source_id": "seattle_fire_code_setbacks",
+      "publisher": "Seattle Fire Code / SDCI rooftop PV access-pathway setbacks",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Fire-safety code with no sale at stake; it fixes pathway distances, not a usable-roof fraction, so the fraction is a derived per-roof estimate. Range not fetched in this run: verify before reuse."
+    },
+    {
+      "source_id": "nrel_atb_storage",
+      "publisher": "NREL Annual Technology Baseline, utility and commercial battery storage",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Federal lab technology baseline with no sale at stake; its efficiency figure is a design value for new systems, not field-measured behind-the-meter performance. Range not fetched in this run: verify before reuse."
+    },
+    {
+      "source_id": "synthetic_feeder_generator",
+      "publisher": "This repo: seeded synthetic per-hex load, tariff and behaviour generator",
+      "source_type": "projection",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Synthetic stand-in written by this cartridge's own modeler (risk of building in the expected answer); plausible magnitudes only, never evidence about Seattle."
+    },
+    {
+      "source_id": "policy_design_space",
+      "publisher": "This cartridge's policy design space (normative lever ranges)",
+      "source_type": "projection",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Design ranges chosen by the modeler; not facts about the world."
+    },
+    {
+      "source_id": "sharing_economy_tam_deck",
+      "publisher": "Sharing-economy and community-solar pitch-deck TAM forecasts",
+      "source_type": "projection",
+      "incentive_bias": "commercial_stake",
+      "cui_bono_note": "Founders and investors benefit if a large addressable market is believed. Context only."
+    },
+    {
+      "source_id": "spatial_layer_h3",
+      "publisher": "H3 res-8 grid + Prithvi-style irradiance layer (mock_calibrated)",
+      "source_type": "remote_sensing_foundation",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Computed in this repo from the H3 grid. Synthetic mock output: no real imagery, not evidence about the world."
+    },
+    {
+      "source_id": "cv_mock_calibrated",
+      "publisher": "SAM 3 asset extractor (mock_calibrated, holdout-calibrated, no weights)",
+      "source_type": "cv_inference",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Detector counts calibrated on held-out hexes. Synthetic mock output: not evidence about the world."
+    },
+    {
+      "source_id": "redteam_iter_001",
+      "publisher": "This repo: iter_001 adversarial red-team audit (04_redteam_audit.json)",
+      "source_type": "projection",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Written in this repo by the iter_001 red team, whose job is to break the mechanism, so its values are deliberately pessimistic stress points, not central estimates or measurements of Seattle. No commercial or political stake (hence low_neutral), but directionally biased toward failure and authored by the same pipeline that built the synthetic data (circularity risk). Context for stress arms only."
+    }
+  ],
+  "hard_invariants": {
+    "feeder_section_thermal_rating_kw": {
+      "min": 3000.0,
+      "max": 9000.0,
+      "source_id": "scl_feeder_ratings",
+      "unit": "kW",
+      "distribution": "envelope; per-feeder values in 01_dataset.parquet feeder_thermal_rating_kw are synthetic uniform(3000, 6500) draws"
+    },
+    "battery_round_trip_efficiency": {
+      "min": 0.8,
+      "max": 0.9,
+      "source_id": "nrel_atb_storage",
+      "unit": "share",
+      "distribution": "AC-AC system round-trip efficiency envelope"
+    }
+  },
+  "uncertain_priors": {
+    "retail_day_energy_price_usd_per_kwh": {
+      "min": 0.09,
+      "max": 0.13,
+      "source_id": "synthetic_feeder_generator",
+      "unit": "usd_per_kwh"
+    },
+    "residential_evening_price_usd_per_kwh": {
+      "min": 0.12,
+      "max": 0.16,
+      "source_id": "synthetic_feeder_generator",
+      "unit": "usd_per_kwh"
+    },
+    "export_credit_usd_per_kwh": {
+      "min": 0.03,
+      "max": 0.07,
+      "source_id": "synthetic_feeder_generator",
+      "unit": "usd_per_kwh"
+    },
+    "aggregator_admin_fee_usd_per_member_day": {
+      "min": 1.0,
+      "max": 2.0,
+      "source_id": "synthetic_feeder_generator",
+      "unit": "usd_per_member_day"
+    },
+    "wheeling_fee_usd_per_shared_kwh": {
+      "min": 0.01,
+      "max": 0.02,
+      "source_id": "synthetic_feeder_generator",
+      "unit": "usd_per_kwh"
+    },
+    "liability_premium_usd_per_kwh_storage_day": {
+      "min": 0.002,
+      "max": 0.006,
+      "source_id": "synthetic_feeder_generator",
+      "unit": "usd_per_kwh_day"
+    },
+    "liability_claim_rate_per_mwh_storage_year": {
+      "min": 0.02,
+      "max": 0.1,
+      "source_id": "synthetic_feeder_generator",
+      "unit": "claims_per_mwh_year"
+    },
+    "liability_claim_severity_median_usd": {
+      "min": 3000.0,
+      "max": 9000.0,
+      "source_id": "synthetic_feeder_generator",
+      "unit": "usd",
+      "distribution": "lognormal sigma 1.0; pool pays up to the deductible"
+    },
+    "battery_kwh_per_parking_space": {
+      "min": 2.0,
+      "max": 5.0,
+      "source_id": "synthetic_feeder_generator",
+      "unit": "kWh_per_space"
+    },
+    "roof_owner_registration_share": {
+      "min": 0.3,
+      "max": 0.6,
+      "source_id": "synthetic_feeder_generator",
+      "unit": "share"
+    },
+    "lot_host_registration_share": {
+      "min": 0.2,
+      "max": 0.5,
+      "source_id": "synthetic_feeder_generator",
+      "unit": "share"
+    },
+    "mf_evening_kwh_per_household": {
+      "min": 3.0,
+      "max": 5.0,
+      "source_id": "synthetic_feeder_generator",
+      "unit": "kWh_per_household_evening"
+    },
+    "generation_weather_noise_sd": {
+      "min": 0.1,
+      "max": 0.2,
+      "source_id": "synthetic_feeder_generator",
+      "unit": "lognormal_sd_monthly"
+    },
+    "load_noise_sd": {
+      "min": 0.05,
+      "max": 0.1,
+      "source_id": "synthetic_feeder_generator",
+      "unit": "lognormal_sd_monthly"
+    },
+    "renter_mf_households_per_hex": {
+      "min": 1.0,
+      "max": 1257.0,
+      "source_id": "synthetic_feeder_generator",
+      "unit": "households",
+      "median": 126.0,
+      "mean": 169.432,
+      "p90": 342.6,
+      "is_skewed_domain": true
+    },
+    "retail_cold_storage_day_kwh_per_hex": {
+      "min": 1.4,
+      "max": 1578.79,
+      "source_id": "synthetic_feeder_generator",
+      "unit": "kWh_per_day",
+      "median": 118.03,
+      "mean": 177.029,
+      "p90": 411.078,
+      "is_skewed_domain": true
+    },
+    "prithvi_irradiance_kwh_per_kw_day": {
+      "min": 2.7703,
+      "max": 3.5231,
+      "source_id": "spatial_layer_h3",
+      "unit": "kWh_per_kW_day",
+      "median": 3.123,
+      "p90": 3.2972
+    },
+    "community_microgrid_tam_usd_bn": {
+      "min": 5.0,
+      "max": 60.0,
+      "source_id": "sharing_economy_tam_deck",
+      "unit": "usd_bn",
+      "distribution": "pitch-deck range; context only, not used by the sim"
+    },
+    "reverse_flow_hosting_fraction_of_rating": {
+      "min": 0.075,
+      "max": 0.375,
+      "source_id": "scl_feeder_ratings",
+      "unit": "share",
+      "distribution": "uniform judgement envelope; feeder-specific in reality"
+    },
+    "liability_deductible_per_claim_usd": {
+      "min": 2500.0,
+      "max": 12500.0,
+      "source_id": "wa_interconnection_insurance",
+      "unit": "usd",
+      "distribution": "uniform judgement envelope; contract term chosen by the insured"
+    },
+    "liability_coverage_floor_per_occurrence_usd": {
+      "min": 500000.0,
+      "max": 2500000.0,
+      "source_id": "wa_interconnection_insurance",
+      "unit": "usd",
+      "distribution": "uniform judgement envelope; jurisdiction unverified"
+    },
+    "zoning_usable_roof_fraction": {
+      "min": 0.575,
+      "max": 0.875,
+      "source_id": "seattle_fire_code_setbacks",
+      "unit": "share",
+      "distribution": "uniform judgement envelope; falls with smaller roof footprint"
+    },
+    "cv_roof_obstruction_false_positive_share": {
+      "min": 0.0,
+      "max": 0.25,
+      "unit": "share_of_detected_roof_kw",
+      "source_id": "redteam_iter_001",
+      "distribution": "adversarial judgement envelope, not a sampling distribution: 0.0 = iter_001 assumption, 0.25 = red-team stress value with no empirical anchor. Usability error, distinct from detection precision: true_roof_kw = detected kW x capacity multiplier x (1 - share) x zoning_usable_roof_fraction. At max with capacity_ci lower: 0.92 x 0.75 = 0.69 of point (gross); with zoning lower 0.575: ~0.40 of point"
+    },
+    "mf_landlord_enrolment_consent_share": {
+      "min": 0.4,
+      "max": 1.0,
+      "unit": "share_of_renter_multifamily_parcels",
+      "source_id": "redteam_iter_001",
+      "distribution": "adversarial judgement envelope, not a sampling distribution: 1.0 = iter_001 no-friction assumption, 0.4 = red-team stress value with no empirical anchor; real consent may be lower. Per-parcel consent multiplies the registration share; the resulting share of renter evening load depends on which parcels consent"
+    }
+  },
+  "tunable_levers": {
+    "peak_coincidence_penalty_weight": {
+      "min": 0.0,
+      "max": 1.0,
+      "unit": "dimensionless",
+      "source_id": "policy_design_space"
+    },
+    "municipal_waiver_usd_per_renter_kwh": {
+      "min": 0.0,
+      "max": 0.15,
+      "unit": "usd_per_kwh_delivered_to_renter_evening_load",
+      "source_id": "policy_design_space"
+    },
+    "reserve_ruin_target": {
+      "min": 0.01,
+      "max": 0.1,
+      "unit": "probability",
+      "source_id": "policy_design_space"
+    }
+  },
+  "counter_hypotheses": [
+    "Split incentives: renters do not control meters or landlord contracts, so multi-family blocks cannot enrol at the modeled rate and the coalition collapses to commercial members. Falsified if renter enrolment in comparable landlord-mediated community-solar or shared-battery programs reaches roof_owner_registration_share levels, or if the target policy still serves renter evening load and beats the status quo with mf_landlord_enrolment_consent_share at 0.4.",
+    "Liability and insurance friction: lot hosts (churches, schools) refuse bidirectional EV canopies because a single uninsured claim above the deductible threatens the host's own balance sheet, and boards or school districts veto on risk alone. Falsified if lot_host_registration_share stays above its prior floor once the pool covers the full deductible.",
+    "Interconnection queue and hosting-capacity limits on constrained feeders delay or cap shared batteries, so the evening peak relief assumed here never materializes. Falsified if the target policy still cuts feeder overload energy with reverse_flow_hosting_fraction_of_rating at its lower bound and a multi-year interconnection delay.",
+    "CV over-count: obstructed or structurally unsuitable flat roofs (HVAC, skylights, load-bearing limits on older buildings) inflate SAM 3 capacity well beyond the capacity_ci lower bound, which only reflects count error, so payouts promised on point estimates drain the reserve. Falsified if the reserve stays solvent (CLAIM-3.K_solvent) with roof capacity at capacity_ci lower x zoning_usable_roof_fraction lower x (1 - cv_roof_obstruction_false_positive_share max), or if site surveys of a sample of SAM 3-detected roofs find usable capacity within the capacity_ci.",
+    "Legal and tariff barrier: behind-the-meter energy sharing across separate parcels may count as unlicensed retail electricity sales under the municipal utility's monopoly, so wheeling between members is barred or priced at full retail and the surplus Shapley splits disappears. Falsified if a fetched Seattle City Light tariff or city ordinance permits multi-parcel sharing at a wheeling fee inside the wheeling_fee_usd_per_shared_kwh prior.",
+    "Complementarity is thin: Seattle's winter evening peak coincides with minimal PV output, so roof-to-renter value flows only through batteries and the coalition's surplus over standalone net metering is too small to cover the aggregator admin fee. Falsified if v(N) minus the sum of standalone values stays positive in winter months at the admin-fee upper bound.",
+    "Coalitions unravel from the top: commercial roof, retail and lot-battery owners create most of the value without renters, so no renter credit affordable to the city keeps renter-inclusive coalitions in the core; the grand coalition is replaced by renter-free enclaves (iter_001: enclave profitable in 1074 of 6683 games, core held in only ~18% of games). Falsified if, with municipal_waiver_usd_per_renter_kwh at or below 0.15, CLAIM-2.K_enclave and CLAIM-2.K_core pass in >= 95% of feeder games under the commercial_enclave_defection_share 0.5 shock.",
+    "The surplus is a transfer, not value creation: the coalition's J advantage comes from the peak-coincidence credit (paid by the utility) and the renter waiver (paid by the city), which owners can earn by grid-charging batteries and re-discharging, while physical feeder overload does not fall (iter_001: feeder_overload_kwh_per_feeder_day identical at 347.947 across the frontier). Falsified if J(policy) - J(status quo) stays negative with both payments counted as costs in J, grid-sourced charging netted out, and feeder overload energy falling by a non-zero amount in the paired CI."
+  ],
+  "audit_notes": [
+    "[iter_001 audit, carried over] Gate 1.5 audit: hard_invariants checked one by one; none uses projection, advocacy_or_media, remote_sensing_foundation or cv_inference sources, and the two kept rely on low_neutral sources.",
+    "[iter_001 audit, carried over] Policy on unfetched ranges: no cited document was fetched in this run, so every hard-invariant number is author-entered, not measured. Kept in hard_invariants only physical engineering quantities with broad envelopes (feeder_section_thermal_rating_kw, battery_round_trip_efficiency); demoted institutional, contractual and derived quantities. VERIFY BEFORE REUSE: iter_002 or any external use must cite fetched values or demote these too.",
+    "[iter_001 audit, carried over] DEMOTED reverse_flow_hosting_fraction_of_rating to uncertain_priors: hosting capacity is feeder-specific and a utility screening judgement, not a measured constant. Widened [0.15, 0.30] -> [0.075, 0.375].",
+    "[iter_001 audit, carried over] RE-TAGGED wa_interconnection_insurance incentive_bias low_neutral -> commercial_stake (insurer filings and contract terms); jurisdiction flagged (municipal utility, UTC rules may not apply).",
+    "[iter_001 audit, carried over] DEMOTED liability_deductible_per_claim_usd to uncertain_priors: insurer product term with commercial_stake source. Widened [5000, 10000] -> [2500, 12500].",
+    "[iter_001 audit, carried over] DEMOTED liability_coverage_floor_per_occurrence_usd to uncertain_priors: same source and jurisdiction doubt. Widened [1e6, 2e6] -> [5e5, 2.5e6].",
+    "[iter_001 audit, carried over] DEMOTED zoning_usable_roof_fraction to uncertain_priors: the code sets pathway distances, so the usable fraction depends on roof footprint and shape and is a derived estimate. Widened [0.65, 0.80] -> [0.575, 0.875].",
+    "[iter_001 audit, carried over] Widening rule for every demoted range: double its width around the same midpoint. This is a stated uncertainty envelope, not a new measurement.",
+    "[iter_001 audit, carried over] WIDENED battery_round_trip_efficiency min 0.85 -> 0.80 (kept as hard invariant): the cited figure is a design value for new systems; small behind-the-meter systems with auxiliary thermal loads and ageing can run lower. Conservative judgement, not a sourced value; verify.",
+    "[iter_001 audit, carried over] feeder_section_thermal_rating_kw kept as hard invariant [3000, 9000] envelope, but the per-feeder values in 01_dataset.parquet are synthetic uniform(3000, 6500) draws from the generator, not Seattle City Light data (observed 3001.7-6476.5).",
+    "[iter_001 audit, carried over] Skewness check against 01_dataset.parquet (715 hexes): renter_mf_households min 1 / median 126 / mean 169.432 / p90 342.6 / max 1257 and retail_cold_storage_day_kwh min 1.4 / median 118.03 / mean 177.029 / p90 411.078 / max 1578.79 match the world state exactly.",
+    "[iter_001 audit, carried over] DATA GAP: both skewed per-hex metrics come from synthetic gamma draws scaled by distance to downtown, not Census/ACS or utility load data; no empirical Seattle median or p90 exists in this run, and real renter concentration in downtown towers may be heavier-tailed. Not invented here; must be sourced before any claim about Seattle.",
+    "[iter_001 audit, carried over] DATA GAP: baseline_evening_peak_kw in the parquet is also skewed (median 249.71, mean 339.31, p90 692.162, max 2376.2) and is a generator output (renters assumed 55% of households, 0.9-1.2 kW per household); it has no world-state entry or empirical source.",
+    "[iter_001 audit, carried over] prithvi_irradiance_kwh_per_kw_day: added p90 3.2972 computed from the spatial layer; it stays in uncertain_priors (remote_sensing_foundation, mock output).",
+    "[iter_001 audit, carried over] CV inventories checked: validation_precision 0.8356 (roofs) and 0.8326 (lots) >= 0.70; h3_resolution 8 matches spatial_layer; count_ci and capacity_ci contain the estimates; per-hex layer sums (1346.76 roofs, 1183.68 lots) match estimated_count.",
+    "[iter_001 audit, carried over] CV CAVEAT: both inventories are synthetic mock_calibrated output with no model weights and no real imagery; precision and recall are properties of the mock, not evidence about Seattle's roofs or lots.",
+    "[iter_001 audit, carried over] CV STRESS CASE: the capacity_ci lower bound (roofs 136239.73 kW_dc = 0.92 of point; lots 92933.305 spaces = 0.92 of point) is the case the sim must survive (CLAIM-3.K_solvent). It is count_ci times a fixed mean capacity, so it omits per-asset capacity error and likely understates downside; roof capacity is gross before fire setbacks, so apply zoning_usable_roof_fraction on top.",
+    "[iter_001 audit, carried over] community_microgrid_tam_usd_bn stays in uncertain_priors as context only (projection, commercial_stake); it must not enter any objective, constraint or payout.",
+    "[iter_001 audit, carried over] Counter-hypotheses: made the original four falsifiable with explicit tests; added a legal/tariff barrier on cross-parcel sharing and a winter peak/PV non-complementarity argument.",
+    "[iter_002 audit] Fresh Gate 1.5 audit; carried-over notes re-checked against the iter_002 files rather than trusted.",
+    "[iter_002 audit] hard_invariants re-checked one by one: feeder_section_thermal_rating_kw (scl_feeder_ratings, empirical_primary, low_neutral) and battery_round_trip_efficiency (nrel_atb_storage, empirical_secondary, low_neutral) kept. No projection, advocacy_or_media, remote_sensing_foundation or cv_inference source backs a hard invariant. Both ranges are still unfetched author entries: the iter_001 VERIFY BEFORE REUSE condition is not yet met and is carried forward.",
+    "[iter_002 audit] NEW SOURCE redteam_iter_001: kept as projection (never eligible for hard_invariants); incentive_bias low_neutral kept (no commercial or political stake) but cui_bono_note rewritten to flag its deliberate pessimistic direction and same-pipeline circularity.",
+    "[iter_002 audit] DECISION on red-team stress values: only shocks that describe genuine uncertainty about the world enter uncertain_priors (cv_roof_obstruction_false_positive_share, mf_landlord_enrolment_consent_share; reverse_flow_hosting_fraction_of_rating was already there). Behavioural responses the mechanism must induce or survive (commercial_enclave_defection_share, sybil_parcel_split_factor) and scenario multipliers (liability severity x4 vendor cluster, 6-month interconnection delay) stay as sim shock arms from 04_redteam_audit next_iter_shocks, not priors.",
+    "[iter_002 audit] cv_roof_obstruction_false_positive_share [0, 0.25] kept, range not changed (no evidence either way; not invented). FIXED unit share_of_point_estimate_roof_capacity -> share_of_detected_roof_kw: the red team applies (1 - 0.25) on top of the capacity_ci lower bound (0.92 x 0.75 = 0.69 of point), which contradicts a share of the point estimate (0.75). Distribution rewritten as a judgement envelope: the formal-modeler should run 0.25 as a named stress arm, not sample uniformly as if 0.125 were central. It is a usability error, distinct from detector precision (0.8356 measures detection, not usability). Possible overlap with zoning_usable_roof_fraction (setbacks vs obstructions) to be stated by the formal-modeler.",
+    "[iter_002 audit] DATA GAP: no empirical rate of unusable-but-detected commercial roofs in Seattle; the 0.25 upper bound is a red-team choice and the true downside may be larger for older building stock.",
+    "[iter_002 audit] mf_landlord_enrolment_consent_share [0.4, 1.0] kept, range not changed. FIXED unit share_of_renter_evening_load -> share_of_renter_multifamily_parcels to match the red-team definition ('only 40% of renter_multifamily_block parcels can enroll'); a parcel share is not a load share when consent correlates with building size or ownership type. The upper bound 1.0 is the iter_001 no-friction assumption that the split-incentive counter-hypothesis disputes, so uniform sampling over [0.4, 1.0] would be optimistic; run 0.4 as a named stress arm. DATA GAP: no fetched landlord-consent rate from comparable programs; real consent may sit below 0.4.",
+    "[iter_002 audit] tunable_levers not changed (out of scope for Gate 1.5). Notes for the formal-modeler: (a) municipal_waiver_usd_per_renter_kwh max 0.15 is about the full residential_evening_price (0.12-0.16), so at max the city pays the whole energy value of each renter kWh; stacked with the peak-coincidence credit (up to ~0.35/kWh) it exceeds retail_day_energy_price (0.09-0.13) and rewards grid-charge-and-discharge arbitrage unless delivery is metered at renter service points and grid-sourced charging is netted out; (b) coalition_inclusion_floor is retired as a lever but is still a release_blockers parameter referenced by CLAIM-2.K_enclave and K_waiver (its description already covers the iter_002 linear credit); (c) domain.yaml lever_units does not yet list municipal_waiver_usd_per_renter_kwh.",
+    "[iter_002 audit] Skewness re-checked against iter_002 01_dataset.parquet (715 hexes, 7 columns): renter_mf_households 1 / 126 / 169.432 / 342.6 / 1257 and retail_cold_storage_day_kwh 1.4 / 118.03 / 177.029 / 411.078 / 1578.79 (min / median / mean / p90 / max) match the world state; baseline_evening_peak_kw 5.59 / 249.71 / 339.31 / 692.162 / 2376.2 still has no world-state entry (DATA GAP carried); feeder_thermal_rating_kw observed 3001.7-6476.5 inside the [3000, 9000] envelope.",
+    "[iter_002 audit] Files checked: dataset sha256 f215327e... and spatial layer sha256 0a6b050b... match the recorded checksums; the dataset is byte-identical to iter_001 (same seeds), so iter_002 adds no new empirical evidence. Spatial layer: 715 hexes, all H3 resolution 8 = spatial_layer.h3_resolution; area sum 465.41 km2; irradiance median 3.1228, p90 3.2972 match.",
+    "[iter_002 audit] CV inventories re-checked: precision 0.8356 / 0.8326 >= 0.70; h3_resolution 8 matches; count_ci and capacity_ci contain the estimates; per-hex sums 1346.76 roofs / 1183.68 lots match estimated_count. Still synthetic mock_calibrated output (no weights, no imagery): not evidence about Seattle.",
+    "[iter_002 audit] Counter-hypotheses: tightened the split-incentive and CV over-count falsifiers to use the two new priors; added two steelmen the red team exposed and the list lacked: top-down coalition unravelling (enclave / empty core) and surplus-as-transfer (peak credit and waiver arbitrage with no physical overload relief)."
+  ],
+  "dataset_path": "domains/urban_idle_asset_sharing/runs/iter_002/01_dataset.parquet",
+  "checksum_sha256": "f215327edd05d6f9319cd9dd3245568a0712cbe16e5e6eb77d12c880842f4d1b",
+  "spatial_layer": {
+    "geoparquet_path": "domains/urban_idle_asset_sharing/runs/iter_002/01_spatial_state.geoparquet",
+    "checksum_sha256": "0a6b050b02ef800dc14d14eda01b559ac5d680fc08adad2fb0bda2152a91bf4c",
+    "h3_resolution": 8,
+    "h3_index_column": "h3_res8",
+    "crs": "EPSG:4326",
+    "hex_count": 715,
+    "coverage_area_km2": 465.410278,
+    "layer_columns": [
+      "centroid_lat",
+      "centroid_lon",
+      "area_km2",
+      "cv_holdout",
+      "prithvi_irradiance_kwh_per_kw_day",
+      "feeder_h3_res7",
+      "cv_commercial_flat_roof_count",
+      "cv_surface_parking_lot_count"
+    ],
+    "source_id": "spatial_layer_h3"
+  },
+  "cv_asset_inventories": [
+    {
+      "asset_class": "commercial_flat_roof",
+      "detection_model": "mock_calibrated[sam3]",
+      "imagery_vintage": "2025",
+      "spatial_aggregation": "h3_hex",
+      "h3_resolution": 8,
+      "estimated_count": 1346.747,
+      "count_ci": {
+        "lower": 1238.543,
+        "upper": 1434.981,
+        "level": 0.95,
+        "method": "holdout_bootstrap_400"
+      },
+      "estimated_usable_capacity": 148142.17,
+      "capacity_unit": "kW_dc",
+      "capacity_ci": {
+        "lower": 136239.73,
+        "upper": 157847.91,
+        "level": 0.95,
+        "method": "count_ci_x_mean_capacity"
+      },
+      "validation_precision": 0.8356,
+      "validation_recall": 0.8531,
+      "source_id": "cv_mock_calibrated"
+    },
+    {
+      "asset_class": "surface_parking_lot",
+      "detection_model": "mock_calibrated[sam3]",
+      "imagery_vintage": "2025",
+      "spatial_aggregation": "h3_hex",
+      "h3_resolution": 8,
+      "estimated_count": 1183.682,
+      "count_ci": {
+        "lower": 1093.333,
+        "upper": 1266.537,
+        "level": 0.95,
+        "method": "holdout_bootstrap_400"
+      },
+      "estimated_usable_capacity": 100612.97,
+      "capacity_unit": "parking_spaces",
+      "capacity_ci": {
+        "lower": 92933.305,
+        "upper": 107655.645,
+        "level": 0.95,
+        "method": "count_ci_x_mean_capacity"
+      },
+      "validation_precision": 0.8326,
+      "validation_recall": 0.8652,
+      "source_id": "cv_mock_calibrated"
+    }
+  ]
+}
