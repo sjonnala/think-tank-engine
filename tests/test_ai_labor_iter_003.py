@@ -246,7 +246,7 @@ def test_iter_003_results_report_claims_and_seal_state_consistently(results):
         assert c3.passed and sealed
         assert lineage.verify_seal(ROOT, "003", allow_audit_override=False, domain=SLUG) == []
     entry = next(d for d in registry.load_registry(ROOT).domains if d.slug == SLUG)
-    assert entry.latest_iter == "iter_003"
+    assert entry.latest_iter >= "iter_003"  # later iterations advance latest_iter (iter_004 brief)
     assert (entry.last_sealed_iter == "iter_003") == sealed
 
 

@@ -37,12 +37,13 @@ domains:
     status: active
     archetype: matching
     path: domains/ai_labor_reallocation
-    latest_iter: iter_003
+    latest_iter: iter_004
     latest_iter_status: unsealed_diagnostic
     last_sealed_iter: null
     notes: >-
-      iter_001, iter_002 and iter_003 are unsealed diagnostics (no acknowledged claims). iter_001 fails CLAIM-3;
-      iter_002 fails CLAIM-2 (firing at exactly the clawback month, plus flooding). iter_003 integrates all 11 iter_002
-      shocks and passes CLAIM-1 and CLAIM-3 (central and strategic poachers, with pool exit 0.02) but fails CLAIM-2: the
-      scaled termination debit works as a hiring freeze, so post-credit terminations and affiliate rotation still pay
-      after full clawback. See reports/ai_labor_reallocation_iter_003.md.
+      iter_001 to iter_004 are unsealed diagnostics (no acknowledged claims). iter_001 fails CLAIM-3; iter_002 and
+      iter_003 fail CLAIM-2. iter_004 integrates all 10 iter_003 shocks (cash-settled debits, train-or-pay, terminal
+      value, dual CLAIM-2 gate, triple-stress tau*, countercyclical cap, affiliate poach rule, fallback) and passes
+      CLAIM-1 and CLAIM-3, but fails CLAIM-2 honestly: the raw per-(rank, variant) medians pass, while the
+      placebo-differenced p90 (1.28 MUSD, driven by the over-bandwidth flood that the t = 60 terminal value makes
+      profitable) and planner_J (+0.09 MUSD, affiliate poach rotation) fail. See reports/ai_labor_reallocation_iter_004.md.

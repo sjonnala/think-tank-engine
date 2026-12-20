@@ -13,5 +13,21 @@ apprenticeship wage credit, mentorship cap, retention clawback, portable voucher
 | `pipelines/sim/sim_iter_00N.py` | Agent 3: 64-seed, 60-month simulation -> `03_sim_results.json` |
 | `runs/iter_00N/` | C1-C4 artifacts; `runs/iter_00N_AUDIT_NOTE.md` for unsealed diagnostics |
 
-Status: iter_001 and iter_002 are unsealed diagnostics; see `reports/ai_labor_reallocation_diagnostic.md`.
-Reproduce: `.venv/bin/python domains/ai_labor_reallocation/pipelines/sim/sim_iter_002.py --workers 4` (about 3 min).
+Status: iter_001 to iter_004 are unsealed diagnostics (no acknowledged claims); see
+`reports/ai_labor_reallocation_diagnostic.md`, `reports/ai_labor_reallocation_iter_003.md` and
+`reports/ai_labor_reallocation_iter_004.md`. iter_004 passes CLAIM-1 and CLAIM-3 and fails CLAIM-2 (dual gate).
+Reproduce: `.venv/bin/python domains/ai_labor_reallocation/pipelines/sim/sim_iter_004.py --workers 4` (about 14 min).
+
+## Domain maturity rule (v1)
+
+The cartridge counts as mature for an iteration only when both hold:
+
+1. `make validate-all DOMAIN=ai_labor_reallocation ITER=XXX STRICT=1` passes and `make seal` plus
+   `make verify-seal ... STRICT=1` succeed (every Release blocker in `release_blockers.yaml` passes with no audit-note
+   override), and
+2. that iteration's `04_redteam_audit.json` lists zero `critical` or `high` vulnerabilities that are probe-backed (the
+   red team ran the exploit) and break `CLAIM-1`, `CLAIM-2` or `CLAIM-3`.
+
+The rule lives here on purpose: it adds no key to `domain.yaml` or `release_blockers.yaml`. No iteration meets it yet;
+iter_004 fails part 1 on CLAIM-2 and part 2 on one probe-backed high finding (the over-bandwidth flood) that breaks
+CLAIM-2.

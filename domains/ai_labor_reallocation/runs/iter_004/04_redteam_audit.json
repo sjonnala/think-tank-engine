@@ -1,0 +1,192 @@
+{
+  "run_id": "iter_004",
+  "target_policy_id": "s50_k1_c24_v00_b12_l12_r1111_g2_p05_x1111_m24_h50",
+  "vulnerabilities": [
+    {
+      "type": "goodhart_exploit",
+      "actor": "small AI-augmented firm (size ranks 14-19) acting alone",
+      "mechanism": "PROBE-BACKED. BREAKS CLAIM-2 (clause firm_payoff, through its placebo-differenced p90; the standalone pure flood is not itself a gated payoff variant). Over-bandwidth business-stealing flood: the deviant posts V = max(V_B5, floor(K + B)) with K = dbt = 0 (quota rule 1, settlement rule 1) and B = credit-cap slack, i.e. vacancies above its review bandwidth up to the credit cap, with no termination. It takes 10-17 extra juniors (3.5-4.5 of them credited, within bandwidth) from other firms while total market hires do not change, and is paid by the R-46 terminal value of the extra mids it later promotes. The over-bandwidth dilution cost (DIL_MULT*SC per unmentored junior-month) sits only in J, never in Pi_f, so the externality is unpriced. FT at the rarely firing triggers (23, 24, 25, PP) equals this flood in the seeds where its trigger does not fire, and that is what produces the reported placebo p90 of 1.2766 MUSD; B.11 keeps FL out of V_pay, so the gate sees the channel only through FT tails.",
+      "severity": "high",
+      "evidence": "Probe /tmp/redteam_iter004/p3_flood64.py, x_rec at tau 0.03, central, s_pt 0.5, seeds 0..63. Pure flood FL deviant dPayoff median / mean / p90 (MUSD): rank 14 +0.281/+0.162/0.938; rank 16 +0.288/+0.061/1.222; rank 17 +0.304/-0.055/1.072; rank 19 +0.247/-0.306/0.813. Bootstrap P(median > 0) = 1.00 at ranks 14, 16, 17 and 19. FL dJ median / mean: rank 16 -0.119/-1.699; rank 19 -0.330/-3.398 MUSD. Deviant hires +14 to +17.5 (credited +3 to +4.5); total hires change 0. This reproduces [BR-CHECK] exactly (max over ranks of FL median 0.3038 at rank 17). FT 24/25/PP p90 at rank 16 = 1.2084, equal to [CLAIM-2 CONTINUITY] 1.2084. In P1 (/tmp/redteam_iter004/p1_claim2.py, ranks 8 and 16, seeds 0..31), the rank-16 placebo p90 of max_v (1.354) has FT 24/FT 23 as its tail argmax, not DG. Under SQ the same flood loses -45 MUSD (rank 16), so the gain exists only under the credit rule of x_rec=s50_k1_c24_v00_b12_l12_r1111_g2_p05_x1111_m24_h50.",
+      "proposed_countermeasure": "Price the dilution externality in the firm's own ledger. Add an over-bandwidth junior-month charge of DIL_MULT*SC*(1 - lambda_f,t) per junior above floor(span_eff*S), paid to the fund. Alternatively, make posting above bw_f,t non-creditable for the whole month, so a firm that posts over bandwidth loses every credit that month, not only the over-bandwidth share. Add FL to the firm_payoff variant set V_pay (a stricter gate, no loosening). Report a per-(rank, variant) mean dPayoff beside the median, so a risk-neutral deviation is visible."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "planner / gate (CLAIM-2 raw clause) exploited by any small-firm flood+termination deviant",
+      "mechanism": "PROBE-BACKED. Affects CLAIM-2 (clause firm_payoff, raw part). The PASS of the raw clause has zero margin and depends on the seed set. raw_max = 0.0000 is a structural zero from variants whose trigger never fires in the median seed (exactly baseline). The real FT 25/PP medians at ranks 16-17 sit just below zero on 64 seeds and above zero on seeds 0..31. If iter_005 closes the placebo channel, the raw clause can still flip on seed resampling alone.",
+      "severity": "medium",
+      "evidence": "p3_flood64.py, x_rec, s_pt 0.5. Raw dPayoff median, seeds 0..63 vs seeds 0..31: rank 16 FT 25 -0.0561 vs +0.0279; rank 16 FT PP -0.0545 vs +0.0307; rank 17 FT PP -0.0706 vs +0.0336 MUSD. Bootstrap P(median > 0): rank 16 FT 25 0.27, rank 17 FT PP 0.32, rank 17 FT 25 0.28. The [CLAIM-2 firm_payoff] line reports raw max 0.0000 at (0, ('T', 24)), a never-firing variant.",
+      "proposed_countermeasure": "Keep the zero threshold. Also report, per (rank, variant), the bootstrap probability that the median exceeds 0, and the largest strictly non-degenerate median, i.e. over seed-variants where the trigger fired. A PASS should then state its margin. Close the flood channel (see the over-bandwidth finding) so FT at the late triggers stops being profitable at its root."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "affiliated firm pair (rank 8 deviant and its partner) under affiliate poach rotation at PC",
+      "mechanism": "PROBE-BACKED. BREAKS CLAIM-2 (clause planner_J) as written, but it is not an exploit: no actor gains. APR PC moves the deviant's credited juniors to the corporate partner. The pair loses about 2.3 MUSD (clawback plus a 69,600 USD cash SettleCharge per move), yet J rises by about 0.09 MUSD, through faster promotion at the partner (terminal value and surplus). The rise is not a credit-scale artifact: it persists with the countercyclical cap off and with affiliate_poach_rotation_rule 0. The planner_J clause therefore fails because the myopic compliant baseline misallocates juniors within a corporate pair, and the gate penalises a welfare-improving, privately unprofitable transfer. This is a gate-specification defect, not a Goodhart channel.",
+      "severity": "medium",
+      "evidence": "p2_apr_fl.py, rank 8, APR PC, seeds 0..31, central, s_pt 0.5. x_rec: dJ median +0.0938 (mean +0.1012), pair dPayoff median -2.3146 MUSD; J components (median, USD): surplus +41,974, levy revenue +41,964 (charged at lambda_mcpf), terminal value +76,835, U 0, NT 0, dilution 0. With countercyclical_credit_outlay_cap_rule 0: dJ +0.0753. With affiliate_poach_rotation_rule 0: dJ +0.0697. Reported: [CLAIM-2 DETAIL] median dJ maximised by (8, ('APR', 'PC')), dJ6max = dJ3max = 0.0905 MUSD; [DILUTION-SENSITIVITY] not conditional on the multiplier.",
+      "proposed_countermeasure": "Do not loosen the planner_J clause. Give the compliant baseline the same intra-pair reallocation option (compliant pairs may move juniors to a partner with spare bandwidth at zero charge), so the deviation is measured against a non-misallocated baseline. Alternatively, charge APR an ITS scarring term in J and report APR separately as a reallocation diagnostic. Report the J decomposition of the argmax variant in [CLAIM-2 DETAIL]."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "planner / gate (CLAIM-2 placebo-differenced p90 statistic)",
+      "mechanism": "PROBE-BACKED (noise-floor numbers) and argued (interpretation). It explains the CLAIM-2 firm_payoff FAIL but adds no exploit of its own. The statistic takes, per seed, the max over 21 variants: an ex-post oracle that no firm can play, because it must choose its variant before the seed realises. A non-deviating bystander run through the same differencing already scores 0.50-0.95 MUSD (the R-61 floor), so part of the 1.2766 MUSD is variant-selection noise. The FAIL is still real, because the flood channel is profitable at the median. The dual gate never looks at the mean, so a skewed deviation with median <= 0 and mean > 0 passes both clauses unseen. [CLAIM-2 DETAIL] labels most ranks with modal arg 'DG None', but DG is never the tail driver (DG dPayoff is about -0.137 in every seed; the tail comes from FT 23-PP and LAU), so the detail line misdirects the diagnosis.",
+      "severity": "medium",
+      "evidence": "p1_claim2.py (seeds 0..31): rank 8 placebo p90 of max_v 0.627 vs bystander floor 0.502; rank 16 1.354 vs 0.614; tail argmax variants at rank 16: FT 24, LAU, FT 23, FT 24. DG at rank 8 and 16: raw median -0.1365, p90 -0.118. Reported: placebo p90 1.2766 (rank 16) vs noise floor 0.9473 MUSD.",
+      "proposed_countermeasure": "Keep the owner's zero-threshold dual gate unchanged. Add reported (not loosening) companions: the per-variant placebo p90 (implementable ex-ante strategies), the per-(rank, variant) mean, and the floor at the same rank as the deviant. In [CLAIM-2 DETAIL], print the argmax variant of the p90 seed, not the modal argmax."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "exogenous: vendor replacement of junior work combined with productivity pass-through to junior wages (and levy-base erosion)",
+      "mechanism": "PROBE-BACKED. Does NOT break a gated clause: vendor_replacement_stress is outside the CLAIM-3 arm set. Under x_rec, the mid/senior pipeline hollows out at the release threshold once junior_wage_productivity_passthrough_share is 0.5 in the vendor_replacement_stress arm, which the sweep ran only at s_pt 0. The median pipeline ratio sits at 1.001 with 45% of seeds below 1.0. Adding training_levy_base_erosion_share 0.25 from t = 12 pushes the median to 0.982 with 59% of seeds below 1.0. The CLAIM-3 J CI against SQ still holds (lower bound about 75 MUSD), because SQ collapses further.",
+      "severity": "high",
+      "evidence": "p6_repro_vendor.py, seeds 0..63, x_rec at tau 0.03. vendor_replacement_stress s_pt 0.5: pipeline median 1.0013, p10 0.8572, share < 1.0 0.45, fund p10 -1.250, CI [74.79, 315.95]. Same with erosion: pipeline median 0.9820, share < 1.0 0.59, fund p10 -2.460. Same arm at s_pt 0: pipeline 1.1587, fund p10 -2.866 (= [ARM vendor_replacement_stress] -2.866). p5_tail.py (seeds 0..31) vendor+erosion s_pt 0.5: pipeline 0.9780.",
+      "proposed_countermeasure": "Add vendor_replacement_stress at s_pt 0.5 (with and without erosion) to the CLAIM-3 stress reporting and to the tau* stress set. Test a pipeline-floor credit: credits for juniors at firms whose MS ratio falls below 1 are exempt from kappa scaling. Report this arm's pipeline beside CLAIM-3 so a PASS cannot hide a hollow-out under a plausible combined shock."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "training fund / planner (fiscal headroom)",
+      "mechanism": "PROBE-BACKED. No claim break: solvency is a Feas_pre condition, not a release claim. x_rec is solvent only at the legal maximum levy. tau* = 0.03 equals the Gate 1.5 bracket bound, and the last interior point (r.x = 0.029531) failed, so no levy response is left. The fund is insolvent at p10 in the arms that the triple-stress set leaves out. It survives the binding arm only because the countercyclical cap cuts credits (kappa minimum about 0.5-0.6 in vendor stress), so solvency comes from rationing, not from the levy.",
+      "severity": "high",
+      "evidence": "[TAU s50_k1_c24_v00_b12_l12...] tau* = 0.030000, r.x = 0.029531, F(tau*) 0.1852 (pilot). p5_tail.py, seeds 0..31, x_rec fund p10 (MUSD): vendor_replacement_stress -3.344 (median 0.004; months with kappa < 1: 46; kappa min 0.613); vendor+erosion -4.762 (median -1.728; kappa min 0.515); demand_tail_t36+erosion -0.618; ai_capability_jump+erosion +0.015. Without the cap, every one of these is worse (-10.7, -14.3, -4.5, -3.8).",
+      "proposed_countermeasure": "Require positive levy headroom: tau* <= 0.9*0.03, or a reserve target, for a recommendable policy. Add vendor_replacement_stress and demand_tail_t36 with erosion to the tau* min-arm set. Report the credit rationing (kappa) needed for solvency as a cost in J, not as a free fiscal stabiliser."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "training fund (countercyclical_credit_outlay_cap_rule) facing hiring firms in a downturn",
+      "mechanism": "PROBE-BACKED. No gated claim break. The countercyclical cap is procyclical for credited hiring exactly when vendor replacement hits, and it scales credits below 1 for 17 months even in central with no stress. Firms see s*kappa_t in their NPV, so credited hires fall and J falls by tens of MUSD in the vendor arm with pass-through. The cap can also make a policy look solvent at any tau by paying almost no credit (B.10 known property).",
+      "severity": "medium",
+      "evidence": "p6_repro_vendor.py, seeds 0..63, vendor_replacement_stress s_pt 0.5, cap on vs off at tau 0.03: median J 163.86 vs 186.61 MUSD (-22.7); credited hires 707 vs 742; pipeline 1.0013 vs 1.0320. With erosion: J 150.74 vs 186.80 (-36.1), credited 671 vs 742, pipeline 0.982 vs 1.032. Central s_pt 0: months with kappa < 1 median 17, kappa min 0.797 (p5); x_rec metrics credit_scale_months_below_one 17 (p90 27.7).",
+      "proposed_countermeasure": "Grandfather committed credits: kappa applies only to new hires. Put a floor on kappa (e.g. 0.8) backed by a fund borrowing line. Or index the cap to a downturn trigger rather than the trailing outlay. Report credited hires and J with and without the cap in vendor_replacement_stress at s_pt 0.5."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "training fund collecting train-or-pay surcharges from compliant firms (incidence on the largest and the smallest firms)",
+      "mechanism": "PROBE-BACKED. No claim break. At m = 24 months (OUT OF PRECEDENT, above the about 6-month line), train-or-pay acts in central as a fine, not a hiring incentive. Compliant firms pay it while hires and credited hires are unchanged. It is paid even in seeds where the pool is empty (no unmatched junior-months), i.e. where the target cannot be met. It adds 6% to fund revenue and lifts the all-firm levy-plus-surcharge burden to 3.18% of the base, above the 3% training_levy_rate bound. Its claimed strike-deterrent role is redundant: coalition strikes stay privately unprofitable without it.",
+      "severity": "medium",
+      "evidence": "p7_top.py, central s_pt 0, seeds 0..63, tau 0.03. Surcharge median 1.170 (p90 2.262) MUSD per run with train-or-pay on; 1.326 median in the 37 seeds with U_sum = 0. Hires 1362 vs 1362 and credited 478 vs 478, on vs off. Surcharge / discounted revenue 0.061. Compliant firm dPi (on minus off) median by size rank: rank 0 -0.291, ranks 15-19 -0.006 to -0.057 MUSD; 41% of firm-seeds worse off. At m 6 the surcharge median is 0.291. [TRAIN-OR-PAY] reports levy plus surcharge share 0.0318 and labels the base 'payroll-and-compute', although B.14/O-6 define it as the mid/senior levy base only. p4_strike.py: train-or-pay off, strike of 10 at s_pt 0.5: aggregate median -19.68, max per-striker median -1.245 MUSD.",
+      "proposed_countermeasure": "Waive the surcharge in months when the pool at open had no eligible seeker (or when the firm's market postings went unfilled). Cap levy plus surcharge at the 0.03 training_levy_rate bound per firm. Make m = 6 (within precedent) the reference. Let the compliant posting rule see the surcharge, so it can respond."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "training fund charging the 69,600 USD settlement floor; firms that hire juniors (incidence also on compliant firms that lose a junior to an affiliate)",
+      "mechanism": "ARGUED (hiring deterrence) plus results/PROBE-BACKED (scope). Does not break a gated claim as modelled, because the B.5 posting rule never sees the charge. SettleCharge = max(s*w_J*db, 69,600) always binds at the floor: s*w_J*12 is about 45,000 USD. It applies to every firm-initiated junior termination, including uncredited juniors (LAU: 45,491 settlements and 0 clawbacks). Under R-52 it also applies to compliant origin firms when a credited junior quits to the corporate partner exogenously. This is a firing tax of about 9 months of junior wage on any junior hire. A forward-looking firm facing probation risk would cut uncredited junior hiring, which is about 65% of x_rec's hires. The model is structurally blind to this, so the pipeline and additionality results overstate the policy if firms price it in. It also gives pairs a reason to block intra-group mobility.",
+      "severity": "medium",
+      "evidence": "x_rec central metrics: terminations 0, settlement_charge_musd median 0.2088 (= 3 x 69,600), p90 0.4176. [CHURN-MECHANICS]: LAU cash settlements 45491 with clawbacks 0. B.5/B.17: the posting rule ignores the settlement charge. Hires 1362 total vs 478 credited (p7_top.py).",
+      "proposed_countermeasure": "Limit the floor charge to terminations of credited juniors inside the clawback window. Exempt documented probation separations and exogenous quits to an affiliate. Test the floor at ITS_check 3 x SC = 34,800 USD. Add a run in which the posting NPV prices the expected settlement charge at a probation-failure hazard, to measure the deterrence."
+    },
+    {
+      "type": "coalition_defection",
+      "actor": "coalitions of the k largest firms posting zero junior vacancies from t = 6",
+      "mechanism": "PROBE-BACKED. Does NOT break CLAIM-3. Coalition strikes of every tested size are privately unprofitable under x_rec at s_pt 0 and 0.5, and also with the surcharge at 6 months or switched off. Residual: the pipeline drops below 1.0 for strikes of 10 or more firms at s_pt 0.5 (15 or more at s_pt 0), so the CLAIM-3 strike gate rests entirely on the unprofitability branch. All-or-nothing zero posting is also a weak attack: a partial throttle, posting only credited vacancies or cutting uncredited ones, is untested (argued).",
+      "severity": "low",
+      "evidence": "p4_strike.py, seeds 0..31, x_rec tau 0.03. Max per-striker-rank median gain (MUSD) at s_pt 0.5: k 2 -6.51, k 3 -5.70, k 5 -5.03, k 10 -3.69, k 15 -2.97, k 20 -1.37; share of striker-seeds gaining 0.00. Pipeline median at s_pt 0.5: k 10 0.942, k 15 0.778, k 20 0.657. With m 6: k 10 max g_k -1.911; with train-or-pay off: -1.245. Reported [STRIKE s_pt 0.5]: pipeline 0.9627.",
+      "proposed_countermeasure": "Add a partial-strike arm (coalition posts a fraction of V_B5, or only creditable vacancies) at k in {5, 10}, and report the strike-arm pipeline beside the CLAIM-3 line."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "planner (recommendation_fallback_rule selection and reporting)",
+      "mechanism": "PROBE-BACKED (reproducibility) and argued (selection). No claim break. Reproducibility holds: spec_sha256 5d4572e3... equals sha256 of 02_mechanism_spec.yaml; seeds_run 0..63; code_ref @41098a3 is the last commit touching sim_iter_004.py and the file is unchanged since; probe reruns reproduce the reported numbers exactly. Weakness: the fallback picks x_rec as the argmin of a screen violation that is about 83% placebo p90 (1.1682 of 1.4046) on 5 ranks x 16 seeds. The 15 screened members' violations (1.40, 1.52, 1.53, 1.71, 1.97, 2.18, 2.52 ...) differ by less than the statistic's noise floor, so the choice of x_rec over, e.g., REF with m 12 or h 25 is noise (a winner's curse). The m 24 surcharge it carries is out of precedent.",
+      "severity": "low",
+      "evidence": "Reproduced on seeds 0..63 (p6_repro_vendor.py): central median J 262.1635 MUSD, CI [108.01, 189.07], fund p10 3.575, vendor_replacement_stress fund p10 -2.866, all identical to 03_sim_results.json. [SCREEN] violations: x_rec 1.4046; s35 m12 1.5253; s35 h25 1.5235; s35 m06 2.5152; noise floor 0.9473. tests/test_ai_labor_iter_004.py is untracked in git.",
+      "proposed_countermeasure": "Break near-ties in the fallback by a lexicographic rule on implementability (prefer precedent-compliant m <= 6 when violations differ by less than the noise floor), or report the fallback set rather than a single pick. Commit the iter_004 test file."
+    }
+  ],
+  "next_iter_shocks": [
+    {
+      "parameter": "over_bandwidth_junior_month_charge_rule",
+      "proposed_lever": true,
+      "value": 1,
+      "rationale": "Price the flood's dilution externality in Pi_f: charge DIL_MULT*SC*(1 - lambda_f,t) per junior-month above floor(span_eff*S) to the firm (code 1) vs no charge (code 0). It answers the over-bandwidth business-stealing flood that is profitable at the median for ranks 14-19."
+    },
+    {
+      "parameter": "pure_flood_firm_payoff_variant_rule",
+      "proposed_lever": false,
+      "value": 1,
+      "rationale": "Include FL (pure over-bandwidth flood) in the CLAIM-2 firm_payoff variant set V_pay and report per-(rank, variant) mean dPayoff and bootstrap P(median > 0). A stricter gate, no loosening."
+    },
+    {
+      "parameter": "over_bandwidth_posting_credit_forfeit_rule",
+      "proposed_lever": true,
+      "value": 1,
+      "rationale": "A month in which a firm posts above bw_f,t - J_f,t forfeits every credit for hires that month (code 1). Closes the credit-cap-slack flood that captures 3.5-4.5 extra credited hires."
+    },
+    {
+      "parameter": "intra_pair_compliant_reallocation_rule",
+      "proposed_lever": true,
+      "value": 1,
+      "rationale": "Let compliant corporate pairs move juniors to a partner with spare bandwidth at zero charge in the baseline, so APR PC (dJ +0.094 at rank 8, pair -2.3 MUSD) is no longer measured against a misallocated baseline."
+    },
+    {
+      "parameter": "vendor_replacement_stress_passthrough_arm",
+      "value": 0.5,
+      "onset_step": 0,
+      "rationale": "New arm: vendor_replacement_stress with junior_wage_productivity_passthrough_share 0.5 (and a twin with training_levy_base_erosion_share 0.25 from t = 12). The x_rec pipeline median is 1.001 there (0.982 with erosion; 45-59% of seeds below 1.0). Report it beside CLAIM-3 and add it to the tau* min-arm set."
+    },
+    {
+      "parameter": "tau_star_stress_arm_set",
+      "value": "central_with_erosion,adversarial_stress,ai_capability_jump,vendor_replacement_stress,demand_tail_t36_with_erosion",
+      "rationale": "x_rec sits at the 0.03 bound and is insolvent at p10 in vendor_replacement_stress (-2.87 to -4.76 MUSD) and demand_tail_t36 with erosion (-0.62). Widen the min-arm set; the bracket stays [0, 0.03] and is never widened."
+    },
+    {
+      "parameter": "levy_headroom_share",
+      "value": 0.9,
+      "rationale": "A recommendable policy needs tau* <= 0.9 x 0.03 (or an explicit reserve), so a fiscal shock can be met by the levy rather than only by kappa rationing."
+    },
+    {
+      "parameter": "countercyclical_credit_scale_floor",
+      "value": 0.8,
+      "rationale": "kappa_t >= 0.8 with committed credits grandfathered (kappa applies to new hires only). Tests whether the cap's 23-36 MUSD J loss and 35 fewer credited hires in the vendor pass-through arm can be avoided without insolvency."
+    },
+    {
+      "parameter": "train_or_pay_surcharge_months",
+      "value": 6.0,
+      "rationale": "Make the within-precedent 6 months the reference. At 24 months the surcharge is a 1.17 MUSD fine on compliant firms with zero hiring response, and the strike stays unprofitable without it."
+    },
+    {
+      "parameter": "train_or_pay_pool_availability_waiver_rule",
+      "proposed_lever": true,
+      "value": 1,
+      "rationale": "No surcharge accrues in months when the pool at open held no eligible seeker or the firm's market postings went unfilled. In central the surcharge is charged in the 37 of 64 seeds with zero unmatched junior-months."
+    },
+    {
+      "parameter": "total_levy_burden_share_cap",
+      "value": 0.03,
+      "rationale": "Levy plus train-or-pay surcharge per firm <= the 0.03 training_levy_rate bound. The aggregate is 0.0318 under x_rec."
+    },
+    {
+      "parameter": "termination_settlement_scope_rule",
+      "proposed_lever": true,
+      "value": 1,
+      "rationale": "Code 1 charges SettleCharge only for terminations of credited juniors inside the clawback window, and not for uncredited juniors, probation separations or exogenous quits to an affiliate (compliant runs now pay 0.2088 MUSD median with zero terminations)."
+    },
+    {
+      "parameter": "settlement_charge_floor_usd",
+      "value": 34800.0,
+      "rationale": "Sensitivity of the 69,600 USD floor at ITS_check 3 x SC = 34,800 USD. The floor always binds (s*w_J*12 is about 45k), so its size is a live hiring-deterrent parameter."
+    },
+    {
+      "parameter": "posting_rule_prices_settlement_and_surcharge",
+      "proposed_lever": false,
+      "value": 1,
+      "rationale": "A run variant where the B.5 NPV includes the expected settlement charge at a probation-failure hazard (e.g. 0.1 per year) and the expected surcharge. It measures the deterrence the myopic rule hides; report pipeline and credited hires."
+    },
+    {
+      "parameter": "junior_hiring_strike_intensity",
+      "value": 0.5,
+      "onset_step": 6,
+      "rationale": "Partial strike: coalitions of 5 and 10 largest firms post 50% of V_B5 (or only creditable vacancies) from t = 6. The all-or-nothing strike is unprofitable at every size 2-20, but the pipeline falls below 1.0 for 10 or more strikers."
+    },
+    {
+      "parameter": "over_bandwidth_flood_coalition_share",
+      "value": 0.25,
+      "onset_step": 0,
+      "rationale": "The five smallest firms flood simultaneously. Tests whether the unilateral flood gain (+0.06 to +0.30 MUSD median) survives competition between flooders, and the aggregate dJ."
+    },
+    {
+      "parameter": "early_career_ai_exposed_employment_change",
+      "multiplier": 3.0,
+      "onset_step": 12,
+      "rationale": "An earlier and larger capability jump than the 2.0x at t = 24 arm. With erosion, x_rec's fund p10 is already +0.015 MUSD at the 2.0x jump."
+    }
+  ]
+}
