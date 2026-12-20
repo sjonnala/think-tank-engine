@@ -1,0 +1,101 @@
+# Release blockers for urban_idle_asset_sharing. Key-based addressing only: parameters by exact key,
+# claims by CLAIM-N, clauses by name. Never by list position.
+# Enforced from iter_001: every claim below is a Release blocker for C3 and verify-seal.
+schema_version: 1
+domain: urban_idle_asset_sharing
+enforce_from_iter: iter_001
+
+parameters:
+  objective_peak_feeder_overload_and_renter_exclusion_shadow_cost_usd:
+    description: >-
+      Shadow cost per kWh in the planner objective J on (a) feeder overload energy (evening thermal
+      overload plus reverse flow above the hosting limit) and (b) renter multi-family evening kWh
+      left outside the coalition's storage coverage. Must not be priced near zero: with a near-zero
+      shadow cost a commercial enclave that strands renter hexes looks optimal. The sim asserts it is
+      at least the residential evening retail price and reports a near-zero sensitivity arm.
+    unit: usd_per_kwh
+    value: 0.35
+    sanity_check: shadow_cost
+    refs: [CLAIM-2.K_enclave, CLAIM-3.J_paired]
+  coalition_inclusion_floor:
+    description: >-
+      Renter-inclusion condition on the municipal zoning / tax waiver. In iter_001 a threshold: the waiver
+      is paid only to coalitions serving at least this share of the feeder's renter multi-family evening
+      kWh from local storage. From iter_002 the waiver is a linear credit per kWh delivered to renter
+      evening load (no threshold; a renter-free enclave earns 0 by construction), because a threshold
+      waiver left the class-level core empty in 20-30% of feeder games in iter_001 design checks. Either
+      way a zero inclusion requirement must never let commercial roof and battery owners collect the
+      waiver as an enclave.
+    unit: share
+    sanity_check: perverse_incentive
+    refs: [CLAIM-2.K_enclave, CLAIM-2.K_waiver]
+  sybil_parcel_split_factor:
+    description: >-
+      Number of registered parcels a single owner splits one asset into to game per-member Shapley
+      weights or per-parcel waivers. The payout rule must leave the owner's total payout unchanged.
+    unit: parcels
+    sanity_check: perverse_incentive
+    refs: [CLAIM-1.K_sybil]
+  cv_capacity_lower_ci_multiplier:
+    description: >-
+      Ratio of SAM 3 capacity_ci lower bound to the point estimate, applied as the true usable
+      capacity in the CV-lower-bound arm (over-counted obstructed rooftops and lots).
+    unit: multiplier
+    sanity_check: bound
+    refs: [CLAIM-3.K_solvent]
+
+claims:
+  CLAIM-1:
+    title: Shapley efficiency, symmetry, dummy player and individual rationality
+    description: >-
+      Payouts sum to the net coalition surplus after liability and grid fees; symmetric players get
+      equal payouts; a zero-contribution spoofer gets 0; every participating asset class beats its
+      standalone outside option; a sybil parcel split does not raise the owner's payout.
+    sanity_check: perverse_incentive
+    parameters: [sybil_parcel_split_factor]
+    clauses:
+      K_eff:
+        description: "max |sum of payouts - v(N)| <= 1e-6 USD/day over every feeder game."
+      K_sym:
+        description: "Two injected identical players receive payouts within 1e-9 in every audited game."
+      K_dummy:
+        description: "An injected zero-asset registrant receives |payout| <= 1e-9 in every audited game."
+      K_ir:
+        description: "Every participating asset class (aggregated per feeder) receives >= its standalone value - 1e-9."
+      K_sybil:
+        description: "Owner payout gain from a 3-way parcel split <= 1e-6 USD/day in every audited game."
+        refs: [sybil_parcel_split_factor]
+  CLAIM-2:
+    title: core stability and no enclave defection
+    description: >-
+      Commercial roof and battery owners cannot profitably defect to an enclave that strands renter
+      multi-family hexes while still collecting the municipal waiver.
+    sanity_check: perverse_incentive
+    parameters: [coalition_inclusion_floor, objective_peak_feeder_overload_and_renter_exclusion_shadow_cost_usd]
+    clauses:
+      K_enclave:
+        description: "v(enclave without renters) <= enclave members' grand-coalition payouts + 1e-6 in every feeder game."
+        refs: [coalition_inclusion_floor]
+      K_waiver:
+        description: "No enclave without renter members receives a positive municipal waiver under the target policy."
+        refs: [coalition_inclusion_floor]
+      K_core:
+        description: >-
+          Payout vector lies in the core of the game among the payout rule's contracting units (registered
+          parcels when payouts are parcel-level; asset-class pools when payouts are class-pool level) - max
+          sub-coalition excess <= 1e-6 - in >= 95% of coalition feeder games in every seed. Parcel-level
+          excess is always reported as a diagnostic.
+  CLAIM-3:
+    title: robust to CV detection uncertainty
+    description: >-
+      The target policy stays feasible and solvent when true usable capacity sits at the lower bound
+      of the SAM 3 capacity_ci, and beats the status quo on J with a 90% paired CI across all 64 seeds.
+    sanity_check: perverse_incentive
+    parameters: [cv_capacity_lower_ci_multiplier, objective_peak_feeder_overload_and_renter_exclusion_shadow_cost_usd]
+    clauses:
+      K_solvent:
+        description: "Median over seeds of the feeder reserve insolvency rate <= the reserve_ruin_target in the CV-lower-bound arm."
+        refs: [cv_capacity_lower_ci_multiplier]
+      J_paired:
+        description: "Upper bound of the 90% paired CI of J(policy) - J(status quo) < 0 over all 64 seeds, in the central and CV-lower-bound arms."
+        refs: [objective_peak_feeder_overload_and_renter_exclusion_shadow_cost_usd]

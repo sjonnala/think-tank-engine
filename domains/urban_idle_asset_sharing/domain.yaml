@@ -1,0 +1,62 @@
+# Urban idle-asset sharing coalitions: the first cartridge that runs the full engine stack end to end
+# (engine.geo H3 GeoParquet + engine.vision calibrated CV inventories + engine.mechanisms.ShapleyAllocation
+# + engine.solvers bisection / paired CI / Pareto).
+slug: urban_idle_asset_sharing
+display_name: "Urban Idle-Asset Sharing Coalitions (Seattle feeder-hex microgrids)"
+archetype: shapley
+description: >-
+  Neighborhood feeder-hex cooperative coalition game in Seattle (H3 res-8 hexes grouped under their
+  res-7 parent as a feeder section). Complementary owners of idle urban assets (sun-rich commercial
+  flat roofs, daytime-peaking retail / cold-storage loads, church and school surface parking lots
+  hosting a community battery and bidirectional EV canopy, and renter multi-family blocks with an
+  evening peak) pool energy behind the meter. A Shapley rule splits the net coalition surplus after
+  grid, wheeling and liability fees; a liability-pool reserve rate tau* is sized by bisection; a
+  peak-coincidence penalty prices feeder overload; a municipal zoning / tax waiver is paid only to
+  coalitions that serve at least the coalition_inclusion_floor share of the feeder's renter evening
+  load. Hard constraints: feeder thermal ratings, interconnection / liability insurance floors and
+  zoning fire setbacks on usable roof area. Owners respond by opting out (myopic best response) when
+  their payout falls below their standalone outside option, by splitting parcels (sybil) and by
+  forming enclaves that strand renter hexes.
+runs_dir: runs
+legacy_relative_paths: false
+data_sources:
+  - source_id: scl_feeder_ratings
+    publisher: "Seattle City Light distribution planning (feeder / transformer thermal ratings)"
+    source_type: empirical_primary
+    notes: "Broad engineering range only; values not fetched from the document in this run. Verify before reuse."
+  - source_id: wa_interconnection_insurance
+    publisher: "Washington UTC small-generator interconnection rules + insurer filings (liability floors)"
+    source_type: empirical_primary
+    notes: "Liability coverage / deductible floors as broad ranges. Verify before reuse."
+  - source_id: seattle_fire_code_setbacks
+    publisher: "Seattle Fire Code / SDCI rooftop PV access-pathway setbacks"
+    source_type: empirical_primary
+    notes: "Usable-roof fraction after access pathways, broad range. Verify before reuse."
+  - source_id: nrel_atb_storage
+    publisher: "NREL Annual Technology Baseline (battery storage)"
+    source_type: empirical_secondary
+    notes: "Round-trip efficiency range. Verify before reuse."
+  - source_id: synthetic_feeder_generator
+    publisher: "This repo: seeded synthetic per-hex load and tariff generator (domains/urban_idle_asset_sharing/pipelines/ingest)"
+    source_type: projection
+    notes: "Synthetic stand-in calibrated to plausible ranges; never evidence about Seattle."
+  - source_id: spatial_layer_h3
+    publisher: "H3 grid + Prithvi-style irradiance layer (mock_calibrated)"
+    source_type: remote_sensing_foundation
+  - source_id: cv_mock_calibrated
+    publisher: "SAM 3 asset extractor (mock_calibrated, no weights)"
+    source_type: cv_inference
+  - source_id: sharing_economy_tam_deck
+    publisher: "Sharing-economy / community-solar pitch-deck TAM forecasts"
+    source_type: projection
+    notes: "Context only; barred from hard_invariants."
+lever_units:
+  coalition_inclusion_floor: share_of_feeder_renter_evening_kwh
+  peak_coincidence_penalty_weight: dimensionless_0_1
+  municipal_waiver_usd_per_parcel_day: usd_per_qualifying_parcel_day
+  municipal_waiver_usd_per_verified_kw_day: usd_per_verified_kw_day
+  reserve_ruin_target: probability
+  cv_planning_basis_lower_ci: boolean_0_1
+dependency_notes:
+  - "Uses engine.geo.h3_grid_builder (build_grid_frame, write_layer) and engine.vision.asset_extractor (extract_mock_calibrated with cartridge-specific MockAssetProfile entries) directly; engine.geo.ingest_spatial_cv is not used because it hard-codes the default asset profiles and source ids."
+  - "Mock CV only: no model weights are downloaded or loaded."

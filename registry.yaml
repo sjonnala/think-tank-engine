@@ -17,3 +17,18 @@ domains:
       iter_006-009 are unsealed diagnostics by design: C3 fails on Release blockers
       (006: CLAIM-12, CLAIM-38; 007: CLAIM-12, CLAIM-38, CLAIM-47; 008: CLAIM-12; 009: CLAIM-47, K4 seed count).
       iter_001-008 world states record legacy runs/iter_NNN/ paths (resolved in memory); iter_009 records the canonical path.
+  - slug: urban_idle_asset_sharing
+    display_name: "Urban Idle-Asset Sharing Coalitions (Seattle feeder-hex microgrids)"
+    status: active
+    archetype: shapley
+    path: domains/urban_idle_asset_sharing
+    latest_iter: iter_002
+    latest_iter_status: sealed_strict
+    last_sealed_iter: iter_002
+    last_sealed_iter_status: sealed_strict
+    notes: >-
+      First cartridge on the full engine stack (H3 GeoParquet + mock SAM 3 CV + ShapleyAllocation +
+      bisect / paired_ci / pareto). iter_001 is an unsealed diagnostic by design: C3 fails on CLAIM-1
+      (sybil gain from per-parcel waivers), CLAIM-2 (renter-free enclaves, payout outside the parcel core)
+      and CLAIM-3 (reserve insolvency at the SAM 3 capacity_ci lower bound); see
+      reports/urban_idle_asset_sharing_diagnostic.md. iter_002 sealed with every strict gate passing.
