@@ -32,6 +32,7 @@ STAGES: dict[str, tuple[str, type[BaseModel]]] = {
     "c4": ("04_redteam_audit.json", RedTeamAuditContract),
 }
 DATASET_NAME = "01_dataset.parquet"
+SPATIAL_LAYER_NAME = "01_spatial_state.geoparquet"
 MANIFEST_NAME = "MANIFEST.sha256"
 ITER_RE = re.compile(r"^iter_(\d{3})$")
 CLAIM_ID_RE = re.compile(r"\[(CLAIM-\d+)\b[^\]]*\]")
@@ -139,6 +140,41 @@ def check_c1(root: Path, iter_num: str, obj: WorldStateContract, require_audited
         actual = sha256_file(dataset)
         if actual != obj.checksum_sha256.lower():
             errors.append(f"Checksum mismatch: expected {obj.checksum_sha256}, got {actual}")
+    if obj.spatial_layer is not None:
+        errors += check_spatial_layer(root, iter_num, obj)
+    return errors
+
+
+def check_spatial_layer(root: Path, iter_num: str, obj: WorldStateContract) -> list[str]:
+    """Optional H3 GeoParquet layer: own-iteration path, file present, SHA-256 match, columns and row count."""
+    layer = obj.spatial_layer
+    assert layer is not None
+    errors: list[str] = []
+    expected = f"runs/iter_{iter_num}/{SPATIAL_LAYER_NAME}"
+    if layer.geoparquet_path != expected:
+        errors.append(f"spatial_layer.geoparquet_path '{layer.geoparquet_path}' must point into its own iteration ('{expected}')")
+    path = root / layer.geoparquet_path
+    if not path.exists():
+        errors.append(f"Missing spatial layer: {layer.geoparquet_path}")
+        return errors
+    actual = sha256_file(path)
+    if actual != layer.checksum_sha256.lower():
+        errors.append(f"Spatial layer checksum mismatch: expected {layer.checksum_sha256}, got {actual}")
+        return errors
+    try:
+        import pyarrow.parquet as pq  # local import: only needed when a spatial layer exists
+
+        pf = pq.ParquetFile(path)
+        columns = set(pf.schema_arrow.names)
+        rows = pf.metadata.num_rows
+    except Exception as e:  # noqa: BLE001 - any read failure is a gate failure
+        errors.append(f"Spatial layer is not readable Parquet: {e}")
+        return errors
+    missing = [c for c in [layer.h3_index_column, *layer.layer_columns] if c not in columns]
+    if missing:
+        errors.append(f"Spatial layer is missing declared columns {missing}.")
+    if rows != layer.hex_count:
+        errors.append(f"Spatial layer has {rows} rows but spatial_layer.hex_count is {layer.hex_count}.")
     return errors
 
 

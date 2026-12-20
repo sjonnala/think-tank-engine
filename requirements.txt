@@ -1,11 +1,18 @@
 pydantic>=2.0,<3
 pyyaml>=6
 pandas>=2
-pyarrow>=14
+# Exact pins for the optional spatial layer: GeoParquet bytes (and their recorded SHA-256)
+# depend on these writer versions. tests/test_spatial_cv.py also checks a logical content hash.
+pyarrow==26.0.1
 numpy>=1.26
 scipy>=1.11
 # sim_iter_001 sets Model.scenario to a string; Mesa 3.5 made scenario a read-only property.
 mesa>=3.3,<3.5
+# Optional H3 spatial layer (pipelines/geo, pipelines/vision). geopandas also pulls in pyproj and
+# pyogrio (prebuilt wheels with PROJ/GDAL). No torch/model weights: vision adapters import lazily.
+h3==4.5.1
+geopandas==1.2.1
+shapely==2.2.0
 pytest>=8
 # mcp 2.x renamed FastMCP -> MCPServer; mcp/telemetry_server.py targets the 1.x API.
 mcp>=1.2,<2

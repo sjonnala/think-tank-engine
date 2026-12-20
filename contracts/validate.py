@@ -7,6 +7,9 @@ Usage (run from anywhere; paths resolve to the repository root):
     python contracts/validate.py verify-seal <ITER> [--strict]              # detect edits or claim-gate failures
     python contracts/validate.py next-iter                                  # create the next iteration dir
 
+C1 also checks 01_dataset.parquet's SHA-256 and, when the optional spatial_layer is set,
+01_spatial_state.geoparquet (path, presence, SHA-256, declared columns, row count).
+
 Exit code 0 = pass, 1 = fail.
 """
 from __future__ import annotations
