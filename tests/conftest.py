@@ -11,7 +11,16 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "contracts"))
+sys.path.insert(0, str(ROOT / "contracts"))  # historical top-level imports (lineage, c1_world_state, ...)
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))  # engine.*, domains.*
+
+DOMAIN = "elder_care_raas"
+RUNS = ROOT / "domains" / DOMAIN / "runs"  # committed iterations
+
+
+def runs_dir(root: Path, domain: str = DOMAIN) -> Path:
+    return root / "domains" / domain / "runs"
 
 LEVERS = {
     "voucher_usd": {"min": 0.0, "max": 500.0, "unit": "usd_per_month", "source_id": "census"},
@@ -91,7 +100,7 @@ def audit(iter_id: str = "iter_001") -> dict:
 def write_iteration(root: Path, n: str = "001", stages=("c1", "c2", "c3", "c4"), **overrides) -> Path:
     """Write a valid iteration; `overrides` maps stage -> dict to replace that payload."""
     iter_id = f"iter_{n}"
-    d = root / "runs" / iter_id
+    d = runs_dir(root) / iter_id
     d.mkdir(parents=True, exist_ok=True)
     data = b"PAR1-fake-parquet-" + n.encode()
     (d / "01_dataset.parquet").write_bytes(data)

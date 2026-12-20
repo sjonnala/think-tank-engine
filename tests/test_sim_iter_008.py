@@ -1,4 +1,4 @@
-"""Unit and invariant tests for pipelines/sim/sim_iter_008.py (iter_008 spec, change list G01..G20)."""
+"""Unit and invariant tests for domains/elder_care_raas/pipelines/sim/sim_iter_008.py (iter_008 spec, change list G01..G20)."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from pipelines.sim import sim_iter_007 as s7  # noqa: E402
-from pipelines.sim import sim_iter_008 as s8  # noqa: E402
+from domains.elder_care_raas.pipelines.sim import sim_iter_007 as s7  # noqa: E402
+from domains.elder_care_raas.pipelines.sim import sim_iter_008 as s8  # noqa: E402
 
 TAU_T = 0.00992907  # W(M04) = iter_007 tau*(M04)
 # metrics whose definition changed in iter_008 (D.3, D.4); every other iter_007 metric must be bitwise equal for rg = 0

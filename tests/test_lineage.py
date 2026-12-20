@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 import lineage
-from conftest import ROOT, audit, results, spec, world_state, write_iteration
+from conftest import ROOT, audit, results, runs_dir, spec, world_state, write_iteration
 
 
 def errors(repo, stage, n="001", **kw):
@@ -72,7 +72,7 @@ def test_c2_must_integrate_prior_shocks(repo):
 def test_c2_needs_prior_audit_to_exist(repo):
     write_iteration(repo, "001", stages=("c1", "c2", "c3"))
     write_iteration(repo, "002", stages=("c1", "c2"))
-    assert any("Missing artifact: runs/iter_001/04" in e for e in errors(repo, "c2", "002"))
+    assert any("Missing artifact: domains/elder_care_raas/runs/iter_001/04" in e for e in errors(repo, "c2", "002"))
 
 
 def test_c3_lineage(repo):
@@ -138,7 +138,7 @@ def test_cli_next_iter_requires_seal(repo):
     assert r.returncode == 1 and "not sealed" in r.stdout
     assert _cli(repo, "seal", "001").returncode == 0
     r = _cli(repo, "next-iter")
-    assert r.returncode == 0 and (repo / "runs" / "iter_002").is_dir()
+    assert r.returncode == 0 and (runs_dir(repo) / "iter_002").is_dir()
     assert _cli(repo, "new-iter", "002").returncode == 1  # never overwrite
 
 
@@ -197,7 +197,7 @@ def test_audit_note_override_and_strict_mode(repo):
         "[CLAIM-38 no Goodhart] PASS: K1 ok; J_ref >= J for 0/14 members.",
     ])
     d = write_iteration(repo, c2=s, c3=r)
-    (repo / "runs" / "iter_001_AUDIT_NOTE.md").write_text(
+    (runs_dir(repo) / "iter_001_AUDIT_NOTE.md").write_text(
         "---\niteration: iter_001\nstatus: sealed_with_known_blocker_claim12\n"
         "acknowledged_claims:\n  - CLAIM-12\n  - CLAIM-38\n---\n# Note\n",
         encoding="utf-8",
@@ -224,4 +224,4 @@ def test_real_iter_005_seal_and_status_metadata():
     assert any("CLAIM-38" in e for e in strict_errs)
     st = lineage.iteration_status(ROOT, "005")
     assert st["status"] == "sealed_with_known_blocker_claim12"
-    assert st["audit_note"] == "runs/iter_005_AUDIT_NOTE.md"
+    assert st["audit_note"] == "domains/elder_care_raas/runs/iter_005_AUDIT_NOTE.md"

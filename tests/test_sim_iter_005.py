@@ -1,4 +1,4 @@
-"""Unit and invariant tests for pipelines/sim/sim_iter_005.py (iter_005 spec, change log D22..D42)."""
+"""Unit and invariant tests for domains/elder_care_raas/pipelines/sim/sim_iter_005.py (iter_005 spec, change log D22..D42)."""
 
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from pipelines.sim import sim_iter_004 as s4
-from pipelines.sim.sim_iter_005 import (
+from domains.elder_care_raas.pipelines.sim import sim_iter_004 as s4
+from domains.elder_care_raas.pipelines.sim.sim_iter_005 import (
     A1_COMBOS,
     A_RANGES_005,
     BENCH_COMBO,
