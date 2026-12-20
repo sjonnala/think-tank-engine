@@ -1,0 +1,34 @@
+# Cartridge: wealth transfer + domestic elder-care robotics-as-a-service (RaaS) in Seattle, WA.
+slug: elder_care_raas
+display_name: "Wealth Transfer + Domestic Elder-Care RaaS (Seattle, WA)"
+archetype: stackelberg_abm
+description: >-
+  Planner (leader) sets vouchers, caregiver wage floors, Medicaid rate indexing, formal-hour credits
+  and estate-transfer earmarks; households, human caregivers, agencies and RaaS vendors respond as
+  bounded-rational followers in a Mesa agent-based model over Seattle census tracts.
+runs_dir: runs
+legacy_relative_paths: true   # iter_001-008 record runs/iter_NNN/... paths; resolved in memory, never rewritten
+data_sources:                 # summary of the main empirical sources; 01_world_state.json is authoritative
+  - {source_id: fed_dfa_2026, publisher: "Federal Reserve Board, Distributional Financial Accounts", source_type: empirical_primary}
+  - {source_id: census_acs_king_county, publisher: "U.S. Census Bureau ACS 5-Year (King County tracts)", source_type: empirical_primary}
+  - {source_id: bls_oews_seattle_may2025, publisher: "BLS OEWS May 2025, Seattle-Tacoma-Bellevue", source_type: empirical_primary}
+  - {source_id: carescout_cost_of_care_2025, publisher: "CareScout / Genworth Cost of Care Survey", source_type: empirical_secondary}
+  - {source_id: wa_dshs_hcs_rates_2026, publisher: "Washington DSHS ALTSA home-care rates", source_type: empirical_primary}
+  - {source_id: cms_perm_ry2025, publisher: "CMS Payment Error Rate Measurement", source_type: empirical_primary}
+  - {source_id: raas_industry_projections_2026, publisher: "RaaS market benchmarks (projection; uncertain_priors only)", source_type: projection}
+lever_units:                  # tunable levers as of iter_008 (world_state.tunable_levers)
+  raas_means_tested_voucher_usd_per_month: usd_per_month
+  estate_transfer_care_earmark_pct: fraction_of_transferred_estate_above_exemption
+  human_caregiver_wage_floor_usd_per_hour: usd_per_hour
+  r_mcd_index: indicator_0_1_medicaid_rate_indexed_to_formal_cost
+  formal_hour_credit_usd: usd_per_delivered_agency_or_medicaid_hour
+  voucher_payment_lag_months: months_a_unit_must_be_verified_active_before_voucher_payment
+  voucher_price_reference_cap: ratio_of_voucher_eligible_price_to_pre_commitment_t23_price
+  voucher_vendor_screening_ban: indicator
+  care_fund_launch_reserve_months: months
+  formal_hour_credit_scope: indicator
+  formal_hour_credit_case_cost_adjustment: indicator
+  suspension_rate_gap_credit: indicator
+dependency_notes:
+  - "mesa>=3.3,<3.5: sim_iter_001 sets Model.scenario to a string; Mesa 3.5 made scenario a read-only property."
+  - "requirements.txt pins pyarrow, h3, geopandas and shapely exactly (GeoParquet bytes and their SHA-256 depend on writer versions)."

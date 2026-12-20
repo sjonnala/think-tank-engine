@@ -1,0 +1,20 @@
+# Release blockers for my_domain. Address everything by key: parameters by exact name, claims by
+# CLAIM-N, clauses by name (K1, J_ref). Bare ordinals such as "#3" or "[12]" are rejected.
+# At least one sanity check of kind shadow_cost or perverse_incentive is required.
+schema_version: 1
+domain: my_domain
+enforce_from_iter: iter_001
+
+parameters:
+  objective_unmet_need_shadow_price:
+    description: >-
+      Shadow price on unmet need in the planner objective. Replace with your domain's key; a value
+      near zero lets a policy look cheap by leaving need unmet.
+    sanity_check: shadow_cost
+
+claims:
+  CLAIM-1:
+    title: no perverse incentive
+    description: No member may improve its objective by worsening the outcome the mechanism protects.
+    sanity_check: perverse_incentive
+    parameters: [objective_unmet_need_shadow_price]

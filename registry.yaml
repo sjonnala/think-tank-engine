@@ -1,0 +1,19 @@
+# Index of domain cartridges. Each entry points at domains/<slug>/ with a domain.yaml and a
+# release_blockers.yaml; `make validate-registry` checks every entry. `make new-domain SLUG=...`
+# appends a draft entry built from domains/_template/.
+schema_version: 1
+domains:
+  - slug: elder_care_raas
+    display_name: "Wealth Transfer + Domestic Elder-Care RaaS (Seattle, WA)"
+    status: active
+    archetype: stackelberg_abm
+    path: domains/elder_care_raas
+    latest_iter: iter_008
+    latest_iter_status: unsealed_diagnostic
+    last_sealed_iter: iter_005
+    last_sealed_iter_status: sealed_with_known_blocker_claim12
+    notes: >-
+      iter_001-005 sealed (iter_005 via its audit note, acknowledging CLAIM-12 and CLAIM-38).
+      iter_006-008 are unsealed diagnostics by design: C3 fails on Release blockers
+      (006: CLAIM-12, CLAIM-38; 007: CLAIM-12, CLAIM-38, CLAIM-47; 008: CLAIM-12).
+      World states record legacy runs/iter_NNN/ paths, resolved in memory.

@@ -1,0 +1,12 @@
+# Starter cartridge. `make new-domain SLUG=<slug> [ARCHETYPE=...]` copies this folder to
+# domains/<slug>/, replaces "my_domain" and registers a draft entry in registry.yaml.
+slug: my_domain
+display_name: "My Domain"
+archetype: stackelberg_abm     # stackelberg_abm | matching | shapley | network_flow
+description: >-
+  One paragraph: who allocates what to whom, under which hard constraints, and which actors respond.
+runs_dir: runs
+legacy_relative_paths: false   # new cartridges record domains/<slug>/runs/iter_NNN/... paths
+data_sources: []               # [{source_id, publisher, source_type, notes}]
+lever_units: {}                # lever_key: unit
+dependency_notes: []
