@@ -1,0 +1,188 @@
+{
+  "run_id": "iter_001",
+  "target_policy_id": "s50_k2_c24_v12",
+  "vulnerabilities": [
+    {
+      "type": "goodhart_exploit",
+      "actor": "ai_augmented_firm of median or small size (any firm other than f* = argmax S_f0)",
+      "mechanism": "Credit-farming flood. CLAIM-2 tests the A.11 deviation only on the largest firm f* (argmax S_f0). That firm is the one least able to gain: flooding beyond floor(span*S) dilutes its large trained stock. A typical firm instead posts credited vacancies up to floor(senior_mentorship_ratio_cap*S_f) - C_f, beyond its senior bandwidth. Under A.11 the over-bandwidth juniors add no review cost (c_rev is charged on min(J, floor(span*S)) only). With apprenticeship_wage_credit_share = 0.5, each flooded junior yields y = w_J*m_AI*phi0*(1+0.15*ab), about 0.63 w_J, against a net wage of 0.5 w_J, so the firm earns a margin on juniors who get diluted mentoring (lambda < 1). The profit comes from the flood, not from terminations, so clawback_retention_months (even 24) cannot touch it. The compliant hiring rule Jstar = min(D, floor(span*S)) is imposed, never chosen, so incentive compatibility of compliance is asserted rather than modelled.",
+      "severity": "critical",
+      "evidence": "Red-team read-only re-runs of sim_iter_001.run with fstar overridden (tau = 0.03, central, 64 seeds, best tau_term in Theta_c). s50_k2_c24_v12: largest firm median dPi = -0.050 MUSD (25% of seeds > 0), median-size firm +0.405 MUSD (83% of seeds > 0), small firm +0.675 MUSD (92% > 0). s50_k1_c12_v00, which PASSED the churn screen (max median dPayoff -0.5893): median-size firm +0.199 MUSD (67% > 0), small firm +0.242 (70% > 0). Decomposition for the median-size firm, 32 seeds: flood-only (no terminations) dPi +0.548 MUSD (84% > 0); churn-only (no flood) median 0.000. Firm-index scan (16 seeds): 14 of 20 firm indices have positive median dPi under s50_k1_c12_v00, and 17 of 20 under s25_k1_c24_v00. CLAIM-2 PASS line refers only to x_rec = s00_k1_c00_v12, which pays no credit.",
+      "proposed_countermeasure": "Evaluate CLAIM-2.firm_payoff for every firm (or representative size quantiles), not only argmax S_f0. Require p90 across seeds of max over tau_term of dPi <= 0 per firm. Pay no credit on juniors above floor(mentoring_span_juniors_per_senior*S_f) and charge review cost on all juniors, or bind senior_mentorship_ratio_cap <= span. Let firms choose hiring under the credit (a best-response check against the compliant rule)."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "training_fund_planner (objective J) facing a churn_mill_firm",
+      "mechanism": "J rewards churn. SC*U_t charges only pool and trainee months, so a 12-month subsidized dead-end job ended by a firm-initiated termination counts as full scarring avoidance. A churned worker re-credited by another firm costs the fund a second full credit, but credits are transfers in J; only lambda_mcpf*Rev_t is charged, never the outlay or deficit, so J cannot see the double-payment. The A.11 flood also pulls pool members into over-bandwidth seats, cutting U_t. The planner proxy therefore ranks the churn-mill world above the compliant one. The churn deviation's fund drain is never checked against solvency, because tau* is bisected on compliant runs only.",
+      "severity": "high",
+      "evidence": "03_sim_results anomalies: every s25 policy fails the churn screen on planner_J (max median dJ = +3.0361 to +7.8630 MUSD) while dPayoff < 0. s50_k1_c24 and s50_k2_c24 also fail (dJ +0.0611 and +0.0552). Red-team 64-seed run, s25_k1_c24_v00 with flood: dJ median +4.051 (tau_term 12), +3.156 (23), +3.016 (24). Without flood: tau_term 12 gives dJ -0.375. Under s25_k1_c12_v00, the flood with terminations at 12 moves the fund by -0.607 MUSD (median dFund), with zero clawback.",
+      "proposed_countermeasure": "Charge each firm-initiated termination a scarring penalty (a fixed number of SC junior-months), and count over-bandwidth employment (lambda < 1) as partial underemployment in U_t. Charge lambda_mcpf on the fund deficit (outlays not covered by Rev), not only on Rev. Re-check fund solvency on the deviation runs."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "training_fund_planner (A.10 tau* bisection rule)",
+      "mechanism": "The feasible set and so x_rec hinge on the arbitrary upper bracket training_levy_rate = 0.03. Every credited policy is TAU-INFEASIBLE, Feas = [], and x_rec falls back to voucher-only s00_k1_c00_v12, which fails CLAIM-3. Yet s25 misses solvency by 0.0193 MUSD at 0.03 and is solvent at 0.032. Solvency is also judged at the pilot-seed median (seeds 0..7), so a tau_feasible policy is insolvent in roughly half of worlds. tau* is solved in central and reused in the other arms without re-solving.",
+      "evidence": "Anomalies: [TAU-INFEASIBLE s25_k1_c*_v00] F(0.03) = -0.0193 MUSD; s50 F(0.03) = -22.05 to -23.20 MUSD. Red-team pilot re-run: s25_k1_c12_v00 F(0.032) = +1.531 MUSD (J 243.1, pipeline 1.176). s50_k1_c12_v00 becomes solvent only near tau = 0.06 (F = +0.299). 32-seed p10 fund balance at tau = 0.03: s25_k1_c12_v00 -2.994 MUSD; s00_k1_c00_v12 -1.001 MUSD. Arms: s00_k1_c00_v12 fund p10 -0.188 (rate_cycle) and median -3.589 (vendor_replacement_stress).",
+      "severity": "high",
+      "proposed_countermeasure": "Widen the bisection bracket to a stated statutory ceiling, and report J as a function of tau so the cap is a visible policy choice. Bisect on a low quantile (p10) of FundBalance rather than the median. Re-solve or stress-test solvency in every scenario arm."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "incumbent ai_augmented_firms (deadweight credit capture)",
+      "mechanism": "There is no net-additionality baseline: every pool hire within the cap is credited, including hires the firm would have made at s = 0. At s50 the cap barely binds (credited_hires 1435 = total_hires 1435 for k2), so the fund pays a 50% wage credit on the entire junior intake. Doubling s from 0.25 to 0.5 doubles outlay for about 5% more J, because the pool is already almost exhausted at s25.",
+      "evidence": "[ADDITIONALITY s50_k2_c24_v12] median (hires(p) - hires(SQ)) / credited hires = 0.447, so about 55% of credits are deadweight. Central medians: s25_k1_c00_v00 J 244.87, outlay 22.57 MUSD, unmatched 409; s50_k1_c00_v00 J 256.67, outlay 45.15 MUSD, unmatched 4. SQ total hires 779.5.",
+      "severity": "high",
+      "proposed_countermeasure": "Credit only hires above a firm-specific baseline, such as the trailing 12-month junior hires or theta_f*(M+S)*Delta_t at s = 0. Report additionality for every credited policy and add it as a planner objective or a constraint."
+    },
+    {
+      "type": "coalition_defection",
+      "actor": "pairs or rings of ai_augmented_firms; firms relabelling incumbents",
+      "mechanism": "Credit recycling and relabelling. At S9, any pool hire is credited with a fresh 12-month credit clock: workers with e close to T_JM, voucher completers pushed to e = T_JM - 1, and workers previously credited elsewhere. Only the deviant f* is barred from re-crediting workers it terminated itself. In a two-firm swap, firm A induces a 'voluntary' quit at tenure T_cr; quits are treated as exogenous separations and are clawback-exempt. Firm B rehires the worker credited, then B does the same for A. Each worker draws repeated credits and neither firm ever pays clawback. Relabelling existing mid-levels, or firing and rehiring incumbent juniors (J0 = 250, never credited), as 'apprentices' is ruled out by assertion only (A.17: 'existing juniors and mids cannot be relabeled'). The cap headroom floor(k*S) - C is unmonitored.",
+      "evidence": "sim_iter_001.py S9: credited[i] = True whenever s > 0 and Cf[f] < capf[f] and not (deviation and f == fstar and dev_term[i]). S2 resets credited = False and cred_recv = 0 on separation and poaching, so the clawback history is erased. 02_mechanism_spec A.7: exogenous separations and poaching are exempt. Red-team estimate: per relabelled worker, the fund pays s*w_J*12, about 45,000 USD at s50, with no output change.",
+      "severity": "high",
+      "proposed_countermeasure": "A portable per-worker lifetime credit entitlement (at most 12 credit-months per person across firms). Exclude workers with prior mid-level status or e above a threshold. Extend clawback to induced quits by matching the termination month with a rehire elsewhere inside a window. Simulate a share of mids relabelled into cap headroom as a stress."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "ai_augmented_firm (wage-setting assumption) and the CLAIM-2 test statistic",
+      "mechanism": "CLAIM-2 holds partly by construction and partly by averaging. Junior wages stay at w_J until promotion while output rises from phi0 to mu*w_M, so the firm captures all of a trained junior's productivity growth, and terminating at tenure 12 or 24 destroys the firm's own rent. With any wage pass-through, retention value falls and churn pays. The test statistic is a median over seeds, but deviation is a per-world decision: a firm that knows its own r_f, p_f and w_Sf churns in the worlds where it pays.",
+      "evidence": "Red-team 64-seed run, s25_k1_c24_v00, largest firm, with flood: tau_term 24 median dPi -0.827 MUSD but p90 +0.464 MUSD, positive in 28% of seeds; tau_term 23 positive in 20%. The CLAIM-2 PASS for x_rec is vacuous: s = 0, so dPayoff = dJ = 0 by definition.",
+      "severity": "high",
+      "proposed_countermeasure": "State firm_payoff as 'p90 across seeds <= 0' (or a share of seeds), not the median. Add a junior wage pass-through parameter and re-test the churn family under it."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "exogenous AI capability jump at t = 24 (demand and review burden)",
+      "mechanism": "The spec has no timed shock: Delta_t is constant in central. A capability jump at month 24 that doubles or triples the measured early-career demand shift lowers seat demand D for every firm, raises pool and voucher load mid-run, and hits the voucher-only x_rec hardest. Credit policies keep the pipeline above 1.0 but unmatched months rise 4 to 12 times. A jump in AI-generated code volume could also raise senior review hours per junior (verification load), tightening the binding bandwidth constraint, which is untested.",
+      "evidence": "Red-team re-run (32 seeds), dE multiplied by 2 for t >= 24: SQ pipeline 0.859, x_rec s00_k1_c00_v12 0.874 (dJ vs SQ -9.69 MUSD), s25_k1_c12_v00 1.125 (unmatched 1426 vs 372 junior-months), s50_k2_c24_v12 1.167. With dE multiplied by 3: SQ 0.827, x_rec 0.841, s25 1.061 (unmatched 4322), s50 1.142 (unmatched 697).",
+      "severity": "medium",
+      "proposed_countermeasure": "Add a timed capability-jump arm (demand multiplier and senior review-hours multiplier at onset_step 24) to the comparison set and to CLAIM-3. Require pipeline_t60 >= 1.0 in that arm or report it as a stress result."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "voucher trainees and training providers (credential inflation); the recommended voucher-only policy x_rec",
+      "mechanism": "Positional credential. Voucher completion adds gamma_v = 0.5 to the common firm score z and jumps experience to min(e + 0.5*L, T_JM - 1), but adds no seats. Under serial dictatorship with a common ranking, completers jump the queue and displace non-trainees one for one. The levy that funds vouchers (tau*w_J in the junior NPV) lowers chi and destroys seats. Training providers paid per funded month have an incentive to certify completion regardless of skill: completion probability min(1, V/L) is mechanical. Firms facing a credential-flooded pool can raise the credential bar, so the voucher becomes a screening tax rather than human capital.",
+      "evidence": "Central medians: s00_k1_c00_v12 total hires 763.5 vs SQ 779.5; unmatched 15898 vs 15126 junior-months; J 61.75 vs 69.43 MUSD. CLAIM-3 FAIL: 90% paired CI of J(x_rec) - J(SQ) = [-15.463, -2.775] MUSD; median MS60/MS0 = 0.9087 < 1.0. The voucher has zero effect under s50 (s50_k1_c00_v00 and v12 identical).",
+      "severity": "medium",
+      "proposed_countermeasure": "Fund vouchers from a base that does not tax junior hiring (senior payroll or compute spend). Make the gamma_v signal value conditional on verified skill (completion only adds output, not rank). Stress-test the case where a share of completions are credential-only."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "Agent 3 calibration and the CLAIM-3.pipeline_t60 threshold",
+      "mechanism": "The pre-AI status quo already drifts to MS60/MS0 = 0.949 with Delta = 1, inside the [0.90, 1.10] band but 5% below the 1.0 threshold that CLAIM-3.pipeline_t60 enforces. Part of every pipeline verdict therefore measures calibration error (the delta_ms, M0, S0 and lambda_E closed form), not policy. The credited-apprentice completion diagnostic printed 0.000 for x_rec because x_rec pays no credit, so the calibration check against apprenticeship_completion_rate is vacuous. The red-team value for s25_k1_c24_v00 is 0.464, inside [0.35, 0.50].",
+      "evidence": "[CALIBRATION] pre-AI SQ median junior stock t60/t0 = 0.958, MS60/MS0 = 0.949; completion share 0.000. Central SQ pipeline 0.893 vs x_rec 0.909.",
+      "severity": "medium",
+      "proposed_countermeasure": "Recalibrate so the pre-AI SQ gives MS60/MS0 = 1.00 +/- 0.02, or state pipeline_t60 relative to the pre-AI SQ counterfactual on the same seed. Compute the completion diagnostic on a credited policy."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "model structure: fixed labour supply and inert levers",
+      "mechanism": "Entrants are a fixed Poisson stream and pool members never exit to adjacent occupations, so any credit large enough to absorb the pool converts the whole SC*U term into J gain. At s25 and above the pool is exhausted and further credit only reallocates seekers. clawback_retention_months is fully inert in compliant runs (c00, c12 and c24 give bitwise-identical J, pipeline and outlay), and senior_mentorship_ratio_cap barely matters. The A.13 tie-break (prefer larger clawback) therefore chooses among numerically identical policies on a lever the compliant model cannot identify. The J ranking is mostly scarring arithmetic, sensitive to SC and to the absence of a supply response.",
+      "evidence": "Central medians: scarring_cost_musd SQ 160.41 vs s25_k1_c00_v00 4.57. J gain +175.4 MUSD, of which about 156 MUSD (89%) is avoided scarring. s25_k1_c00/c12/c24_v00 metrics identical (J 244.873, outlay 22.57). s50_k1 vs s50_k2: J 256.671 vs 256.653.",
+      "severity": "medium",
+      "proposed_countermeasure": "Add an entrant supply response to the credit and an outside-option exit hazard for pool members. Score levers that do nothing in the compliant model (clawback) only on deviation-robust metrics, and drop such ties from the recommendation rule."
+    },
+    {
+      "type": "coalition_defection",
+      "actor": "non-training ai_augmented_firms (poaching free-riders)",
+      "mechanism": "T_cr = T_trained = 12: the credit stops exactly when trained juniors become poachable. Rivals capture the subsidized training without paying for it: poaching is clawback-exempt and the origin's credits are not recovered. The destination is chosen by spare bandwidth, not by firm strategy. A strategic firm that never trains and only poaches is not modelled, and the subsidy raises the stock of poachable trained juniors, so poaching hazards above the world-state median are likely under policy.",
+      "evidence": "02_mechanism_spec A.1 (T_cr = 12, T_trained = 12) and A.4 S2. Credited apprentices promoted share (red-team, s25_k1_c24_v00, 64 seeds) is 0.464; the rest are lost to separation or poaching before promotion.",
+      "severity": "medium",
+      "proposed_countermeasure": "Stress trained_junior_poaching_rate_annual at its world-state maximum under credited policies. Add a poaching transfer fee or a clawback paid by the poacher to the fund. Model a non-training poacher strategy."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "firms avoiding the levy (base erosion) and the training fund",
+      "mechanism": "The levy base is payroll only; compute spend is set to zero. After announcement, firms can shrink the payroll base by reclassifying juniors and mids as contractors or offshoring, which the model does not represent. Revenue falls while credit outlays (indexed to w_J) do not, so a tau* bisected on the full base turns insolvent. The vendor-replacement arm already shows the voucher-only fund insolvent at median with the central tau*.",
+      "evidence": "[ARM vendor_replacement_stress] s00_k1_c00_v12 fund balance median -3.589, p10 -5.260 MUSD. [ARM bandwidth_slack] s00_k1_c00_v12 median -0.087 MUSD. 02_mechanism_spec A.7: 'Compute spend is set to zero in iter_001 (no measured series; GAP)'.",
+      "severity": "medium",
+      "proposed_countermeasure": "Stress the fund with a payroll-base erosion share from onset_step 12, and require solvency at p10. Add a compute-spend component to the base when a measured series exists."
+    }
+  ],
+  "next_iter_shocks": [
+    {
+      "parameter": "churn_mill_deviant_firm_rule",
+      "value": "every_firm_p90",
+      "rationale": "CLAIM-2.firm_payoff must test the A.11 deviation family (with and without the over-bandwidth flood) for every firm f, not only argmax S_f0. A policy passes only if, for each firm, p90 across seeds of max over tau_term of dPi is <= 0. A typical firm gains +0.2 to +0.68 MUSD median under s50 policies."
+    },
+    {
+      "parameter": "over_bandwidth_credit_share",
+      "proposed_lever": true,
+      "value": 0.0,
+      "rationale": "New lever: the share of apprenticeship_wage_credit_share paid on juniors above floor(mentoring_span_juniors_per_senior * S_f). Set to 0 to remove the credit-farming flood margin. Review cost should then be charged on all juniors, not min(J, floor(span*S))."
+    },
+    {
+      "parameter": "net_additionality_baseline_months",
+      "proposed_lever": true,
+      "value": 12,
+      "rationale": "New lever: credit only hires above a firm baseline equal to that firm's trailing 12-month junior hires (or its s = 0 seat target). Additionality at s50_k2_c24_v12 is 0.447, so about 55% of credits are deadweight."
+    },
+    {
+      "parameter": "per_worker_lifetime_credit_months",
+      "proposed_lever": true,
+      "value": 12,
+      "rationale": "New lever: a portable per-person cap on credited months across all firms. This blocks re-crediting of separated or churned workers and two-firm swap rings. Clawback should also extend to induced quits that are matched by a rehire elsewhere within 3 months."
+    },
+    {
+      "parameter": "mid_level_apprentice_reclassification_share",
+      "value": 0.1,
+      "onset_step": 0,
+      "rationale": "Stress: each firm relabels up to 10% of its mids per year (and fires and rehires uncredited incumbent juniors) as credited apprentices within its cap headroom floor(senior_mentorship_ratio_cap*S_f) - C_f. Output is unchanged; credits flow to the firm."
+    },
+    {
+      "parameter": "early_career_ai_exposed_employment_change",
+      "multiplier": 2.0,
+      "onset_step": 24,
+      "rationale": "AI-capability jump at t = 24: the measured demand shift dE doubles (about -26% instead of -13%) for t >= 24, as a timed arm. Red-team run: SQ pipeline falls to 0.859, x_rec to 0.874, and s25 unmatched rises from 372 to 1426 junior-months. A tail stress, not a causal effect size."
+    },
+    {
+      "parameter": "senior_review_hours_per_junior_month",
+      "multiplier": 1.5,
+      "onset_step": 24,
+      "rationale": "Companion to the capability jump: AI-generated code volume raises the verification load per junior by 50% from t = 24, tightening the binding senior bandwidth. This is the counter-case to bandwidth_slack."
+    },
+    {
+      "parameter": "voucher_credential_inflation_share",
+      "value": 0.5,
+      "rationale": "Credential-inflation gaming: half of voucher completions grant the completed flag (gamma_v z bonus) with zero experience gain (omega_V = 0) and no output effect. This tests whether vouchers only reorder the serial-dictatorship queue."
+    },
+    {
+      "parameter": "training_levy_base_erosion_share",
+      "value": 0.25,
+      "onset_step": 12,
+      "rationale": "Levy solvency stress: 25% of the payroll base escapes the levy from month 12 (contractor reclassification or offshoring) while credit outlays are unchanged. The fund must stay solvent under it."
+    },
+    {
+      "parameter": "fund_solvency_quantile",
+      "value": 0.1,
+      "rationale": "Bisect tau* so that the p10, not the median, of pilot FundBalance is >= 0, and re-check solvency in every scenario arm and on the churn deviation runs. At tau = 0.03 the 32-seed p10 is -2.99 MUSD for s25 and -1.00 MUSD for voucher-only."
+    },
+    {
+      "parameter": "training_levy_rate",
+      "proposed_lever": true,
+      "value": 0.08,
+      "rationale": "Widen the bisection bracket from [0, 0.03] to [0, 0.08], or justify 0.03 as a statutory ceiling. s25 is solvent at 0.032 (F = +1.53 MUSD) and s50 needs about 0.06, so the 0.03 cap alone empties Feas and forces the voucher-only fallback that fails CLAIM-3."
+    },
+    {
+      "parameter": "junior_wage_productivity_passthrough_share",
+      "value": 0.5,
+      "rationale": "Juniors' wage rises with 50% of their productivity growth (w = w_J + 0.5*(y - y_entry)) instead of staying flat until promotion. Flat wages make retention rents large and make CLAIM-2 hold by construction."
+    },
+    {
+      "parameter": "trained_junior_poaching_rate_annual",
+      "value": 0.35,
+      "onset_step": 12,
+      "rationale": "Set the poaching hazard at its world-state maximum from month 12 under credited policies: the credit expires exactly at T_trained = 12, and a larger trained stock invites poaching free-riders."
+    },
+    {
+      "parameter": "quantal_response_scale_zeta",
+      "multiplier": 2.0,
+      "rationale": "Halve the firms' hiring response to the credit by doubling zeta. A.17 flags zeta as the main structural assumption governing additionality; at the current zeta a 25% credit nearly doubles hires (1429.5 vs 779.5)."
+    },
+    {
+      "parameter": "involuntary_termination_scarring_months",
+      "value": 6,
+      "rationale": "Planner-side fix: each firm-initiated termination is charged 6 junior-months of objective_displaced_cohort_scarring_shadow_cost_usd. Without it, J rises under the churn mill (dJ up to +7.86 MUSD for s25 policies), so J rewards churn."
+    }
+  ]
+}
