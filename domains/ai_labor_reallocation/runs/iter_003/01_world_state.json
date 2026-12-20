@@ -1,7 +1,7 @@
 {
   "run_id": "iter_003",
   "domain": "ai_labor_reallocation",
-  "epistemic_status": "raw",
+  "epistemic_status": "audited",
   "sources": [
     {
       "source_id": "bls_oews_2024",
@@ -110,17 +110,17 @@
     },
     {
       "source_id": "occupational_mobility_cps_sipp",
-      "publisher": "Peer-reviewed occupational-mobility research on U.S. CPS and SIPP microdata (Carrillo-Tudela and Visschers, 'Unemployment and Endogenous Reallocation over the Business Cycle', IZA DP 13307 / Econometrica 2023; Kambourov and Manovskii; Moscarini and Thomsson)",
+      "publisher": "Peer-reviewed occupational-mobility research on U.S. SIPP microdata: Carrillo-Tudela and Visschers, 'Unemployment and Endogenous Reallocation over the Business Cycle', Econometrica 91(3), 2023, pp. 1119-1153 (IZA DP 13307, 2020; SIPP panels 1984-2008, 1983-2014); monthly hazard derived with BLS CPS labor force flows (U to E). Kambourov-Manovskii and Moscarini-Thomsson cited as background only.",
       "source_type": "empirical_secondary",
       "incentive_bias": "low_neutral",
-      "cui_bono_note": "Academic labor economists using federal household-survey microdata; no product or policy stake. Published figures are shares of re-employments that change occupation, not a monthly exit hazard for software-trained juniors, so the hazard is derived."
+      "cui_bono_note": "Academic labor economists using federal household-survey microdata, plus the BLS CPS flows table; no product or policy stake. The published figures are shares of re-employments that change one-digit major occupation (all U.S. workers, 1983-2014), not a monthly exit hazard for software-trained juniors, so the hazard is a derived product of two all-worker statistics and carries large external-validity risk for CS-trained entrants."
     },
     {
       "source_id": "redteam_stress_assumptions_iter_002",
       "publisher": "iter_002 adversarial red team (04_redteam_audit.json next_iter_shocks)",
       "source_type": "projection",
       "incentive_bias": "low_neutral",
-      "cui_bono_note": "Stress-test magnitudes chosen to break the mechanism; assumptions, not measurements."
+      "cui_bono_note": "Stress-test magnitudes chosen by the iter_002 red team to break the mechanism; assumptions, not measurements. No commercial or political stake, but values were picked as adverse cases, so medians given here are range midpoints, not central estimates."
     }
   ],
   "hard_invariants": {
@@ -332,7 +332,7 @@
     },
     "pool_exit_to_adjacent_occupation_rate_monthly": {
       "min": 0.01,
-      "max": 0.05,
+      "max": 0.12,
       "median": 0.02,
       "unit": "share_of_pool_per_month",
       "source_id": "occupational_mobility_cps_sipp",
@@ -461,7 +461,8 @@
     "Low additionality: hiring credits historically pay largely for hires firms would have made anyway, and firms can relabel existing juniors or mid-levels as credited apprentices, so the wage credit may buy little net pipeline per levy dollar. Falsified if credited hires exceed a pre-policy firm-specific hiring baseline by a margin comparable to the credit volume.",
     "Levy incidence can backfire: a payroll/compute training levy may be passed through to junior wages or push firms toward offshoring or further automation, reducing net junior demand. Falsified if junior headcount at levied firms does not fall relative to comparable unlevied firms after introduction.",
     "Displaced entry-level workers may reallocate on their own to adjacent non-software knowledge occupations; a software-only matching market would then overstate unmatched scarring. Falsified if CS and computer-engineering graduates' underemployment keeps rising faster than the all-major rate in the NY Fed series.",
-    "Portable retraining vouchers may not raise re-employment or earnings within the 60-month horizon: the WIA Adult and Dislocated Worker Gold Standard randomized evaluation found that access to funded training did not raise earnings or employment within about 30 months, so voucher_retraining_months may mainly reorder the matching queue (compounded by voucher_credential_inflation_share) rather than add pipeline. Falsified if voucher completers' 24-month re-employment in the trained occupation exceeds a randomized or matched non-voucher comparison group by a margin that covers the voucher cost."
+    "Portable retraining vouchers may not raise re-employment or earnings within the 60-month horizon: the WIA Adult and Dislocated Worker Gold Standard randomized evaluation found that access to funded training did not raise earnings or employment within about 30 months, so voucher_retraining_months may mainly reorder the matching queue (compounded by voucher_credential_inflation_share) rather than add pipeline. Falsified if voucher completers' 24-month re-employment in the trained occupation exceeds a randomized or matched non-voucher comparison group by a margin that covers the voucher cost.",
+    "A pre-promotion training-compensation fee (poach_training_compensation_share) may work as a mobility tax on juniors: outside firms bid less for trained apprentices, so junior wages and job-to-job moves fall and origin firms capture the rent, as with training-repayment clauses and non-compete-style frictions; the senior-pipeline gain could then come at the cost of junior pay rather than added training. Falsified if, in the sim and in firms using repayment clauses, poached juniors' wage gains and job-to-job move rates do not fall relative to fee-free comparison firms."
   ],
   "dataset_path": "domains/ai_labor_reallocation/runs/iter_003/01_dataset.parquet",
   "checksum_sha256": "5d074760559ad4c237212b9bac12d94e2ad224e08136b6b82e71373218574952",
@@ -506,6 +507,21 @@
     "[carried from iter_002 audit] [iter_002 audit] GAP carried, not filled: no OEWS/CPS entry-to-senior ratio series, no measured entry-level or AI-augmented wage/productivity distribution with median and p90, and no p90 for retraining_lag_months (median 9 still unverified). No figure was invented to fill them; CLAIM-3 results stay conditional on eng_practice_estimates and redteam_stress_assumptions.",
     "[iter_003 ingest] Added the iter_002 red-team levers clawback_vesting_rule, net_additionality_quota_counting_rule, net_additionality_baseline_demand_index, idle_fund_levy_rebate_rule, corporate_group_debit_scope (rule codes: 0 = iter_002 rule) and the paired poach_training_compensation_share.",
     "[iter_003 ingest] Added pool_exit_to_adjacent_occupation_rate_monthly (source occupational_mobility_cps_sipp, derived monthly hazard from published re-employment occupation-change shares) and pool_exit_partial_scarring_share, strategic_poacher_firm_share under redteam_stress_assumptions_iter_002.",
-    "[iter_003 ingest] GAP: no published monthly occupational exit hazard for software-trained unemployed juniors; the [0.01, 0.05] range is derived (re-employment hazard x occupation-change share) and needs Gate 1.5 review."
+    "[iter_003 ingest] GAP: no published monthly occupational exit hazard for software-trained unemployed juniors; the [0.01, 0.05] range is derived (re-employment hazard x occupation-change share) and needs Gate 1.5 review.",
+    "[iter_003 audit] STATUS: raw -> audited. Checksum re-computed on 01_dataset.parquet and matches checksum_sha256 (5d074760...18574952); 110 rows, all verify_before_reuse = true; iteration not sealed. The carried GLOBAL note's '74 rows' refers to iter_001; the verify-before-reuse caveat applies to all 110 rows here.",
+    "[iter_003 audit] HARD INVARIANTS re-checked: the same 10 keys, all on empirical_primary or empirical_secondary sources tagged low_neutral; no new source backs a hard invariant, so no demotion. All 9 new keys enter as uncertain_priors or tunable_levers (none in hard_invariants).",
+    "[iter_003 audit] VERIFIED (publisher pages read this session, docs.iza.org DP 13307 and the Econometric Society listing): Carrillo-Tudela and Visschers report 44.4% of SIPP workers with at least one month of unemployment change major occupational group at re-employment and 53.7% after 9+ months (Gamma-corrected for coding error; uncorrected rates about 9 points higher); 21 major groups of the 2000 Census classification (one-digit level); about 30% / 38% on four task-based categories; occupation movers take about 18% (0.5 months) longer to find a job. Published as Econometrica 91(3), 2023, pp. 1119-1153. NOT verified this session: the Kambourov-Manovskii and Moscarini-Thomsson attributions and the FRBSF Economic Letter 2014-09 citation in the parquet row (verify before reuse).",
+    "[iter_003 audit] BOUND CHANGE pool_exit_to_adjacent_occupation_rate_monthly: max 0.05 -> 0.12; min 0.01 and median 0.02 kept. Reason: the ingest's derivation assumed a 0.03-0.10 monthly re-employment hazard with no source. BLS CPS labor force flows (seasonally adjusted, read this session) give U to E of about 0.21-0.26 of prior-month unemployed for Jul-Nov 2026; times the verified 0.444 occupation-change share that is about 0.09-0.12 per month for the average unemployed U.S. worker. The 0.12 cap uses the consistent pair (overall share x overall U to E), not 53.7% x the top U to E (0.14), because 9+ month spells have lower U to E hazards.",
+    "[iter_003 audit] CAVEAT pool_exit_to_adjacent_occupation_rate_monthly: median 0.02 is the iter_002 red team's point value, not an estimated median; it sits in the lower part of the range. The all-worker derivation (about 0.09-0.12) likely overstates software juniors' exit: CS-trained workers have more occupation-specific human capital, CPS U to E includes temporary-layoff recalls, and 'Computer and mathematical' is one major group, so moves into data or analyst roles inside it do not count as exits. It may also understate for long-spell pool members who give up on software. No software-specific monthly series exists; the rate is unidentified within [0.01, 0.12].",
+    "[iter_003 audit] DIRECTION for Agent 2: a HIGHER exit hazard is the adverse case for CLAIM-3 (it shrinks SQ unmatched months and the avoided-scarring share, 87% of the J gain). The red team's 0.02 is therefore a mild stress, not a tail. Agent 2 should report the CLAIM-3 J_ci lower bound at least at 0.02 and at the 0.12 max, and must not sample the hazard uniformly as if 0.02 were central or as if the range were measured.",
+    "[iter_003 audit] CAVEAT pool entrants: new graduates in the pool have no prior occupation, so the SIPP 'change occupation at re-employment' share does not strictly apply to them; their outside exit is closer to taking a non-software first job (cf. the 0.15-0.19 CS underemployment level in recent_grad_underemployment_rate_cs, a stock, not a hazard). If the sim distinguishes entrants from separated juniors, both use this prior; flagged, not split.",
+    "[iter_003 audit] STALE PARQUET STAT: the parquet row for pool_exit_to_adjacent_occupation_rate_monthly still records max 0.05 and the unsourced 0.03-0.10 re-employment hazard in its citation; this world state is authoritative. Flagged for the ingest owner; parquet not edited (checksum must still match).",
+    "[iter_003 audit] CAVEAT pool_exit_partial_scarring_share [0.25, 0.75], median 0.5: red-team assumption (projection, low_neutral); median is the midpoint. The adverse case for CLAIM-3 is the 0.25 MIN (exiters keep most of their earnings). Kambourov-Manovskii's returns to occupational tenure support a positive share but give no measured share of the scarring shadow cost (auditor recollection, verify before reuse). The joint worst case for CLAIM-3 is exit hazard 0.12 with partial share 0.25.",
+    "[iter_003 audit] CAVEAT strategic_poacher_firm_share [0, 0.2]: max is the red team's adverse point value; use 0.2 as a stress arm, not a uniform draw. No measured share of firms that hire no entrants and only poach exists in the dataset.",
+    "[iter_003 audit] CAVEAT rule-coded levers clawback_vesting_rule, net_additionality_quota_counting_rule, net_additionality_baseline_demand_index, idle_fund_levy_rebate_rule (codes 0 = iter_002 rule, 1 = proposed rule) and corporate_group_debit_scope (1 = per firm, 2 = per group of 2): these are categorical; Agent 2 must evaluate them only at their integer values, never interpolate or bisect between codes. Their [min, max] are encodings, not physical bounds.",
+    "[iter_003 audit] CAVEAT poach_training_compensation_share [0, 1]: precedent exists only for training-cost repayment clauses and transfer-style fees; a share of 1 (full origin training cost) is the upper design bound, not a precedent. A fee charged to the hiring firm may lower junior wages or outside offers rather than only redistribute between firms (new counter-hypothesis below).",
+    "[iter_003 audit] CAVEAT red-team shock early_career_ai_exposed_employment_change x3.0 from t = 36 (about -30% to -48%): a timed stress arm on the measured hard invariant, outside its measured [-0.16, -0.10]; the hard invariant's bounds are unchanged and the shock must stay out of the baseline arm, like the vendor claim.",
+    "[iter_003 audit] COUNTER-HYPOTHESIS added: training-compensation fees on poaching may act as a mobility tax on juniors.",
+    "[iter_003 audit] GAPS carried, not filled: no OEWS/CPS entry-to-senior ratio series; no measured entry-level or AI-augmented wage distribution with median and p90; no p90 for retraining_lag_months; no software-specific occupational exit hazard. No figure was invented to fill them."
   ]
 }
