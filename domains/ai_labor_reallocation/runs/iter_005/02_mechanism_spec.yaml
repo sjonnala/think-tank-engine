@@ -1,0 +1,997 @@
+run_id: iter_005
+model_type: |
+  MULTI_PERIOD_DEFERRED_ACCEPTANCE_JUNIOR_LABOR_MARKET_ABM_WITH_PRICED_OVER_BANDWIDTH_DILUTION_SCOPED_CASH_SETTLEMENT
+  _FORWARD_LOOKING_POSTING_INTRA_PAIR_REALLOCATION_CAPPED_TRAIN_OR_PAY_AND_FIVE_ARM_HEADROOM_SOLVENT_BISECTED_LEVY
+  (discrete time, monthly, 60 steps, stochastic, common random numbers with iter_003 and iter_004, 64 seeds).
+  Archetype: matching (worker-proposing deferred acceptance; AILaborDeferredAcceptance, a subclass of the iter_003
+  class, satisfies engine.mechanisms.matching.MatchingMechanism: match() and is_stable(), checked with isinstance at
+  import). Solvers: engine.solvers.bisection.bisect (tau*, interior midpoint), engine.solvers.paired_ci (CLAIM-3),
+  engine.solvers.pareto (pareto_mask). Fifth iteration of cartridge ai_labor_reallocation (v1 domain-closure attempt).
+  It integrates the iter_004 red-team audit (domains/ai_labor_reallocation/runs/iter_004/04_redteam_audit.json, 17
+  next_iter_shocks); shock_integration lists all 17 by exact parameter key, each INTEGRATED, with the project owner's
+  binding iter_005 design (change log R-54..R-70, below).
+
+  ==== B.0 HOW TO READ THIS SPEC (binding) ====
+  World state: domains/ai_labor_reallocation/runs/iter_005/01_world_state.json (epistemic_status audited; sha256 in
+  world_state_sha256). Every world-state key is cited by its exact name. Release blockers come from
+  domains/ai_labor_reallocation/release_blockers.yaml (unchanged, never weakened), addressed by key only: CLAIM-1,
+  CLAIM-2, CLAIM-3; clauses all_seed_periods, firm_payoff, planner_J, pipeline_t60, J_ci; parameters
+  objective_displaced_cohort_scarring_shadow_cost_usd, clawback_retention_months, apprenticeship_wage_credit_share.
+  This spec restates ONLY what iter_005 changes. Section B.n replaces iter_004 section B.n with the same number; each
+  header says UNCHANGED, CHANGED or NEW relative to iter_004, and each changed rule carries a tag R-54..R-70 (numbering
+  continues from iter_004's R-45..R-66; iter_004 tags keep their iter_004 meaning wherever cited). Anything not restated
+  is exactly as iter_004 B.n (domains/ai_labor_reallocation/runs/iter_004/02_mechanism_spec.yaml) and
+  sim_iter_004.py. Agent 3 implements this spec in domains/ai_labor_reallocation/pipelines/sim/sim_iter_005.py (a copy
+  of the iter_004 run loop; sim_iter_001.py..sim_iter_004.py are never edited; the seed contexts, streams 0..9, the
+  R-01 calibration and the matching primitives are imported from iter_002/iter_003 unchanged). Units: USD per month
+  unless stated; t = 0..59 are months; "state at t = 60" is the state after month 59.
+  Provenance (honest record): this spec was formalized AFTER Agent 3's 16-seed exploratory pilot of sim_iter_005.py.
+  Four choices in the owner's design note are pilot-driven and are marked [PILOT] where they appear: the R-60
+  anti-laundering rehire settlement, the T PR (probation-labelled termination) variant added to V_pay, the R-57 receiver
+  condition (no reallocation into a partner in train-or-pay shortfall) and the R-68 lever tuning of the reference
+  policy. They were chosen with knowledge of pilot outcomes, so the red team should treat them as fitted design choices,
+  not as pre-registered ones; no gate, clause, threshold, rank or seed was relaxed to accommodate them.
+  Rule-coded levers (audit RULE-CODE): the five new rule levers over_bandwidth_junior_month_charge_rule,
+  over_bandwidth_posting_credit_forfeit_rule, intra_pair_compliant_reallocation_rule,
+  train_or_pay_pool_availability_waiver_rule and termination_settlement_scope_rule take only the codes 0 (iter_004 rule)
+  and 1 (proposed rule), like the iter_004 rule levers; corporate_group_debit_scope takes 1 or 2. They are never
+  interpolated or bisected; tau* is the only bisected quantity. Conditional levers (audit CONDITIONAL) are held fixed
+  where inactive and never counted as separate grid points: termination_settlement_scope_rule acts only at
+  termination_debit_settlement_rule 1; train_or_pay_pool_availability_waiver_rule, train_or_pay_surcharge_months,
+  train_or_pay_target_share and total_levy_burden_share_cap only at train_or_pay_levy_rule 1 (and s > 0);
+  countercyclical_credit_scale_floor only at countercyclical_credit_outlay_cap_rule 1;
+  intra_pair_compliant_reallocation_rule acts on the fixed corporate pairs corp(f) (iter_004 R-52), which exist in every
+  run. over_bandwidth_credit_share = 0 in every policy, so the evaluated (forfeit, credit share) pairs are (0, 0) and
+  (1, 0) only (audit OVERLAP).
+  CHANGE LOG against iter_004 (tag: rule key, sections; each answers the iter_004 shock of the same key unless noted):
+    R-54 NEW over_bandwidth_junior_month_charge_rule (B.7). R-55 NEW over_bandwidth_posting_credit_forfeit_rule (B.4,
+    B.7). R-56 CHANGED CLAIM-2 gate, three-clause firm_payoff with FL and T PR in V_pay (B.11, B.14; shock
+    pure_flood_firm_payoff_variant_rule). R-57 NEW intra_pair_compliant_reallocation_rule, step S3b (B.4). R-58 NEW
+    train_or_pay_pool_availability_waiver_rule (B.7). R-59 NEW total_levy_burden_share_cap (B.7). R-60 NEW
+    termination_settlement_scope_rule with exempt debits and same-pair rehire settlement (B.4, B.7). R-61 NEW
+    settlement_charge_floor_usd (B.7). R-62 CHANGED forward-looking posting (B.5; shock
+    posting_rule_prices_settlement_and_surcharge). R-63 NEW countercyclical_credit_scale_floor, grandfathered (B.7).
+    R-64 NEW vendor pass-through arms (B.3; shock vendor_replacement_stress_passthrough_arm). R-65 CHANGED five-arm tau*
+    and headroom (B.10, B.13; shocks tau_star_stress_arm_set, levy_headroom_share). R-66 NEW
+    junior_hiring_strike_intensity configurations (B.3, B.11). R-67 NEW over_bandwidth_flood_coalition_share arm (B.3,
+    B.11). R-68 CHANGED reference lever tuning [PILOT] (B.12). R-69 NEW ai_capability_jump_early (B.3; shock
+    early_career_ai_exposed_employment_change). R-70 CHANGED train_or_pay_surcharge_months reference 6.0 (B.12).
+
+  ==== B.1 CONSTANTS (CHANGED: new constants only) ====
+  Every iter_004 B.1 constant, state variable and the corporate-pair construction (size rank by S_f0 descending, ties
+  lower f; partner = rank XOR 1; corp(f) = floor(rank(f)/2)) are UNCHANGED, except that the hard-coded settlement floor
+  ITS*SC = 69,600 becomes the lever settlement_charge_floor_usd (R-61) and RUN_BOUND changes. span_eff_f,t =
+  min(mentoring_span_juniors_per_senior, 0.5*160/r_f,t) (r_f,t = senior_review_hours_per_junior_month draw, times the
+  arm's multiplier); bw_f,t = floor(span_eff_f,t*S_f,t). senior_mentorship_ratio_cap is the credited-apprentice cap, not
+  the span (audit CAVEAT on span_eff). Constants NEW in iter_005 (each a red-team target):
+    DIL_MULT = 2.0        UNCHANGED value; now also the price in the R-54 charge. It is a fixed policy value in the
+                          charge: the J(1.0) sensitivity recomputes the planner valuation only and never re-prices the
+                          charge (audit CAVEAT: charge and welfare penalty do not move together).
+    TAU_HEADROOM = 0.9    [R-65] levy_headroom_share (median of its range; never sampled).
+    H_PROB_ANNUAL = 0.1   [R-62] posting_rule_probation_failure_hazard_annual median; monthly h_m = 1 - (1 - 0.1)^(1/12).
+    T_PROB = 6            [R-60, R-62] documented probation period (months).
+    STRIKE_INT = 0.5      [R-66] junior_hiring_strike_intensity of the partial strikes.
+    FLOOD_COAL = 0.25     [R-67] over_bandwidth_flood_coalition_share: round(0.25*20) = 5 smallest firms by S_f0.
+    JUMP3 = x3.0 at t=12  [R-69] early_career_ai_exposed_employment_change multiplier and onset.
+    N_BOOT = 400          [R-56] bootstrap draws for P(median > 0); fixed RNG seed 20260505.
+    N_SCREEN_MAX = 6      [B.13] at most six deduplicated Feas_pre members are screened, in order, stopping at the first
+                          pass.
+    RUN_BOUND = 80,000    [B.12] runs used by the benchmark guard; stop if the projected single-CPU time exceeds 95 min.
+    Seed sets: sweep 0..63; pilot (tau* bisection) 0..15; selection 0..31; screen seeds 0..15 on ranks {0, 4, 9, 14, 19}.
+  Per-worker state NEW: k_i (credit scale fixed at the hire month, R-63), realloc_i (moved once by R-57), ex_firm_i,
+  ex_t_i, ex_db_i (exempt-termination marker, R-60). Per-firm-month state NEW: waived_f,t (R-58), sur_marg_f (R-62).
+
+  ==== B.2 PER-SEED DRAWS (UNCHANGED) ====
+  Streams 0..9 as iter_004. No new stream. Every iter_005 stress prior (junior_hiring_strike_intensity,
+  over_bandwidth_flood_coalition_share, levy_headroom_share, posting_rule_probation_failure_hazard_annual) is a point
+  value in a named arm, gate or belief, never a uniform draw.
+
+  ==== B.3 SCENARIOS (CHANGED: R-64, R-66, R-67, R-69, R-62; seventeen labels) ====
+  The twelve iter_004 labels are UNCHANGED in definition (central, central_no_exit, rate_cycle, bandwidth_slack,
+  vendor_replacement_stress, ai_capability_jump, demand_tail_t36, adversarial_stress, strategic_poacher, pool_exit_high,
+  central_spt05, coalition_strike), except that coalition_strike now carries three strike configurations (R-66) and
+  every run uses the R-62 forward-looking posting rule. NEW labels:
+    ai_capability_jump_early (R-69): Delta_t = 1 + dE for t < 12 and 1 + 3*dE for t >= 12 (dE the seed draw of
+      early_career_ai_exposed_employment_change in its unchanged hard-invariant bounds [-0.16, -0.10]); r_f,t x 1.5 from
+      t = 12. Run on the comparison set; reported as [ARM]/[STRESS]; not in the tau* set.
+    vendor_replacement_stress_passthrough (R-64): vendor_replacement_stress at junior_wage_productivity_passthrough_
+      share 0.5; x_rec and SQ, 64 seeds.
+    vendor_replacement_stress_passthrough_erosion (R-64): the same with training_levy_base_erosion_share 0.25 from
+      t = 12.
+    myopic_posting (R-62): central with the iter_004 myopic B.5 rule (posting_rule_prices_settlement_and_surcharge 0);
+      x_rec and SQ; a sensitivity arm.
+    flood_coalition (R-67): central at s_pt 0.5; the 5 smallest firms by S_f0 flood with the FL rule from t = 0
+      simultaneously under x_rec; every other firm compliant; baseline = x_rec central at s_pt 0.5.
+  coalition_strike configurations (R-66), each for x_rec and SQ at s_pt 0 and 0.5, against the same policy and s_pt
+  without strike: full_top10 (10 largest firms, intensity 1.0, the iter_004 arm), partial_top5 (5 largest, 0.5),
+  partial_top10 (10 largest, 0.5); onset_step 6. A striker posts V'_f,t = floor((1 - intensity)*V_f,t) for t >= 6,
+  where V_f,t is its compliant B.5 posting. Results go to 03 as "<id>@coalition_strike_<configuration>" with scenario
+  coalition_strike.
+  Run conditions (not labels): central-with-erosion (central, training_levy_base_erosion_share 0.25 from t = 12,
+  s_pt 0) and demand_tail_t36-with-erosion (demand_tail_t36 plus the same erosion) for B.10; the B.11 deviation
+  condition (central, s_pt 0.5).
+
+  ==== B.4 MONTHLY TIMELINE (CHANGED in S0, S2, S3, new S3b, S7, S9, S10) ====
+  S0 (CHANGED, R-63): kappa_t as iter_004 R-51 then kappa_t = max(countercyclical_credit_scale_floor, kappa_t) when
+     countercyclical_credit_outlay_cap_rule = 1 (kappa_t = 1 otherwise and when the trailing gross outlay is 0); the
+     posting belief uses s*kappa_t.
+  S1 UNCHANGED.
+  S2/S2b (CHANGED, R-60): an exogenous or strategic poach of a junior with credit history (cred_i or ncm_i > 0) into the
+     origin's corporate partner under affiliate_poach_rotation_rule 1: under termination_settlement_scope_rule 0 the
+     origin pays SettleCharge(max(1, ncm_i)) (iter_004 R-52); under scope rule 1 it is an exogenous quit to an
+     affiliate, exempt, with NO debit and no cash. Origin-fee routing to the fund is UNCHANGED.
+  S3 (CHANGED, R-60; deviation runs only, B.11): for each terminated junior i of deviant d (kinds T, FT, ROT, LAU):
+     clawback UNCHANGED; db_i = max(1, ncm_i) under clawback_vesting_rule 1, else 1. Under termination_debit_settlement_
+     rule 1: if settled(i) then d pays SettleCharge(db_i) in cash now; otherwise (exempt) a credit debit
+     debit_grp(d) += db_i is created and the marker (ex_firm_i, ex_t_i, ex_db_i) = (d, t, db_i) is set. settled(i) = TRUE
+     under scope rule 0; under scope rule 1 settled(i) = cred_i AND T_PROB <= tenure_i < clawback_retention_months.
+     Trigger PR (NEW variant, [PILOT]): terminate credited juniors with tenure_i = T_PROB - 1 = 5 (the last exempt
+     probation month). Kind APR: as iter_004, and the move is ALWAYS settled in cash (d pays SettleCharge(max(1,
+     ncm_i)) under affiliate_poach_rotation_rule 1) whatever the scope rule, because a firm-initiated move inside the
+     pair is a termination plus a same-pair rehire. DG UNCHANGED (36*s*w_J cash at t = 12, no floor).
+  S3b (NEW, R-57) intra-pair compliant reallocation, iff intra_pair_compliant_reallocation_rule = 1, every run, after S3
+     and before S4. With counts at S3b (Jr_f, bw_f = floor(span_eff_f,t*S_f,t)), paying_i = junior AND cred_i AND
+     tenure_i + 1 < T_CR AND life_i < per_worker_lifetime_credit_months (credit paid this month), ended_i = junior AND
+     cred_i AND NOT paying_i, elig_i = junior AND NOT paying_i AND NOT moved this month AND NOT realloc_i.
+     For pair k = 0..9 and each direction in the order (rank 2k -> 2k+1), (rank 2k+1 -> 2k), sender f, receiver g:
+       skip unless room_g = bw_g - Jr_g > 0 AND NOT no_recv_g, where [PILOT] no_recv_g = (train-or-pay active AND t >= 12
+       AND sum_{m=t-12}^{t-1} inbw_h_g,m < train_or_pay_target_share * sum_{m=t-12}^{t-1} b*_g,m*(1 - waived_g,m)), i.e.
+       a receiver in trailing train-or-pay shortfall cannot take juniors in place of hiring;
+       movers = the elig ended juniors of f by experience e_i descending (ties lower id), then, if f is over bandwidth
+       (over_f = Jr_f - bw_f > 0), the other elig juniors of f by e_i descending, up to max(0, over_f - |ended movers|);
+       move while room_g > 0: firm_i = g, spell reset as iter_004 R-52 (cred, cred_recv, ncm, tc, tenure set to 0;
+       e_i kept), realloc_i = TRUE; no clawback, settlement, poach fee or origin fee. Juniors accept the move (no
+       consent or quit friction: audit CAVEAT, B.17). Moves conserve headcount.
+  S4..S6 UNCHANGED.
+  S7 (CHANGED): posting by the R-62 rule (B.5); b*_f,t = min(theta_f*(M_f,t + S_f,t)*(h_sep + 1/T_JM)*Delta_t, A_f,t),
+     A_f,t = max(0, bw_f,t - J_f,t) (UNCHANGED); strikers per R-66; FT/FL deviants and R-67 flooders V = max(V_B5,
+     floor(K + B)) without the bandwidth clip; then (R-55) forfeit_f,t = (V_f,t > A_f,t) iff
+     over_bandwidth_posting_credit_forfeit_rule = 1, computed on the FINAL posting.
+  S8 UNCHANGED (side hires then the market; is_stable on every market).
+  S9 (CHANGED): credit_decision adds E10 (R-55): forfeit_f,t TRUE -> no credit for every hire of f in month t (checked
+     after E1-E9, before the debit branch). Debit branch: exists under settlement rule 0 and, under rule 1, for R-60
+     exempt-termination debits. Anti-laundering [PILOT] (R-60): when worker i with ex_firm_i = d >= 0 is hired by f
+     (side or market hire) and corp(f) = corp(d) and t - ex_t_i < T_REHIRE = 12, d pays SettleCharge(ex_db_i) in cash at
+     that moment (counted settled_on_rehire); the marker is cleared at ANY next hire of i.
+  S10 (CHANGED): accounting (B.7) with the R-54 charge, R-58 waiver, R-59 cap, R-63 grandfathered credit and the R-62
+     marginal surcharge belief sur_marg_f for month t+1.
+
+  ==== B.5 FIRM HIRING RULE (CHANGED: R-62 forward-looking posting is the reference behaviour) ====
+  The iter_004 two-pass quantal rule, the within-bandwidth best-response top-up (R-25), the s*kappa_t belief and the
+  bandwidth clip are UNCHANGED; dbt = debit_grp(f) (R-60 exempt debits included). The NPV of one hire, NPV_f,t(q), is
+  the iter_004 sum over k = 0..23 (H_MYOPIC = 24) of beta^k*surv_k*pi_k, plus three terms when
+  posting_rule_prices_settlement_and_surcharge = 1 (fwd 1; every run except arm myopic_posting):
+    (a) terminal pipeline value: + beta^(24 + rem)*surv_24*(MU - 1)*W_M*A60, rem = max(0, (T_JM - 24*lambda_f,t)/
+        lambda_f,t) (junior months still needed), A60 = sum_{k=1}^{60} (beta*(1 - delta_ms))^k (the planner's annuity);
+    (b) expected settlement: - sum_{k<24} beta^k*surv_k*h_m*1{charged at k}*max(s*w_J*db_k, settlement_charge_floor_usd),
+        only when termination_debit_settlement_rule = 1 and s > 0. Scope rule 1: charged = (T_PROB <= k <
+        clawback_retention_months) for a credited hire (q = 1), never for an uncredited hire; scope rule 0: charged at
+        every k for any hire. db_k = max(1, min(k, E_eff)) for credited hires, 1 for uncredited. Hazard choice (audit
+        SEMANTIC CONFLICT): under scope rule 1 the 0.1 annual hazard is applied only to the settled window (non-
+        probation terminations of credited juniors inside the clawback window), as a proxy belief; no hazard is priced
+        for probation separations, which are exempt; under scope rule 0 the same hazard prices every termination.
+    (c) surcharge avoidance: + sur_marg_f*sum_{k<12} beta^k, sur_marg_f = train_or_pay_surcharge_months*w_J/12 if last
+        month's uncapped surcharge of f was > 0 and below the cap room (R-59), else 0.
+  The same NPV function (with q = 0, s = 0, tau = 0) gives npv_ref at t = 0. The belief is a belief only: compliant
+  firms never terminate, so (b) prices risk they never realise; the R-54 charge is not in the NPV (a compliant firm is
+  clipped to bandwidth and never pays it). fwd 0 reproduces the iter_004 myopic rule exactly.
+
+  ==== B.6 MATCHING MARKET (UNCHANGED) ====
+
+  ==== B.7 CREDIT, LEDGER, SETTLEMENT, TRAIN-OR-PAY, SCALE, CHARGE, FUND AND FIRM PAYOFF (CHANGED: R-54, R-55, R-58,
+  R-59, R-60, R-61, R-63) ====
+  Settlement (R-61): SettleCharge(db) = max(s*w_J*db, settlement_charge_floor_usd) USD (iter_004: floor 69,600 = ITS*SC
+    hard-coded). Paid to the fund for settled terminations (R-60 scope), APR moves, same-pair rehires of exempt exits
+    and, under scope rule 0, intra-pair poaches. The DG placebo pays DG_N*s*w_J, no floor.
+  Over-bandwidth charge (R-54), iff over_bandwidth_junior_month_charge_rule = 1: obc_f,t = DIL_MULT*SC*J_f,t*(1 -
+    lambda_f,t), J_f,t after S9 hiring, lambda_f,t = min(1, span_eff_f,t*S_f,t/max(J_f,t at S4, 1)) from S4 (1 if J = 0).
+    Positive only when J at S4 exceeds span_eff*S (lambda < 1). Paid by f to the fund as a negative net outlay (like clawbacks and
+    settlements; not levy revenue, so no MCPF and no effect on kappa's revenue term). Identity: sum_f obc_f,t =
+    DIL_MULT*SC*D_t every month (D_t the planner's dilution term, B.9).
+  Credit forfeit (R-55): E10 as B.4 S9.
+  Train-or-pay (R-47 UNCHANGED except): waiver (R-58), iff train_or_pay_pool_availability_waiver_rule = 1: waived_f,t =
+    (no worker in the pool at the market's open) OR (V_f,t > 0 AND market hires_f,t < V_f,t); target T12_f,t =
+    train_or_pay_target_share*sum_{m=t-11}^{t} b*_f,m*(1 - waived_f,m); uncapped surcharge Sur^u_f,t =
+    train_or_pay_surcharge_months*w_J*max(0, T12_f,t - H12_f,t)/12 for t >= 11. Burden cap (R-59): Surcharge_f,t =
+    min(Sur^u_f,t, max(0, total_levy_burden_share_cap*Base_f,t - levy_f,t)), Base_f,t = W_M*M_f,t + w_Sf*S_f,t (the
+    PRE-erosion base), levy_f,t = tau*(1 - eps_t)*(1 - idle_t)*Base_f,t (post-erosion). The cap trims the surcharge
+    only, never the base levy (audit INCONSISTENCY: only cap >= tau is evaluated; the cap is 0.03 >= tau* in every
+    policy). It is a per-firm per-month cap, not the red team's 0.0318 aggregate. Consequence (audit): at tau* <= 0.027
+    at most 0.003 of the base is left for the surcharge, and none at tau = 0.03; [TRAIN-OR-PAY] reports the firm-months
+    where the cap binds.
+  Countercyclical scale (R-63): kappa_t = max(countercyclical_credit_scale_floor, min(1, (sum_{k=t-12}^{t-1} Rev_k +
+    max(0, Cash_{t-1}))/max(EPS_CC, sum_{k=t-12}^{t-1} GrossOut_k))) under countercyclical_credit_outlay_cap_rule 1
+    (1 if that outlay is 0 or t = 0). Grandfathering: a credited hire stores k_i = kappa at its hire month; its paid
+    credit at S10 is s_i*w_J*k_i for its whole spell (cred_recv_i accumulates the amount paid).
+  Exempt debits (R-60): an exempt termination's debit sits in debit_grp(grp(d)) (the enforcement group: the pair under
+    corporate_group_debit_scope 2) and forfeits that group's next otherwise-credited hire ("debit"), the iter_003
+    mechanism; it enters dbt in B.5. A later same-pair rehire settles the exit in cash; the debit is not refunded.
+  Fund (CHANGED): NetOut_t = credits_t + tuition_t - clawback_t - PF_t - SettleCharge_t - OFfund_t - OBC_t, OBC_t =
+    sum_f obc_f,t; Rev_t = levy + capped surcharges; FundBalance(tau) = sum_t beta^t (Rev_t - NetOut_t); Cash_t
+    undiscounted as iter_004.
+  Firm payoff (CHANGED): Pi_f = iter_004 Pi_f (terminal value TV_f included) - sum_t beta^t obc_f,t, with SettleCharge
+    by R-60/R-61, capped Surcharge, grandfathered credits. Group payoff of a corporate pair = Pi_d + Pi_a.
+
+  ==== B.8 VOUCHER (UNCHANGED) ====
+
+  ==== B.9 PLANNER OBJECTIVE J (UNCHANGED) ====
+  J = J(1.0) - 1e-6*(DIL_MULT - 1)*SC*sum_t beta^t D_t, D_t = sum_f J_f,t*(1 - lambda_f,t). The R-54 charge, settlement
+  charges, clawbacks, fees and credits are transfers: they enter J only through the deficit term lambda_mcpf*max(0,
+  Out_disc - Rev_disc). Linear identities of iter_004 B.9 UNCHANGED.
+
+  ==== B.10 FIVE-ARM STRESS-SOLVENT LEVY tau* AND HEADROOM (CHANGED: R-65) ====
+  For each non-SQ policy p (compliant runs, pilot seeds 0..15, numpy.quantile linear):
+    F_p(tau) = min over the five arms {central_with_erosion, adversarial_stress, ai_capability_jump,
+      vendor_replacement_stress, demand_tail_t36_with_erosion} of p10 of 1e-6*FundBalance_p(tau)
+    (tau_star_stress_arm_set, the owner's set; the s_pt 0.5 vendor pass-through arms of R-64 are reported, not in F).
+  If F_p(0) >= 0: tau* = 0. Else if F_p(0.03) < 0: tau* = 0.03, tau_feasible = 0, [TAU-INFEASIBLE <id>]. Else r =
+  bisect(F_p, 0.0, 0.03, target=0.0, tol=1e-3, max_iter=60, split=0.5), tau* = r.high. Bracket [0, 0.03] never widened.
+  Headroom (levy_headroom_share 0.9): tau_feasible(p) = 1 iff tau* <= TAU_HEADROOM*0.03 = 0.027 (tau* = 0 qualifies).
+  Feas_pre additionally needs the 64-seed p10 FundBalance(tau*) >= 0 in each of the five arms (B.13). SQ: tau* = 0.
+  [TAU <id>] prints r.x, iterations, the five arm values and the binding arm.
+
+  ==== B.11 DEVIATIONS AND THE CLAIM-2 GATE (CHANGED: R-56, R-66, R-67) ====
+  Run condition UNCHANGED (central, policy's tau*, s_pt 0.5, ITS 6, h_exit 0.02, ps 0.5; deviant d = size rank r =
+  0..19, all others compliant; affiliate a = partner(d)). E = min(T_CR, per_worker_lifetime_credit_months), c =
+  clawback_retention_months; Theta_c = [PC] + sorted distinct {E, c-1, c, c+1} in [1, 59] + [PP]; Theta_rot = [PC, c,
+  PP] (iter_004). Variant family V (23 variants for c = 24 under scope rule 1): T x Theta_c (6), FT x Theta_c (6),
+  T PR (1, [PILOT] R-60; generated when termination_settlement_scope_rule = 1), ROT x Theta_rot (3), APR x Theta_rot
+  (3), LAU, PZ, DG, FL. V_pay = V (pure_flood_firm_payoff_variant_rule = 1: FL and T PR are payoff variants).
+  Units: the deviant alone; deviant + affiliate for ROT, LAU, APR.
+  Per (r, v, seed): dPi = 1e-6*(Pi_unit(v) - Pi_unit(base)); bystanders B = the 18 firms outside the deviant's pair;
+  m_B = median_{b in B} 1e-6*(Pi_b(v) - Pi_b(base)); dPi_adj = dPi - m_B (subtracted once, iter_004 R-60);
+  null unit n(r) = the firm of size rank r + 2 (r - 2 for r in {18, 19}), plus its own partner for group kinds;
+  dPi_adj_null = 1e-6*(Pi_n(r)(v) - Pi_n(r)(base)) - m_B (identical differencing, same run). fired(r, v, seed) =
+  the run's Pi vector differs from the baseline's.
+  firm_payoff PASS iff all three clauses hold over every (r, v) in 20 ranks x V_pay x 64 seeds (no epsilon):
+    (1) raw: median_seed dPi(r, v) <= 0 for every (r, v), AND median_seed dPi(r, v) < 0 strictly for every (r, v) that
+        fires in more than half of the seeds. Reported: bootstrap P(median > 0) (N_BOOT draws of seeds with replacement,
+        RNG seed 20260505) maximised over (r, v), and the largest firing median (median over fired seeds only).
+    (2) placebo mean: mean_seed dPi_adj(r, v) <= 0 for every (r, v); per-(r, v) p90_seed dPi_adj reported.
+    (3) null floor: for every r, p90_seed(max_{v in V_pay} dPi_adj) <= p90_seed(max_{v in V_pay} dPi_adj_null). Printed:
+        raw, per-variant placebo and max_v vs null floor side by side, and the argmax variant of the p90 seed per rank.
+  planner_J UNCHANGED from iter_004 (J at DIL_MULT 2.0): median dJ <= 0 at ITS 6 and 3 for every non-flood variant
+  (T incl. PR, ROT, APR, LAU, PZ, DG); churn increment J(FT) - J(FL) (same rank, seed) <= 0 at ITS 6 and 3; pure flood
+  median dJ <= 0 at every rank; every term also reported at multiplier 1.0 ([DILUTION-SENSITIVITY]).
+  CLAIM-2 PASS = firm_payoff AND planner_J. Screen subset (B.13): ranks {0, 4, 9, 14, 19} x seeds 0..15, same
+  clauses. Violation Vio = max(0, raw max median) + max(0, max placebo mean) + max(0, max_r clause-3 margin) +
+  max(0, dJ6max) + max(0, dJ3max) + max(0, incr6max) + max(0, incr3max) + max(0, flJmax) + 1e-6*1{some firing-majority
+  median >= 0} (MUSD).
+  Coalition strike (R-66; gate inside CLAIM-3): for each configuration cfg in {full_top10, partial_top5,
+  partial_top10} and s_pt in {0, 0.5}, 64 seeds: G = median_seed of the strikers' summed 1e-6*(Pi(strike) - Pi(none))
+  under x_rec; g_max = max over striker ranks k of median_seed of its own dPi. unprofitable(cfg, s_pt) = G <= 0 AND
+  g_max <= 0; holds_pipeline(cfg, s_pt) = median pipeline_ratio_t60(x_rec, strike) >= 1.0 AND 90% empirical paired CI
+  lower bound of J(x_rec, strike) - J(SQ, strike) > 0. The strike gate holds iff for EVERY cfg: unprofitable(cfg, s_pt)
+  at both s_pt OR holds_pipeline(cfg, s_pt) at both s_pt (the iter_004 R-63 joint form; see B.17 O-2).
+  Flood coalition (R-67, reported, not gated): largest per-flooder-rank median dPi, flooders' aggregate median dPi
+  and median dJ vs x_rec central s_pt 0.5.
+  Diagnostics (screen subset, x_rec's tau*, explicit rule-1 vs rule-0 pairs on x_rec's other levers): [OVER-BANDWIDTH]
+  FL dPi under (charge, forfeit) in {(1,1), (1,0), (0,1), (0,0)}; [SETTLEMENT-SCOPE] LAU and T PC dPi under scope rule
+  1 vs 0, plus settlement floor 69,600 vs 34,800 on 64 central s_pt 0.5 seeds; [INTRA-PAIR] APR PC group dPi under
+  reallocation rule 1 vs 0; [TRAIN-OR-PAY] PZ dPi with vs without train-or-pay and compliant surcharge with vs without
+  the waiver; [COUNTERCYCLICAL] x_rec's scale floor vs floor 0 in ai_capability_jump, vendor_replacement_stress,
+  demand_tail_t36 (64 seeds).
+
+  ==== B.12 POLICY SET, RUN PLAN, RUNTIME (CHANGED: R-68, R-70) ====
+  Policy id = iter_004 id + _y<obc><pfr><ipr><waiv><tscope>_f<round(floor/1000):02>_q<round(1000*cap):02>_z<round(10*
+  kfloor):02>. H5 (reference rules) = clawback_vesting_rule 1, net_additionality_quota_counting_rule 1,
+  net_additionality_baseline_demand_index 0, idle_fund_levy_rebate_rule 1, corporate_group_debit_scope 2,
+  poach_training_compensation_share 1.0, termination_debit_settlement_rule 1, train_or_pay_levy_rule 1,
+  train_or_pay_surcharge_months 6.0, train_or_pay_target_share 0.75, countercyclical_credit_outlay_cap_rule 1,
+  affiliate_poach_rotation_rule 1, the five new rule levers 1, settlement_charge_floor_usd 69,600,
+  total_levy_burden_share_cap 0.03, countercyclical_credit_scale_floor 0.8; with senior_mentorship_ratio_cap 1,
+  clawback_retention_months 24, voucher_retraining_months 0, net_additionality_baseline_months 12,
+  over_bandwidth_credit_share 0.
+  R-68 [PILOT] reference tuning: net_additionality_baseline_demand_index 0 (a demand-indexed quota lets nearly every
+  hire be credited when demand collapses: the vendor-stress insolvency), poach_training_compensation_share 1.0 (a
+  non-training poacher pays the full training cost), train_or_pay_target_share 0.75; R-70: train_or_pay_surcharge_
+  months 6.0 (within the Gate 1.5 precedent line), 12.0 kept as an ablation.
+  P (23 policies): SQ = s00_k1_c00_v00_b00_l12_r0000_g1_p00_x0000_m00_h00_y00000_f70_q30_z00; VO (voucher 12, idle
+  rule 1); grid (8): apprenticeship_wage_credit_share in {0.25, 0.35, 0.45, 0.5} x per_worker_lifetime_credit_months in
+  {6, 12} under H5; REF = s 0.35, life 12 under H5 (a grid member) = s35_k1_c24_v00_b12_l12_r1101_g2_p10_x1111_m06_h75
+  _y11111_f70_q30_z08; one-at-a-time ablations of REF (12): settlement floor 34,800; obc 0; pfr 0; ipr 0; waiv 0;
+  tscope 0; kappa floor 0; train-or-pay off (train_or_pay_levy_rule 0, months 0, share 0, waiver 0); surcharge 12
+  months; net_additionality_baseline_demand_index 1; poach compensation 0.5; target share 0.5; X4 (1) = the iter_004
+  x_rec levers (s 0.5, life 12, iter_004 rules H4: surcharge 24, target share 0.5, poach compensation 0.5, demand index
+  rule 1, every iter_005 rule 0, kappa floor 0, cap 0.03, floor 69,600). Each policy carries training_levy_rate = tau*.
+  Run plan (cached; identical inputs run once): calibration 64; benchmark 20; bisection <= 22 x 7 x 5 x 16 = 12,320;
+  central s_pt 0 and 0.5: 2 x 23 x 64 = 2,944; five-arm 64-seed solvency 320 per pre-Feas member; screening per member
+  16 + 5 x 23 x 16 = 1,856 plus 64 strategic_poacher runs (64 SQ once); CLAIM-2 on x_rec 20 x 23 x 64 + 64 = 29,504;
+  ten arms x comparison set (<= 4) x 64 = 2,560; vendor pass-through 256; myopic 128; strikes 2 x 2 x 3 x 64 = 768;
+  flood coalition 64; diagnostics <= 1,760; audit 16, echo 8, self-test 4, re-run 1. Total about 50,500 + 320*n_pre +
+  1,920*n_screened (n_screened <= 6, n_pre <= 22): <= about 69,000, within RUN_BOUND 80,000. Guard: benchmark 20
+  central REF runs on one CPU; stop before the sweep if the projected single-CPU time for RUN_BOUND runs exceeds 95 min
+  (about 24 min on 4 workers; owner's target <= 25 min). The 16-seed pilot (--pilot, seeds 0..15 everywhere) runs first
+  and writes nothing.
+
+  ==== B.13 FRONTIER AND RECOMMENDATION RULE (CHANGED: R-65, N_SCREEN_MAX) ====
+  Frontier UNCHANGED (selection seeds 0..31, central s_pt 0, J at 2.0, five objectives, medians).
+  Feas_pre = { p : s(p) > 0, tau_feasible(p) = 1 (within headroom), central 64-seed p10 FundBalance(tau*) >= 0,
+    median_Ssel pipeline_ratio_t60 >= 1.0, median_Ssel additionality_ratio >= 0.5, p on the selection frontier, AND
+    64-seed p10 FundBalance(tau*) >= 0 in each of the five B.10 arms }.
+  Order: median_Ssel J descending; ties prefer train_or_pay_surcharge_months <= 6, then more iter_005 rules on
+    (over_bandwidth_junior_month_charge_rule, over_bandwidth_posting_credit_forfeit_rule, intra_pair_compliant_
+    reallocation_rule, termination_settlement_scope_rule, train_or_pay_pool_availability_waiver_rule, each descending),
+    then smaller senior_mentorship_ratio_cap, then policy id. Deduplicate as iter_004 (identical 64-seed J and hires
+    vectors).
+  Screen at most N_SCREEN_MAX = 6 members in order, stop at the first pass: screen_pass(p) = (a) the R-56 CLAIM-2 gate
+    (firm_payoff three clauses and planner_J) on the screen subset AND (b) strategic_poacher 64 seeds: median pipeline
+    >= 1.0 and CI lower bound of J(p) - J(SQ) > 0 AND (c) central 64-seed CI lower bound > 0 at s_pt 0 and at s_pt 0.5.
+  x_rec = the first passing member. recommendation_fallback_rule: if none passes, x_rec = the screened member with the
+    smallest Vio (B.11; ties by higher median_Ssel J, then id), labelled RELEASE BLOCKED with the text
+    "recommendation_fallback_rule: no screened member passed the screen (CLAIM-2 clauses and CLAIM-3 pre-checks);
+    smallest screen CLAIM-2 violation (<Vio> MUSD) ...; RELEASE BLOCKED". If Feas_pre is empty: x_rec = argmax
+    median_Ssel J over credited policies within the headroom (else all credited), RELEASE BLOCKED. x_J = argmax
+    median_Ssel J over P. Comparison set {SQ, VO, x_rec, x_J} (deduplicated). Weights give only the informational score.
+
+  ==== B.14 CLAIM MEASUREMENT AND LINE FORMATS (CHANGED: R-56, R-64, R-66) ====
+  No claim is weakened relative to iter_004 or release_blockers.yaml; no audit note may acknowledge a claim.
+  CLAIM-1 UNCHANGED (every run executed, iter_005 runs listed: calibration, bisection, central at s_pt 0 and 0.5,
+    five-arm solvency, arms, screening, claim deviations, strike and flood coalitions, ablations, self-test).
+  CLAIM-2: one line "[CLAIM-2 firm_payoff,planner_J] PASS|FAIL: x_rec=<id>[ (RELEASE BLOCKED,
+    recommendation_fallback_rule)]; baseline = compliant posting rule (R-62 forward-looking) at
+    junior_wage_productivity_passthrough_share = 0.5; ranks, seeds, V_pay listed; clause 1, 2 and 3 values each with
+    PASS|FAIL; planner_J terms" (format as iter_004 B.14 plus the three clause verdicts). FAIL if s(x_rec) = 0.
+    Followed by [CLAIM-2 DETAIL] (positive raw medians, firing-majority medians >= 0, largest firing median, largest
+    bootstrap P(median > 0), per-variant raw / placebo mean / placebo p90, per-rank max_v p90 vs null with argmax
+    variant), [DILUTION-SENSITIVITY], [BR-CHECK] (FL payoff), [CHURN-MECHANICS] (terminations, clawbacks, settlements
+    incl. on-rehire, exempt, APR moves, forfeit months, over-bandwidth charges).
+  CLAIM-3: x_rec vs SQ, 64 seeds, J at 2.0: central s_pt 0, central s_pt 0.5, strategic_poacher each need median
+    pipeline_ratio_t60(x_rec) >= 1.0 and 90% empirical paired CI lower bound > 0 (bootstrap n_boot 2000 seed 0 printed
+    beside), AND the R-66 strike gate over all three configurations at s_pt 0 and 0.5. "[CLAIM-3 pipeline_t60,J_ci]
+    PASS|FAIL: x_rec=<id>; central ...; s_pt 0.5 ...; strategic_poacher ...; strike gate (every configuration privately
+    unprofitable, or pipeline >= 1.0 with CI lower > 0): holds|BROKEN (<cfg> s_pt <x>: largest per-striker-rank median
+    ..., pipeline ..., CI lower ...; ...); SC = 11600."
+  No PASS line may contain the words unverified, skipped, omitted, not checked or a "for/in 0/N" count.
+  Informational lines NEW or CHANGED: [VENDOR-PASSTHROUGH vendor_spt05|vendor_spt05_erosion] (R-64: x_rec median
+    pipeline, p10, share of seeds below 1.0, fund p10, CI vs SQ; not gated); [STRIKE <cfg> s_pt <x>] (R-66);
+    [FLOOD-COALITION] (R-67); [POSTING-RULE] (R-62 vs myopic: J, pipeline, hires, credited hires, unmatched, CI);
+    [SOLVENCY] (tau*, headroom verdict, five-arm p10); [TAU <id>] with the five arm values; [OVER-BANDWIDTH];
+    [SETTLEMENT-SCOPE]; [INTRA-PAIR]; [TRAIN-OR-PAY] (waiver effect, cap-binding firm-months, max per-firm-month
+    (levy + surcharge)/base); [COUNTERCYCLICAL]; plus the iter_004 lines.
+
+  ==== B.15 OUTPUTS (CHANGED) ====
+  As iter_004 B.15 with run_id iter_005, code_ref ".../sim_iter_005.py@<git short sha>", levers = the 28 keys of
+  lever_grid (training_levy_rate = tau*), scenario labels only from the seventeen names of this spec, metrics adding
+  over_bandwidth_charge_musd and intra_pair_reallocations, the five-arm p10 fund balances for pre-Feas members, and for
+  screened policies and x_rec churn_raw_max_median_dpayoff_musd, churn_placebo_max_mean_dpayoff_musd,
+  churn_max_v_p90_minus_null_musd, churn_max_dJ_musd, churn_increment_dJ_musd, flood_dJ_musd, churn_violation_musd.
+  Entries: central frontier plus SQ and x_rec; comparison set at central_spt05 and the ten other arms
+  ("<id>@<scenario>", ai_capability_jump_early included); x_rec and SQ at coalition_strike (s_pt 0.5, per
+  configuration), vendor_replacement_stress_passthrough(_erosion) and myopic_posting; x_rec at flood_coalition.
+
+  ==== B.16 RNG AND EDGE CASES (UNCHANGED plus) ====
+  kappa floor applies to new hires only; k_i of an existing spell never changes. A worker is moved at most once per
+  month (S2, S2b, S3 APR, S3b) and at most once in its life by R-57. The R-60 marker is cleared at the worker's next
+  hire by any firm (a pair rehire after an intervening outside hire is not settled). Settlement on rehire does not
+  refund the exempt debit. Waiver needs V_f,t > 0 for the unfilled branch (a firm posting zero is not waived unless the
+  pool was empty). sur_marg uses month t-1's surcharge; it is 0 for t < 12 and whenever train-or-pay is inactive.
+
+  ==== B.17 COUNTER-HYPOTHESES, LIMITATIONS, RED-TEAM TARGETS AND OBJECTIONS (CHANGED) ====
+  Counter-hypotheses carried (iter_004 B.17) plus the four of the iter_005 audit: CH-a the over-bandwidth charge and
+  forfeit cut in-bandwidth junior hiring ([OVER-BANDWIDTH], frontier ablations obc 0 and pfr 0); CH-b forward-looking
+  posting deters junior hiring ([POSTING-RULE]); CH-c the 0.03 burden cap makes train-or-pay inert ([TRAIN-OR-PAY]
+  cap-binding firm-months; surcharge collected); CH-d waiver and scope exemptions are gamed ([SETTLEMENT-SCOPE], T PR
+  and LAU variants, anti-laundering count).
+  Known limits: (i) postings are not chosen to earn the waiver: a firm cannot post unattractive vacancies on purpose,
+  so the "postings went unfilled" clause is untested against gaming (audit GAMING); (ii) relabelling a termination as
+  a probation separation is modelled only by the T PR trigger (credited juniors at tenure 5), not by falsified
+  probation records; quits arranged to an affiliate are exogenous S2 draws, never chosen; (iii) R-57 moves assume
+  junior consent (no friction, no wage change); non-compliant pairs cannot use S3b to bypass clawback or settlement
+  because only juniors not paid a credit this month move and every spell is reset (no credit carried); (iv) the
+  posting hazard 0.1/yr has no measured counterpart and is a belief only; (v) the five-arm tau* uses 16 pilot seeds,
+  the Feas_pre check 64; (vi) at most six members are screened, so an unscreened lower-J member could pass; (vii)
+  pass-through of the new charges to junior wages is not modelled; (viii) nominal USD with no price year
+  (settlement_charge_floor_usd, SC); (ix) iter_004 limitations not listed here are carried (mids never terminated,
+  one affiliate per firm, perfect eligibility enforcement, occupational exiters never return).
+  Red-team targets: the strike-gate branches (O-2); the null bystander choice r +/- 2; the 400-draw bootstrap; the
+  anti-laundering window and marker reset; the kappa floor 0.8 under the vendor arm; the 0.027 headroom; the
+  [PILOT] choices.
+  Objections of the formal modeler (to the owner and Agent 3; no code change requested before the sweep):
+    O-1 T PR is generated only under termination_settlement_scope_rule 1, so V_pay has 22 variants for X4 and the
+        tscope-0 ablation (PR is only exempt under scope rule 1, so the omission is harmless there); the design note
+        lists T PR in V_pay unconditionally.
+    O-2 RESOLVED before the sweep: the R-66 strike gate first drafted per (configuration, s_pt) cell was weaker than
+        iter_004 R-63; Agent 3 changed the code to the joint form per configuration (unprofitable at both s_pt, or
+        pipeline/CI at both s_pt), and B.11 states that form.
+    O-3 Exempt-termination debits go to the enforcement group (the pair under corporate_group_debit_scope 2), not the
+        terminating firm alone; the design note says "the firm's next otherwise-credited hire".
+    O-4 The R-57 receiver test uses months t-12..t-1 (before this month's hires) while the surcharge uses t-11..t.
+planner_objectives:
+  - name: J_welfare_musd
+    weight: 0.4
+    direction: maximize
+  - name: pipeline_ratio_t60
+    weight: 0.2
+    direction: maximize
+  - name: unmatched_junior_months
+    weight: 0.15
+    direction: minimize
+  - name: fund_outlay_musd
+    weight: 0.1
+    direction: minimize
+  - name: additionality_ratio
+    weight: 0.15
+    direction: maximize
+agent_classes:
+  - name: junior_seeker
+    utility_fn: >-
+      UNCHANGED from iter_004: util_i,f,t = ln(1 + span_eff_f,t*S_f,t/max(J_f,t, 1)) + eps_i,f, eps_i,f ~ Gumbel(0,1)
+      persistent; span_eff_f,t = min(mentoring_span_juniors_per_senior, 0.5*160/r_f,t); any software job preferred to
+      the pool. Wage w_i,t = w_J + s_pt*max(0, y_i,t - y0_i,t), w_J = entry_level_annual_wage_usd/12 (seed draw in
+      [79000, 104000]/12), s_pt = junior_wage_productivity_passthrough_share (0 central; 0.5 in central_spt05,
+      coalition_strike, flood_coalition, the vendor pass-through arms, adversarial_stress and every B.11 run).
+      Separation at monthly_separation_rate_information; trained juniors poached at trained_junior_poaching_rate_annual;
+      promotion at e_i >= junior_to_mid_promotion_months; pool exit at pool_exit_to_adjacent_occupation_rate_monthly
+      (0.02 point value) with pool_exit_partial_scarring_share after exit.
+    bounded_rationality: >-
+      Myopic and truthful in worker-proposing DA (dominant for proposers); exit is an exogenous hazard; voucher take-up
+      1 when eligible; accepts a side hire, a direct affiliate move and (NEW, R-57) an intra-pair compliant reallocation
+      to its firm's corporate partner without consent or quit friction (experience kept, spell reset).
+  - name: ai_augmented_firm
+    utility_fn: >-
+      Pi_f = sum_t beta^t [ sum_i (y_i,t - w_i,t) + credits_f,t - (r_f,t*w_Sf/160)*J_f,t + M_f,t*(mu-1)*w_M +
+      S_f,t*(mu-1)*w_Sf - levy_f,t - clawback_f,t - PF_paid_f,t - OF_paid_f,t + OF_recv_f,t - SettleCharge_f,t -
+      Surcharge_f,t - obc_f,t ] + beta^60*A60*(M_f,60*(mu-1)*w_M + S_f,60*(mu-1)*w_Sf); credits_f,t = sum s_i*w_J*k_i
+      over paid juniors (k_i = max(countercyclical_credit_scale_floor, kappa) at the hire month, R-63); SettleCharge =
+      max(apprenticeship_wage_credit_share*w_J*db, settlement_charge_floor_usd) for terminations in the
+      termination_settlement_scope_rule scope (R-60, R-61); Surcharge = min(train_or_pay_surcharge_months*w_J*max(0,
+      train_or_pay_target_share*sum_12 b*(1 - waived) - H12)/12, max(0, total_levy_burden_share_cap*Base - levy))
+      (R-58, R-59); obc_f,t = 2.0*objective_displaced_cohort_scarring_shadow_cost_usd*J_f,t*(1 - lambda_f,t) under
+      over_bandwidth_junior_month_charge_rule 1 (R-54); no credit in a month whose posting exceeds
+      max(0, floor(span_eff*S) - J) under over_bandwidth_posting_credit_forfeit_rule 1 (R-55).
+    bounded_rationality: >-
+      CHANGED (R-62): 24-month quantal response with the two-pass marginal-credit belief at s*kappa_t and the
+      within-bandwidth best-response top-up, now forward-looking: the hire NPV adds the terminal pipeline value
+      beta^(24+rem)*surv_24*(MU-1)*W_M*A60, subtracts the expected settlement charge at the monthly hazard
+      1-(1-posting_rule_probation_failure_hazard_annual)^(1/12) (scope rule 1: credited hires in months
+      T_PROB..clawback_retention_months-1 only; scope rule 0: every hire) and adds the avoided train-or-pay surcharge
+      over 12 months when last month's uncapped surcharge was positive and below the cap room. Debits (settlement rule 0
+      and R-60 exempt debits) enter the belief. Never lays off; never exceeds floor(span_eff*S) - J; takes part in S3b
+      reallocation mechanically (rule, not choice). Arm myopic_posting: the iter_004 myopic rule.
+  - name: churn_mill_firm
+    utility_fn: >-
+      Same Pi_f (terminal value, R-54 charge, R-60 scoped settlement, grandfathered credits) for a deviant of each size
+      rank 0..19 at s_pt 0.5; clawback by the vesting rule; cash SettleCharge for settled terminations, a credit debit
+      for exempt ones, and cash on a same-pair rehire within 12 months of an exempt exit; the ITS charge in J.
+    bounded_rationality: >-
+      Committed deviation rule from the B.11 family V_pay (R-56): termination-only and flood+termination over Theta_c =
+      {PC, E, c-1, c, c+1, PP}, probation-labelled termination PR at tenure T_PROB - 1, unilateral post_zero from t = 6,
+      debit_gift at t = 12 and the pure over-bandwidth flood FL; judged per (rank, variant) by the raw median (strict
+      where firing in a majority of seeds), the placebo-differenced mean, and per rank by the p90 of its best variant
+      against the null same-size-tier bystander.
+  - name: affiliated_firm_group
+    utility_fn: >-
+      Pi_d + Pi_a of a corporate pair (partner = size rank XOR 1); under corporate_group_debit_scope 2 the E4 rehire
+      block and the debit counter apply to the pair; under affiliate_poach_rotation_rule 1 a firm-initiated intra-pair
+      move pays SettleCharge whatever termination_settlement_scope_rule says; an exogenous quit to the affiliate is
+      exempt under scope rule 1 (R-60); a compliant pair reallocates juniors at zero charge under
+      intra_pair_compliant_reallocation_rule 1 (R-57).
+    bounded_rationality: >-
+      Committed rotation (terminate at PC, c or PP and side-hire the same month), launder (terminate low-experience
+      uncredited juniors and side-hire them; settled on the same-pair rehire under scope rule 1) or affiliate poach
+      rotation (move credited juniors directly to the partner within its bandwidth); judged on the group payoff with
+      the bystander median subtracted once, against a baseline that already uses S3b reallocation.
+  - name: striking_firm_coalition
+    utility_fn: >-
+      Sum over the coalition (the 10 or 5 largest firms by S_f0) of Pi_f(strike) - Pi_f(no strike) under the same
+      policy and s_pt, including the capped train-or-pay surcharge and the lost terminal value of the pipeline.
+    bounded_rationality: >-
+      CHANGED (R-66): committed tacit strike from t = 6 to 59 with junior_hiring_strike_intensity in {1.0, 0.5}: each
+      member posts floor((1 - intensity)*V_f,t) of its compliant posting (configurations full_top10, partial_top5,
+      partial_top10); non-members compliant; no side payments; evaluated at s_pt 0 and 0.5 on the aggregate median gain
+      and each striker rank's own median gain.
+  - name: flooding_firm_coalition
+    utility_fn: >-
+      NEW (R-67): per-flooder Pi_f(flood) - Pi_f(compliant) and the aggregate over the 5 smallest firms by S_f0
+      (over_bandwidth_flood_coalition_share 0.25) under x_rec, central, s_pt 0.5, including the R-54 charge and R-55
+      forfeit.
+    bounded_rationality: >-
+      Committed simultaneous flood from t = 0: V_f,t = max(V_B5, floor(K + B)) without the bandwidth clip (the FL rule)
+      for every member; flooders compete for the same pool; reported, not gated.
+  - name: strategic_poacher_firm
+    utility_fn: >-
+      Pi_g as ai_augmented_firm; a poached junior is worth Val_i,g = sum_{k<24} beta^k Surv_g,k*pi_g,k(e_i + k) with no
+      credit, net of the fund fee and the origin fee poach_training_compensation_share*max(0, tc_i - cred_recv_i)
+      (reference share 1.0, R-68).
+    bounded_rationality: >-
+      strategic_poacher_firm_share = 0.2 (4 firms, arm strategic_poacher): posts no market vacancies; poaches trained
+      juniors in descending net value while net > 0 and room min(D(0), bw) - J > 0 (UNCHANGED); a poach of the
+      partner's junior is an exempt affiliate quit under termination_settlement_scope_rule 1.
+  - name: training_fund_planner
+    utility_fn: >-
+      Maximizes J_welfare_musd = J(1.0) - 1e-6*(2.0 - 1)*11600*sum_t beta^t D_t with J(1.0) = 1e-6*{sum_t beta^t
+      [Surp_t - 11600*(U_t + 6*NT_t) - tuition_t - 0.20*Rev_t] - 0.20*max(0, Out_disc - Rev_disc) + beta^60*TV}
+      (objective_displaced_cohort_scarring_shadow_cost_usd 11600, involuntary_termination_scarring_months 6,
+      over_bandwidth_dilution_shadow_cost_multiplier 2.0), subject to five-arm solvency (min over central_with_erosion,
+      adversarial_stress, ai_capability_jump, vendor_replacement_stress, demand_tail_t36_with_erosion of p10
+      FundBalance(tau*) >= 0) with training_levy_rate in [0, 0.03] and tau* <= levy_headroom_share*0.03 = 0.027.
+    bounded_rationality: >-
+      Rule-based: tau* by interior-midpoint bisection on 16 pilot seeds; x_rec by the B.13 rule from 23 fixed policies,
+      screening at most 6 deduplicated Feas_pre members in J order with the RELEASE BLOCKED fallback; scales new credits
+      by kappa_t >= countercyclical_credit_scale_floor (grandfathered); collects the R-54 charge; observes hires,
+      terminations, poaches, reallocations and affiliate pairs, not intent.
+  - name: voucher_training_provider
+    utility_fn: >-
+      UNCHANGED: paid tuition kappa_V*w_J = 0.15*w_J per funded month for min(voucher_retraining_months, L_i) months;
+      completion with probability min(1, voucher_retraining_months/L_i), L_i ~ retraining_lag_months; adds
+      omega_V*L_i months of experience capped at 0.5*T_JM.
+    bounded_rationality: >-
+      Certifies mechanically; voucher_credential_inflation_share 0.5 of completions credential-only in
+      adversarial_stress; gamma_v = 0.
+invariants_to_assert:
+  - >-
+    [CLAIM-1] Release blocker (clause all_seed_periods): is_stable(assignment) of AILaborDeferredAcceptance (an
+    engine.mechanisms.matching.MatchingMechanism) returns True in every (policy, scenario, seed, month) market of every
+    run executed in iter_005 (calibration, five-arm bisection, central at s_pt 0 and 0.5, five-arm solvency, the eleven
+    comparison arms incl. ai_capability_jump_early, screening, CLAIM-2 deviations, the three strike configurations, the
+    flood coalition, vendor pass-through and myopic arms, ablations, self-test), and generic match() equals the fast
+    path on every audit market.
+  - >-
+    [CLAIM-2] Release blocker (clauses firm_payoff, planner_J): under x_rec with apprenticeship_wage_credit_share > 0,
+    central at junior_wage_productivity_passthrough_share 0.5 with the R-62 forward-looking compliant baseline, for all
+    20 firm size ranks and 64 seeds, over V_pay = every deviation variant (termination-only and flood+termination over
+    Theta_c with clawback_retention_months c, probation-labelled termination PR, affiliate rotation and affiliate poach
+    rotation over Theta_rot, launder, post_zero, debit_gift and the pure flood FL; unit = deviant, plus affiliate for
+    rotation, launder and affiliate poach rotation; payoff with terminal value): firm_payoff = (1) the median over seeds
+    of the unit's payoff change is <= 0 for EVERY (rank, variant) and < 0 for every (rank, variant) that fires in a
+    majority of seeds, AND (2) the mean over seeds of the placebo-differenced change (unit change minus the median
+    change of the firms outside the deviant's corporate pair) is <= 0 for EVERY (rank, variant), AND (3) for every rank
+    the p90 over seeds of the max over V_pay of the placebo-differenced change is <= the same p90 for the null
+    same-size-tier bystander unit (size rank r + 2, r - 2 at ranks 18 and 19, with its partner for group kinds);
+    planner_J = with J at over_bandwidth_dilution_shadow_cost_multiplier 2.0, the median dJ of every non-flood variant
+    is <= 0 at involuntary_termination_scarring_months 6 and 3, the median J(flood+termination) - J(pure flood) of every
+    trigger is <= 0 at ITS 6 and 3, and the pure flood's median dJ is <= 0 at every rank (every term also reported at
+    multiplier 1.0). Zero thresholds, no epsilon (clawback_retention_months, apprenticeship_wage_credit_share by key).
+  - >-
+    [CLAIM-3] Release blocker (clauses pipeline_t60, J_ci): with J at multiplier 2.0, pool_exit_to_adjacent_occupation_
+    rate_monthly 0.02 and pool_exit_partial_scarring_share 0.5, in central at junior_wage_productivity_passthrough_share
+    0 AND 0.5 AND in strategic_poacher (strategic_poacher_firm_share 0.2), median pipeline_ratio_t60(x_rec) >= 1.0 and
+    the 90 percent empirical paired CI (engine.solvers.paired_ci) of J(x_rec) - J(SQ) over all 64 seeds has lower bound
+    > 0, AND under junior_hiring_strike_coalition_share from onset_step 6 in each configuration (full_top10 at
+    junior_hiring_strike_intensity 1.0, partial_top5 and partial_top10 at 0.5) and at s_pt 0 and 0.5, either the strike
+    is privately unprofitable (strikers' aggregate median payoff change AND every striker rank's own median payoff
+    change <= 0) or the same pipeline and CI conditions hold with both x_rec and SQ struck;
+    objective_displaced_cohort_scarring_shadow_cost_usd = 11600.
+  - >-
+    Headcount conservation every month and seed: employed juniors + mids + seniors + pool + trainees + cumulative
+    industry exits + cumulative occupational exits = N_W0 + U_init + cumulative entrants; side hires, poaches, affiliate
+    poach moves and R-57 intra-pair reallocations move workers without creating or losing any; relabel requests change
+    no state.
+  - >-
+    Market feasibility and bandwidth: hires at f <= its posting; one job per seeker; every compliant firm (not the
+    deviant, not an R-67 flooder) satisfies J_f,t <= max(floor(span_eff_f,t*S_f,t), J_f before hiring) after S9; an
+    R-57 move never takes the receiver above floor(span_eff*S); span_eff*r <= 80 hours in every firm-month of every arm.
+  - >-
+    Credit eligibility and ledger: every credited hire passes credit_decision E1-E5, E7, E8, E10 (no credit for any hire
+    of a firm-month with forfeit under over_bandwidth_posting_credit_forfeit_rule 1) with s_i > 0; no credited
+    same-enforcement-group rehire within 12 months; no credit above the mentorship cap; relabel credits = 0 over every
+    request while the mutation self-test counts > 0; life_i <= per_worker_lifetime_credit_months; s = 0 gives zero
+    credits; paid credit = s_i*w_J*k_i with k_i fixed at the hire month.
+  - >-
+    Cash settlement scope and anti-laundering (R-60): under termination_debit_settlement_rule 1, for every T, FT, ROT
+    and LAU variant, settled - settled_on_rehire + exempt = terminations (each firm-initiated termination is settled in
+    cash or exempt with a debit, exactly once, and a same-pair rehire within 12 months settles an exempt exit); every
+    APR move is settled (settlements = APR moves); under clawback_vesting_rule 1 the termination-only clawback count
+    equals the termination count for every trigger except PR; clawbacks, terminations and debits are 0 in every
+    compliant run.
+  - >-
+    Affiliate rotation and poach block: no credited side hire or market hire whose last employer is in the hiring
+    firm's enforcement group within 12 months (under corporate_group_debit_scope 2 the ROT PC variant has zero credited
+    side hires); origin fees net to zero across firms plus the fund every month.
+  - >-
+    Net-additionality quota (UNCHANGED): every credited hire meets count >= Q_f,t; under counting rule 1 every counted
+    weight is in [0, 1], over-bandwidth hires count 0 and UH_f,t <= uncredited hires of f in t.
+  - >-
+    Over-bandwidth charge identity (R-54): under over_bandwidth_junior_month_charge_rule 1, sum_f obc_f,t =
+    DIL_MULT*SC*D_t = 2.0*11600*sum_f J_f,t*(1 - lambda_f,t) every month of every run to 1e-6 USD (J_f,t after S9,
+    lambda_f,t from S4); the charge is zero in every run with the rule at 0.
+  - >-
+    Levy burden cap (R-59): in every run with a positive surcharge, max over firm-months of (levy_f,t +
+    Surcharge_f,t)/(W_M*M_f,t + w_Sf*S_f,t) <= total_levy_burden_share_cap = 0.03 (+1e-9); the cap never reduces the
+    levy itself.
+  - >-
+    Fund identity and five-arm solvency: FundBalance = sum_t beta^t (Rev_t - NetOut_t), NetOut_t = credits + tuition -
+    clawbacks - poach fees - settlement charges - intra-group origin fees - over-bandwidth charges, to 1e-6 relative in
+    every run; SQ has tau* = 0 and zero outlay; every tau* in [0, 0.03]; F_p(tau*) >= 0 for every bisected feasible
+    policy with tau* > 0; a non-fallback x_rec has tau* <= 0.027 and 64-seed p10 FundBalance(tau*) >= 0 in central and
+    in each of central_with_erosion, adversarial_stress, ai_capability_jump, vendor_replacement_stress and
+    demand_tail_t36_with_erosion; no levy is collected in an idle month under idle_fund_levy_rebate_rule 1.
+  - >-
+    Shadow cost, dilution and J structure (UNCHANGED): SC = 11600 >= the median entry wage 7500 per month; J(1.0) at
+    SC_low, SC_high, ITS 3 and ps 0.25 by the linear identities equals direct recomputation on seed 0 for SQ and x_rec to
+    1e-9 MUSD; J = J(1.0) - (2.0 - 1)*SC*1e-6*sum_t beta^t D_t to 1e-9 MUSD; wages are transfers; credits, fees,
+    clawbacks, settlement charges, surcharges and over-bandwidth charges never enter Surp_t.
+  - >-
+    Echo-chamber guard (UNCHANGED): junior_task_automation_share_vendor_claim affects only the vendor arms (central and
+    ai_capability_jump bitwise unchanged for a_v in {0.70, 0.90} on seeds 0 and 1); no relabel request or
+    credential-only completion in any central run.
+  - >-
+    Credential neutrality: with gamma_v = 0 the firm score z does not depend on the completed flag.
+  - >-
+    Bounds and rule codes: every sampled value lies inside its world-state range; every lever value lies inside its
+    tunable_levers bounds; clawback_vesting_rule, net_additionality_quota_counting_rule,
+    net_additionality_baseline_demand_index, idle_fund_levy_rebate_rule, termination_debit_settlement_rule,
+    train_or_pay_levy_rule, countercyclical_credit_outlay_cap_rule, affiliate_poach_rotation_rule,
+    over_bandwidth_junior_month_charge_rule, over_bandwidth_posting_credit_forfeit_rule,
+    intra_pair_compliant_reallocation_rule, train_or_pay_pool_availability_waiver_rule and
+    termination_settlement_scope_rule are exactly 0 or 1 and corporate_group_debit_scope is 1 or 2 in every run;
+    settlement_charge_floor_usd in [34800, 69600]; total_levy_burden_share_cap in [0, 0.03] and >= tau*;
+    countercyclical_credit_scale_floor in [0, 1].
+  - >-
+    Determinism and common random numbers: re-running any (policy, scenario, seed, deviation) gives bitwise identical
+    J, unmatched months and firm payoffs (generic-audit runs equal the stored central runs; one x_rec re-run).
+  - >-
+    Pre-AI calibration (UNCHANGED): SQ with Delta_t = 1, pool exit 0.02 and the calibrated delta_ms keeps the median over
+    64 seeds of MS60/MS0 within [0.98, 1.02] and of J60/J0 within [0.90, 1.10].
+sweep_grid:
+  seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29,
+    30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58,
+    59, 60, 61, 62, 63]
+  steps: 60
+world_state_sha256: 88f9182ab544ac18b8b45e793224d6673832bfceb764476c2889cbab70367ac5
+lever_grid:
+  apprenticeship_wage_credit_share: [0.0, 0.25, 0.35, 0.45, 0.5]
+  senior_mentorship_ratio_cap: [1.0]
+  clawback_retention_months: [0.0, 24.0]
+  voucher_retraining_months: [0.0, 12.0]
+  net_additionality_baseline_months: [0.0, 12.0]
+  per_worker_lifetime_credit_months: [6.0, 12.0]
+  over_bandwidth_credit_share: [0.0]
+  training_levy_rate: [0.0, 0.03]
+  clawback_vesting_rule: [0.0, 1.0]
+  net_additionality_quota_counting_rule: [0.0, 1.0]
+  net_additionality_baseline_demand_index: [0.0, 1.0]
+  idle_fund_levy_rebate_rule: [0.0, 1.0]
+  corporate_group_debit_scope: [1.0, 2.0]
+  poach_training_compensation_share: [0.0, 0.5, 1.0]
+  termination_debit_settlement_rule: [0.0, 1.0]
+  train_or_pay_levy_rule: [0.0, 1.0]
+  train_or_pay_surcharge_months: [0.0, 6.0, 12.0, 24.0]
+  train_or_pay_target_share: [0.0, 0.5, 0.75]
+  countercyclical_credit_outlay_cap_rule: [0.0, 1.0]
+  affiliate_poach_rotation_rule: [0.0, 1.0]
+  over_bandwidth_junior_month_charge_rule: [0.0, 1.0]
+  over_bandwidth_posting_credit_forfeit_rule: [0.0, 1.0]
+  intra_pair_compliant_reallocation_rule: [0.0, 1.0]
+  train_or_pay_pool_availability_waiver_rule: [0.0, 1.0]
+  termination_settlement_scope_rule: [0.0, 1.0]
+  settlement_charge_floor_usd: [34800.0, 69600.0]
+  total_levy_burden_share_cap: [0.03]
+  countercyclical_credit_scale_floor: [0.0, 0.8]
+scenarios:
+  - name: central
+    description: >-
+      Measured demand shift Delta_t = 1 + early_career_ai_exposed_employment_change (seed draw in [-0.16, -0.10]); flat
+      junior wages (s_pt 0); pool exit 0.02 with partial scarring 0.5; R-62 forward-looking posting. Frontier,
+      recommendation and the s_pt 0 half of central CLAIM-3; at s_pt 0.5 it is the B.11 deviation condition; with
+      erosion it is the central_with_erosion tau* arm.
+    overrides:
+      demand_shift_rule: measured_constant
+      use_vendor_claim: false
+      junior_wage_productivity_passthrough_share: 0.0
+      involuntary_termination_scarring_months: 6
+      over_bandwidth_dilution_shadow_cost_multiplier: 2.0
+      pool_exit_to_adjacent_occupation_rate_monthly: 0.02
+      pool_exit_partial_scarring_share: 0.5
+      strategic_poacher_firm_share: 0.0
+      junior_hiring_strike_coalition_share: 0.0
+      posting_rule_prices_settlement_and_surcharge: 1
+  - name: central_no_exit
+    description: Central with no pool exit (iter_002-comparable counterfactual); diagnostic only ([EXIT-SENSITIVITY]).
+    overrides:
+      demand_shift_rule: measured_constant
+      use_vendor_claim: false
+      pool_exit_to_adjacent_occupation_rate_monthly: 0.0
+  - name: rate_cycle
+    description: >-
+      Counter-hypothesis that rates, not AI, drove the junior slump: the measured shift recovers linearly to zero over 24
+      months.
+    overrides:
+      demand_shift_rule: linear_recovery
+      recovery_months: 24
+      use_vendor_claim: false
+      pool_exit_to_adjacent_occupation_rate_monthly: 0.02
+  - name: bandwidth_slack
+    description: >-
+      Counter-hypothesis that senior bandwidth does not bind: senior_review_hours_per_junior_month 15 and
+      mentoring_span_juniors_per_senior 4.
+    overrides:
+      demand_shift_rule: measured_constant
+      senior_review_hours_per_junior_month: 15.0
+      mentoring_span_juniors_per_senior: 4.0
+      use_vendor_claim: false
+      pool_exit_to_adjacent_occupation_rate_monthly: 0.02
+  - name: vendor_replacement_stress
+    description: >-
+      Biased vendor claim as a stress arm only: Delta_t = 1 - junior_task_automation_share_vendor_claim; s_pt 0. One of
+      the five tau* arms (R-65).
+    overrides:
+      demand_shift_rule: vendor_claim_constant
+      use_vendor_claim: true
+      pool_exit_to_adjacent_occupation_rate_monthly: 0.02
+  - name: ai_capability_jump
+    description: >-
+      early_career_ai_exposed_employment_change x2.0 and senior_review_hours_per_junior_month x1.5 from onset_step 24.
+      One of the five tau* arms.
+    overrides:
+      demand_shift_rule: measured_jump
+      early_career_ai_exposed_employment_change_multiplier: 2.0
+      senior_review_hours_per_junior_month_multiplier: 1.5
+      onset_step: 24
+      use_vendor_claim: false
+      pool_exit_to_adjacent_occupation_rate_monthly: 0.02
+  - name: demand_tail_t36
+    description: >-
+      Late demand tail: early_career_ai_exposed_employment_change x3.0 from onset_step 36. With
+      training_levy_base_erosion_share 0.25 from t = 12 it is the demand_tail_t36_with_erosion tau* arm (R-65).
+    overrides:
+      demand_shift_rule: measured_jump
+      early_career_ai_exposed_employment_change_multiplier: 3.0
+      onset_step: 36
+      use_vendor_claim: false
+      pool_exit_to_adjacent_occupation_rate_monthly: 0.02
+  - name: adversarial_stress
+    description: >-
+      Gaming and incidence stress: relabel harness 0.1, voucher credential inflation 0.5, levy base erosion 0.25 from
+      t = 12, poaching 0.35 per year from t = 12, quantal scale x2, s_pt 0.5. One of the five tau* arms.
+    overrides:
+      demand_shift_rule: measured_constant
+      use_vendor_claim: false
+      mid_level_apprentice_reclassification_share: 0.1
+      relabel_onset_step: 0
+      voucher_credential_inflation_share: 0.5
+      training_levy_base_erosion_share: 0.25
+      levy_erosion_onset_step: 12
+      trained_junior_poaching_rate_annual: 0.35
+      poaching_onset_step: 12
+      quantal_response_scale_zeta_multiplier: 2.0
+      junior_wage_productivity_passthrough_share: 0.5
+      pool_exit_to_adjacent_occupation_rate_monthly: 0.02
+  - name: strategic_poacher
+    description: >-
+      strategic_poacher_firm_share 0.2: 4 firms post no vacancies and poach trained juniors (third CLAIM-3 condition and
+      screen pre-check).
+    overrides:
+      demand_shift_rule: measured_constant
+      use_vendor_claim: false
+      strategic_poacher_firm_share: 0.2
+      pool_exit_to_adjacent_occupation_rate_monthly: 0.02
+      pool_exit_partial_scarring_share: 0.5
+  - name: pool_exit_high
+    description: Pool exit at the range max 0.12 with partial scarring 0.25 ([EXIT-SENSITIVITY]).
+    overrides:
+      demand_shift_rule: measured_constant
+      use_vendor_claim: false
+      pool_exit_to_adjacent_occupation_rate_monthly: 0.12
+      pool_exit_partial_scarring_share: 0.25
+  - name: ai_capability_jump_early
+    description: >-
+      R-69: an earlier and larger capability jump than ai_capability_jump: early_career_ai_exposed_employment_change
+      x3.0 and senior_review_hours_per_junior_month x1.5 from onset_step 12; the hard invariant's bounds are unchanged.
+      Comparison set, 64 seeds, reported ([ARM], [STRESS]); not in the tau* set.
+    overrides:
+      demand_shift_rule: measured_jump
+      early_career_ai_exposed_employment_change_multiplier: 3.0
+      senior_review_hours_per_junior_month_multiplier: 1.5
+      onset_step: 12
+      use_vendor_claim: false
+      pool_exit_to_adjacent_occupation_rate_monthly: 0.02
+  - name: central_spt05
+    description: >-
+      Central with junior_wage_productivity_passthrough_share 0.5 (firms post with the pass-through wage); the second
+      half of the central CLAIM-3 condition and a reported frontier.
+    overrides:
+      demand_shift_rule: measured_constant
+      use_vendor_claim: false
+      junior_wage_productivity_passthrough_share: 0.5
+      pool_exit_to_adjacent_occupation_rate_monthly: 0.02
+      pool_exit_partial_scarring_share: 0.5
+  - name: coalition_strike
+    description: >-
+      R-48/R-66: from onset_step 6 the coalition withholds floor(junior_hiring_strike_intensity*V) of its compliant
+      vacancies; configurations full_top10 (10 largest firms by S_f0, intensity 1.0), partial_top5 (5 largest, 0.5) and
+      partial_top10 (10 largest, 0.5); run for x_rec and SQ at s_pt 0 and 0.5 against the unstruck run (03 entries at
+      s_pt 0.5 as <id>@coalition_strike_<configuration>). Gate inside CLAIM-3 (B.11).
+    overrides:
+      demand_shift_rule: measured_constant
+      use_vendor_claim: false
+      junior_wage_productivity_passthrough_share: 0.5
+      junior_hiring_strike_coalition_share: 0.5
+      junior_hiring_strike_intensity: 0.5
+      strike_onset_step: 6
+      strike_configurations: "full_top10=10x1.0,partial_top5=5x0.5,partial_top10=10x0.5"
+      pool_exit_to_adjacent_occupation_rate_monthly: 0.02
+      pool_exit_partial_scarring_share: 0.5
+  - name: vendor_replacement_stress_passthrough
+    description: >-
+      R-64: vendor_replacement_stress at junior_wage_productivity_passthrough_share 0.5; x_rec and SQ, 64 seeds; median
+      pipeline, p10, share of seeds below 1.0, fund p10 and the CI vs SQ reported beside CLAIM-3, not gated.
+    overrides:
+      demand_shift_rule: vendor_claim_constant
+      use_vendor_claim: true
+      junior_wage_productivity_passthrough_share: 0.5
+      pool_exit_to_adjacent_occupation_rate_monthly: 0.02
+  - name: vendor_replacement_stress_passthrough_erosion
+    description: >-
+      R-64: the vendor pass-through arm with training_levy_base_erosion_share 0.25 from t = 12; reported beside CLAIM-3,
+      not gated.
+    overrides:
+      demand_shift_rule: vendor_claim_constant
+      use_vendor_claim: true
+      junior_wage_productivity_passthrough_share: 0.5
+      training_levy_base_erosion_share: 0.25
+      levy_erosion_onset_step: 12
+      pool_exit_to_adjacent_occupation_rate_monthly: 0.02
+  - name: myopic_posting
+    description: >-
+      R-62 sensitivity: central (s_pt 0) with the iter_004 myopic posting rule (no terminal pipeline value, no expected
+      settlement, no surcharge avoidance); x_rec and SQ, 64 seeds ([POSTING-RULE]).
+    overrides:
+      demand_shift_rule: measured_constant
+      use_vendor_claim: false
+      junior_wage_productivity_passthrough_share: 0.0
+      posting_rule_prices_settlement_and_surcharge: 0
+      pool_exit_to_adjacent_occupation_rate_monthly: 0.02
+  - name: flood_coalition
+    description: >-
+      R-67: central at s_pt 0.5; the 5 smallest firms by S_f0 (over_bandwidth_flood_coalition_share 0.25) flood with
+      the FL rule from t = 0 simultaneously under x_rec; largest per-flooder-rank median dPayoff, flooders' aggregate
+      and median dJ vs x_rec central s_pt 0.5 reported, not gated.
+    overrides:
+      demand_shift_rule: measured_constant
+      use_vendor_claim: false
+      junior_wage_productivity_passthrough_share: 0.5
+      over_bandwidth_flood_coalition_share: 0.25
+      flood_firms: 5
+      flood_onset_step: 0
+      pool_exit_to_adjacent_occupation_rate_monthly: 0.02
+      pool_exit_partial_scarring_share: 0.5
+shock_integration:
+  - parameter: over_bandwidth_junior_month_charge_rule
+    encoding: >-
+      INTEGRATED (R-54; B.7, B.4 S10, B.12): lever, code 1 in H5. obc_f,t = DIL_MULT*SC*J_f,t*(1 - lambda_f,t) with
+      DIL_MULT = 2.0 fixed as a policy price and SC = objective_displaced_cohort_scarring_shadow_cost_usd 11600, J after
+      S9 hiring and lambda from S4: exactly the firm's share of the planner's dilution term, so sum_f obc_f,t =
+      DIL_MULT*SC*D_t every month (invariant). Paid to the fund as a negative net outlay (no MCPF), subtracted in Pi_f.
+      Ablation REF with code 0 in P; [OVER-BANDWIDTH] FL dPayoff under (charge, forfeit) in all four code pairs.
+    exploit_countered: >-
+      Over-bandwidth business-stealing flood (FL) that was profitable at the median for ranks 14-19 because the
+      dilution externality was charged in J but not in Pi_f.
+  - parameter: pure_flood_firm_payoff_variant_rule
+    encoding: >-
+      INTEGRATED (R-56; B.11, B.14; gate construction, not a lever): FL (and the new T PR) are in V_pay; firm_payoff
+      needs three clauses over every (rank, variant) of 20 ranks x V_pay x 64 seeds: (1) raw median_seed dPi <= 0, and
+      < 0 where the variant fires in a majority of seeds, with bootstrap P(median > 0) (400 draws) and the largest
+      firing median reported; (2) placebo-differenced mean_seed dPi_adj <= 0 with per-(rank, variant) p90 reported;
+      (3) per rank p90_seed(max_v dPi_adj) <= p90_seed(max_v dPi_adj_null) for the same-size-tier null bystander unit
+      (rank r + 2, r - 2 at ranks 18 and 19). planner_J unchanged. Stricter than iter_004; no yaml loosening.
+    exploit_countered: >-
+      A profitable pure flood that iter_004 gated only through planner_J (FL was outside V_pay), and a placebo p90 gate
+      that a skewed bystander distribution could fail or pass by noise.
+  - parameter: over_bandwidth_posting_credit_forfeit_rule
+    encoding: >-
+      INTEGRATED (R-55; B.4 S7, S9): lever, code 1 in H5. forfeit_f,t = (V_f,t > A_f,t), A_f,t = max(0,
+      floor(span_eff_f,t*S_f,t) - J_f,t) on the final posting; credit_decision returns E10 for every hire of f in t.
+      over_bandwidth_credit_share = 0 in every policy, so (forfeit, share) pairs (0, 0) and (1, 0) are evaluated.
+      Ablation REF with code 0.
+    exploit_countered: >-
+      Credit-cap-slack flood that captured 3.5-4.5 extra credited hires by posting above remaining bandwidth.
+  - parameter: intra_pair_compliant_reallocation_rule
+    encoding: >-
+      INTEGRATED (R-57; B.4 S3b): lever, code 1 in H5. Zero-charge moves within each corporate pair (ranks 2k, 2k+1, both
+      directions) of juniors not paid a credit this month and never moved by the rule (ended credit spells first, then,
+      if the sender is over bandwidth, other non-paying juniors up to its excess; experience descending) into a partner
+      with spare bandwidth floor(span_eff*S_g) - J_g > 0 that is not in trailing train-or-pay shortfall [PILOT]; spell
+      reset as R-52. Ablation REF with code 0; [INTRA-PAIR] APR PC group dPayoff under codes 1 and 0.
+    exploit_countered: >-
+      APR PC raised J (dJ +0.094 at rank 8) only because the compliant baseline forwent the zero-cost intra-pair
+      reallocation; the deviation was measured against a misallocated baseline.
+  - parameter: vendor_replacement_stress_passthrough_arm
+    encoding: >-
+      INTEGRATED (R-64; B.3, B.14): arms vendor_replacement_stress_passthrough (s_pt 0.5) and
+      vendor_replacement_stress_passthrough_erosion (plus training_levy_base_erosion_share 0.25 from t = 12), x_rec and
+      SQ, 64 seeds; [VENDOR-PASSTHROUGH] reports median pipeline, p10, share of seeds below 1.0, fund p10 and the CI vs
+      SQ beside CLAIM-3, not gated. Per the owner's R-65 the tau* set uses vendor_replacement_stress (s_pt 0), not this
+      arm, so the red team's request to add it to the min-arm set is reported, not adopted.
+    exploit_countered: >-
+      A CLAIM-3 pass that hides a pipeline median near 1.0 (0.982 with erosion, 45-59 percent of seeds below 1.0) when
+      firms pass productivity to wages under the vendor-claim demand shock.
+  - parameter: tau_star_stress_arm_set
+    encoding: >-
+      INTEGRATED (R-65; B.10, B.13): F_p(tau) = min of the 16-seed p10 fund balance over {central_with_erosion,
+      adversarial_stress, ai_capability_jump, vendor_replacement_stress, demand_tail_t36_with_erosion}; bracket [0, 0.03]
+      never widened, interior-midpoint bisection, tol 1e-3; Feas_pre needs the 64-seed p10 >= 0 in all five arms.
+    exploit_countered: >-
+      x_rec sat at the 0.03 bound and was insolvent at p10 in vendor_replacement_stress (-2.87 to -4.76 MUSD) and in
+      demand_tail_t36 with erosion (-0.62 MUSD), arms outside the iter_004 three-arm set.
+  - parameter: levy_headroom_share
+    encoding: >-
+      INTEGRATED (R-65; B.1, B.10, B.13): TAU_HEADROOM = 0.9 (uncertain-prior median, never sampled); tau_feasible(p) = 1
+      iff tau* <= 0.9*0.03 = 0.027; only such policies enter Feas_pre; [SOLVENCY] prints the headroom verdict.
+    exploit_countered: >-
+      A recommendation whose solvency rests on the levy bound itself, leaving kappa rationing as the only response to a
+      fiscal shock.
+  - parameter: countercyclical_credit_scale_floor
+    encoding: >-
+      INTEGRATED (R-63; B.4 S0, B.7): lever 0.8 in H5. kappa_t = max(floor, min(1, (trailing revenue + max(0, cash))/
+      trailing gross outlay)) under countercyclical_credit_outlay_cap_rule 1; a credited hire keeps the kappa of its
+      hire month for its whole spell (grandfathered); the posting belief uses s*kappa_t. Ablation REF with floor 0
+      (= iter_004); [COUNTERCYCLICAL] floor 0.8 vs 0 in ai_capability_jump, vendor_replacement_stress, demand_tail_t36.
+    exploit_countered: >-
+      The iter_004 cap that made a policy solvent at tau* = 0 by paying almost no credit (23-36 MUSD J loss, 35 fewer
+      credited hires in the vendor pass-through arm) and cut committed credits mid-spell.
+  - parameter: train_or_pay_surcharge_months
+    encoding: >-
+      INTEGRATED (R-70; B.12): reference 6.0 (the Gate 1.5 precedent line) in H5; 12.0 is a REF ablation; X4 carries the
+      iter_004 24.0; lever_grid {0, 6, 12, 24}. Feas_pre ties prefer <= 6 months.
+    exploit_countered: >-
+      A 24-month surcharge that fined compliant firms 1.17 MUSD with zero hiring response while the strike stayed
+      unprofitable without it.
+  - parameter: train_or_pay_pool_availability_waiver_rule
+    encoding: >-
+      INTEGRATED (R-58; B.7): lever, code 1 in H5. waived_f,t = (pool empty at the market's open) OR (V_f,t > 0 AND
+      market hires < V_f,t); T12 = train_or_pay_target_share*sum_{m=t-11}^{t} b*_f,m*(1 - waived_f,m). Ablation REF with
+      code 0; [TRAIN-OR-PAY] compliant surcharge with and without the waiver, also in the zero-unmatched seeds.
+    exploit_countered: >-
+      Surcharge charged to compliant firms in months with no one to hire (37 of 64 central seeds with zero unmatched
+      junior-months still paid it).
+  - parameter: total_levy_burden_share_cap
+    encoding: >-
+      INTEGRATED (R-59; B.7): lever 0.03 in every policy. Surcharge_f,t = min(uncapped, max(0, 0.03*Base_f,t -
+      levy_f,t)), Base = W_M*M + w_Sf*S (pre-erosion); trims the surcharge only, never the levy; per firm-month.
+      Invariant: (levy + surcharge)/base <= 0.03; [TRAIN-OR-PAY] reports cap-binding firm-months.
+    exploit_countered: >-
+      Aggregate levy-plus-surcharge burden 0.0318 of the base under the iter_004 x_rec, above the training_levy_rate
+      bound.
+  - parameter: termination_settlement_scope_rule
+    encoding: >-
+      INTEGRATED (R-60; B.4 S2, S3, S9, B.7): lever, code 1 in H5. Cash only for firm-initiated terminations of credited
+      juniors with T_PROB = 6 <= tenure < clawback_retention_months; exempt terminations (uncredited, probation, past the
+      window) create a credit debit; exogenous quits to an affiliate are exempt with no debit; [PILOT] anti-laundering:
+      a same-pair rehire within 12 months of an exempt exit settles it in cash; APR moves always settled. New payoff
+      variant T PR. Ablation REF with code 0; [SETTLEMENT-SCOPE] LAU and T PC under codes 1 and 0.
+    exploit_countered: >-
+      Over-broad settlement that charged compliant runs 0.2088 MUSD median with zero terminations (exogenous affiliate
+      quits), deterring hiring without deterring churn.
+  - parameter: settlement_charge_floor_usd
+    encoding: >-
+      INTEGRATED (R-61; B.7, B.12): SettleCharge = max(s*w_J*db, settlement_charge_floor_usd); 69,600 in H5, 34,800
+      (ITS_check 3 x SC) as a REF ablation and in [SETTLEMENT-SCOPE] (x_rec, 64 central s_pt 0.5 seeds: J, hires,
+      credited hires). Bounds tied to SC = 11600 (audit CAVEAT).
+    exploit_countered: >-
+      An always-binding 69,600 USD floor acting as a hiring deterrent whose size was never tested.
+  - parameter: posting_rule_prices_settlement_and_surcharge
+    encoding: >-
+      INTEGRATED (R-62; B.5; behaviour, not a lever): value 1 is the reference rule in every run: NPV adds the terminal
+      pipeline value beta^(24+rem)*surv_24*(MU-1)*W_M*A60, subtracts the expected settlement charge at h_m = 1 -
+      (1 - 0.1)^(1/12) by scope rule, adds the avoided surcharge sur_marg*sum_{k<12} beta^k; arm myopic_posting (value
+      0) is the reported sensitivity ([POSTING-RULE]: J, pipeline, hires, credited hires, unmatched).
+    exploit_countered: >-
+      A myopic baseline that is not a best response to the Pi_f judging deviations, hiding the deterrence of
+      settlement and surcharge and overstating strike and flood gains.
+  - parameter: junior_hiring_strike_intensity
+    encoding: >-
+      INTEGRATED (R-66; B.3 coalition_strike, B.11, CLAIM-3): configurations full_top10 (1.0), partial_top5 and
+      partial_top10 (0.5), onset_step 6; a striker posts floor((1 - intensity)*V_f,t). Each (configuration, s_pt in
+      {0, 0.5}) must be privately unprofitable (aggregate and largest per-striker-rank median dPi <= 0) or keep pipeline
+      median >= 1.0 with CI lower bound of J(x_rec) - J(SQ), both struck, > 0.
+    exploit_countered: >-
+      Partial strikes by 5 or 10 large firms that stay below the all-or-nothing profitability test while pushing the
+      pipeline below 1.0.
+  - parameter: over_bandwidth_flood_coalition_share
+    encoding: >-
+      INTEGRATED (R-67; B.3 flood_coalition, B.11): the 5 smallest firms by S_f0 flood with the FL rule from t = 0 under
+      x_rec at s_pt 0.5; [FLOOD-COALITION] reports the largest per-flooder-rank median dPi, the aggregate and median dJ;
+      not gated.
+    exploit_countered: >-
+      Whether the unilateral flood gain (+0.06 to +0.30 MUSD median) survives competition between simultaneous flooders
+      and what it costs J.
+  - parameter: early_career_ai_exposed_employment_change
+    encoding: >-
+      INTEGRATED (R-69; B.3 ai_capability_jump_early): Delta_t = 1 + 3.0*dE and senior review hours x1.5 from
+      onset_step 12; the hard invariant's bounds are unchanged (dE still drawn in [-0.16, -0.10]); comparison set,
+      64 seeds, [ARM]/[STRESS]; not a tunable lever.
+    exploit_countered: >-
+      Solvency and pipeline results that hold only because the capability jump comes late (t = 24) and at x2.0; with
+      erosion x_rec's fund p10 was already +0.015 MUSD at the x2.0 jump.
