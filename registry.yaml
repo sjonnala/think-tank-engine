@@ -40,10 +40,12 @@ domains:
     status: active
     archetype: matching
     path: domains/ai_labor_reallocation
-    latest_iter: iter_002
+    latest_iter: iter_003
     latest_iter_status: unsealed_diagnostic
     last_sealed_iter: null
     notes: >-
-      iter_001 and iter_002 are unsealed diagnostics (audit notes, no acknowledged claims): iter_001 fails CLAIM-3
-      (every credited policy insolvent at the 3% levy cap); iter_002 passes CLAIM-1 and CLAIM-3 but fails CLAIM-2
-      (firing at exactly the clawback month, plus flooding). See reports/ai_labor_reallocation_diagnostic.md.
+      iter_001, iter_002 and iter_003 are unsealed diagnostics (no acknowledged claims). iter_001 fails CLAIM-3;
+      iter_002 fails CLAIM-2 (firing at exactly the clawback month, plus flooding). iter_003 integrates all 11 iter_002
+      shocks and passes CLAIM-1 and CLAIM-3 (central and strategic poachers, with pool exit 0.02) but fails CLAIM-2: the
+      scaled termination debit works as a hiring freeze, so post-credit terminations and affiliate rotation still pay
+      after full clawback. See reports/ai_labor_reallocation_iter_003.md.
