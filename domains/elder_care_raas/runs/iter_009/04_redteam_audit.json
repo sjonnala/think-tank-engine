@@ -1,0 +1,169 @@
+{
+  "run_id": "iter_009",
+  "target_policy_id": "V0_tau0.0135063_F30_I1_cf7_sc1_k1_L0_cap2_sb0_rm0_rg1_moe0_s0.010495",
+  "vulnerabilities": [
+    {
+      "type": "rent_seeking",
+      "actor": "State Medicaid payer (legislature/budget office), with the estate-surcharge ring-fence as the conduit",
+      "mechanism": "Index-backfill raid that the new K3s gate certifies as funded. For an I_idx = 1 member the fund's index supplement (r_mcd_t - r_base_t)*AGM rises one for one when the payer cuts r_base_t (E.4), so a base cut without suspension costs the payer no access. Under the target M26 the cut also switches on the contingent surcharge (e_t = 1 iff M_rcut_t < 1, E.6), and the ring-fence pays SupCut_t = pr_t*cov_t*AGM_tot_t, the cut's backfill, out of estate revenue. The estate earmark therefore becomes a dollar-for-dollar state budget subsidy, and K3s (p25 FA >= 1) passes because the surcharge pays for it. The MoE lever (E.5) conditions only the credit's cut part (gcut_t), which is about 0 while the index covers the cut, so it cannot touch this channel. The menu stops at 0.7, but nothing in the mechanism stops the payer there.",
+      "severity": "critical",
+      "evidence": "[INDEX BACKFILL F30_I1_cf7_sc1_k1_rg1_F] TR_idx 0.994/0.997/0.998 in SC_MCD_CUT/CUT20/CUT30. [K3s F30_I1_cf7_sc1_k1_rg1_F] in SC_MCD_CUT30: RevS 40.854, SupCut 12.900, RG 0.066 USD/hh-month, so the credit's own liability is about 0.5% of what the surcharge funds. [PAYER BR ..._rg1_F]: BR = SC_MCD_CUT30 for lambda' in [2.01, 80.99]; SC_CENTRAL only above lambda' 80.99. Red-team probes (16 seeds 101..116, paired with M26 in SC_CENTRAL; a = MB36 change in USD/hh-month, b = acc36 points lost): a cut without suspension at M_rcut 0.7 gives a -14.67 (matches 03's all-16 value), b 0.00, p25 FA 1.421. Off-menu 0.6 gives a -19.04, b 0.00, median access 0.9438 (unchanged), p25 FA 1.317 (K3s still PASS). Off-menu 0.5 gives a -22.45, b 0.00, p25 FA 1.196 (K3s still PASS).",
+      "proposed_countermeasure": "Extend maintenance-of-effort to the index supplement: compute it against the pre-cut reference base (supplement_t = max(0, r_idx_t - rbu_t)), or cap cov_t at TRcap*cut_t, so a base cut is not backfilled by the fund one for one. Restrict the ring-fence draw U_t to RG_t only, never SupCut_t. Add a payer-transfer gate on every member with I_idx = 1: fund-paid share of the payer's base saving <= 0.50 at every menu option."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "Planner (gate design) / fund administrator",
+      "mechanism": "K3s measures the wrong liability and is scoped by label. The RG1 members' K3s failures are driven by the index supplement backfilling the cut, not by the credit: RG is about 0.06 USD/hh-month. The rg = 0 twins carry the same unfunded backfill (identical p25 FA) but pass K3s 'by scope' because they have no credit. Twins can therefore enter Feas with an unfunded cut liability once K4 moves. In addition, FA is a ratio of cumulative revenue to cumulative outlay over t = 24..143, so surcharge revenue that piles up idle in the ring-fence (it pays only RG and SupCut and never relieves the general account) counts toward K3s. The surcharge is sized to a ratio, not to a liability.",
+      "severity": "high",
+      "evidence": "[K3s REFERENCE F30_I1_cf7_sc1_k1] min p25 FA A 0.677 / B 0.917 (SC_MCD_CUT30), deciding nothing. [K3s F30_I1_cf7_sc1_k1_rg1] (M21) FAIL A 0.675 / B 0.912 in the same scenario, with RG 0.055 USD/hh-month. [K3s ..._rg1_F] (M26): RF at t = 143 is 6,221,424 USD (max 6,409,467 USD); RevS 40.854 against U-eligible RG + SupCut of about 12.97 USD/hh-month. Probe: 10/16 seeds still draw backstop G > 0 (median 0.338 USD/hh-month, equal to M07 in SC_CENTRAL, i.e. launch-period draws the idle RF never repays). E.7: 'For rg = 0 members ACT9 activates no credit, so K3s holds by its scope'.",
+      "proposed_countermeasure": "Apply K3s to every member that has any fund-borne cut backfill (I_idx = 1 or rg = 1). Size s against the backfill liability (RG + SupCut over episode months) rather than total FA. Release the idle RF to the general account at episode end, or count only RevS actually used (U_t)."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "Top-decile estate holders (gifts, trusts, domicile change), triggered by the visible payer cut",
+      "mechanism": "CH16's own mechanism is never tested together with an episode. ACT9 scenarios use the central avoidance prior (eps_av in [0, 0.5], h_dom in [0, 0.002]). SC_AVOID (eps 0.9, h_dom 0.002) has no payer cut, so the surcharge never activates there and the second clause of the CH16 falsifier is untestable (E.15). If avoidance rises with the visible activation of the levy, the K3s pass of every RV9 member disappears. M30's combined levy 0.0332 also lies above the revenue-maximising levy 0.05/(2*0.9) = 0.0278 at eps 0.9, so part of its surcharge lowers revenue.",
+      "severity": "high",
+      "evidence": "Red-team probe, SC_MCD_CUT30 with eps_av_shock 0.9, avoid_onset 36, h_dom 0.002 (16 seeds): M26 p25 FA 1.421 -> 0.874 (K3s FAIL), median RevS 40.85 -> 22.86 USD/hh-month, top-wealth exits in episode months 17.0 -> 39.5. M30 (s* 0.0195) p25 FA 1.756 plain -> 0.907; unfunded anchors M21 0.694 and M23 0.711. [SURCHARGE BISECTION] already shows the plain-prior exit response: M26 17.0 vs 6.5 for y^g; M30 22.0 vs 8.0.",
+      "proposed_countermeasure": "Add SC_AVOID_CUT30 (and SC_AVOID_IDX_SUSPEND36_CUT30) to ACT9 and to the Tier S bisection. Cap tau + s at the revenue-maximising levy under the stress elasticity, not at 0.05. Fund the liability with a reserve prefunded before the first episode (the instrument E.6 rejected), which anticipatory avoidance cannot dodge."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "State Medicaid payer (choice set) / spec menu design",
+      "mechanism": "Menu truncation hides an unbounded best response. 32/36 CLAIM-49 pairs are menu-truncated at M_rcut 0.7. The [MENU-TRUNCATED] check tests only SC_IDX_SUSPEND36_CUT40 (0.6 with suspension). For I_idx = 1 members the dominant deviation is a deeper cut without suspension (b = 0, so strictly cheaper at every lambda'). That deviation is never checked, so the truncation flag reads 'none' at high lambda' while the true BR runs below the menu floor. BR_ext also picks the off-menu hour cut SC_AUTH_CUT at low lambda' for M21 and M26 (CH17): the credit does not activate there and K3s does not see it. Every 'funded' statement is conditional on a cut depth the payer has no reason to respect.",
+      "severity": "high",
+      "evidence": "[PAYER BR F30_I1_cf7_sc1_k1_rg1_F]: [MENU-TRUNCATED] at every lambda', 'SC_IDX_SUSPEND36_CUT40 cheaper at [0.0..1.0]' only; BR_ext 0 = SC_AUTH_CUT. [CLAIM-49] FAIL, 32/36 pairs truncated. Probes in vulnerability 1: 0.6/none and 0.5/none save 19.04 and 22.45 USD/hh-month at b = 0.00. [CUT-DEPTH CLIFF ..._rg1_F] at 0.6 with suspension: access 0.8597, access_sd0 0.5822 (K1s and K8c cliff at [0.7, 0.6]).",
+      "proposed_countermeasure": "Extend Omega to M_rcut in {0.6, 0.5} with onset none/60/36, plus authorization cuts {0.95, 0.85} combined with rate cuts. Evaluate K3s, K1s and K8c over the extended menu, or at the enumerated BR. Report the BR as menu-bound and decide nothing on it while it sits at the menu floor."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "State Medicaid payer facing the MoE (transfer-ratio cap) rule; harm lands on agency-only Medicaid households",
+      "mechanism": "The MoE proxy (TR_mech <= 0.50) is met exactly while its goal (deterring cuts) fails. Under moe = 1 the payer's choice never moves (M_rcut 0.7 in every pair). The withheld half of the credit's cut part comes out of delivered care, not out of the payer's saving. With the index channel the payer keeps cutting without suspension at no access cost, and at low lambda' it still suspends and cuts. So the MoE converts a fiscal deterrent into an access loss for households at the payer's actual choice.",
+      "severity": "high",
+      "evidence": "[CLAIM-50] FAIL: M_rcut(BR(y^M)) 0.7 vs BR(y^F) 0.7 in every listed pair. [MOE F30_I1_cf7_sc1_k1_rg1_M]: TR_mech 0.500 in SC_IDX_SUSPEND36_CUT/CUT20, TR_state (f 0.65) 1.429. [PAYER BR ..._rg1_M] at lambda' 0: BR SC_IDX_SUSPEND36_CUT30 with access 0.7846, access_sd0 0.3780, against M26 at its lambda' 0 BR: 0.9266/0.8316. [CUT-DEPTH CLIFF ..._rg1_M]: K1s cliff A [0.8, 0.7] vs M26 [0.7, 0.6]; K8c cliff A [0.9, 0.8].",
+      "proposed_countermeasure": "Replace the per-hour withholding with a payer-facing MoE: a clawback or matching penalty billed to the state (cost share on the base saving, or suspension of the earmark's state-relief items) while access stays protected. Apply it to the index supplement too (vulnerability 1). Test it with CLAIM-50 clause (iii) at the enumerated BR on the extended menu."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "Planner (K4 seed-count gate) / aide labour market in low initial-supply draws",
+      "mechanism": "K4 is a binary per-seed threshold (O1_alive ratio <= 0.95), and the release blocker CLAIM-47 hangs on one or two seeds. The failing seeds cluster just above the threshold and in draws with low initial aide supply (sns), where c_f and the rate-gap/MoE levers cannot create aides fast enough. Nothing in R9 changes SC_CENTRAL O1 (RG-REUSE9), so iter_009 was infeasible by construction. K4 is also non-monotone in c_f (cf7 41/49, cf8 38/49). And O1_alive is a survivors-only metric: a policy that shortens high-need lives lowers it, which only CLAIM-12's pandemic test guards.",
+      "severity": "high",
+      "evidence": "[K4 COUNT F30_I1_cf7_sc1_k1] A 41/49 (need 42), B 51/64 (need 54), median ratio 0.9097. Red-team probe (64 seeds, reproduces 51/64 and 41/49): M07's 13 failing seeds have ratios 0.952, 0.953, 0.954, 0.955, 0.956, 0.964, 0.968, 0.970, 0.971, 0.986, 0.987, 0.990, 1.028 (5 within 0.006 of 0.95). Spearman-style screen: ratio vs sns quantile r = -0.625 (failing-seed mean sns quantile 0.307 lower); 4 failing seeds have SC_CENTRAL access 0.55-0.63. Probe at F = 35 (in the world-state lever range [20, 35]), tau held at the cf's tau*: F35_I1_cf7 A 42/49, B 55/64; F35_I1_cf8 A 44/49, B 58/64 (both clear the 2-seed margin on B), but p25 FA over 64 seeds falls to 0.806/0.835, so tau must be re-bisected.",
+      "proposed_countermeasure": "Add F = 35 configurations (I1 cf7, cf8 and their funded rate-gap variants) with tau re-bisected to the K3 band and s re-sized within the joint cap. Report the K4 count's sensitivity to sns. Add a mortality-neutral companion to O1_alive, e.g. K4 on O1 including deceased need-months."
+    },
+    {
+      "type": "coalition_defection",
+      "actor": "State legislature + home-care agency lobby (held harmless) against estate holders",
+      "mechanism": "The contingent surcharge is switched on by the payer's own decision (e_t), so the two organised actors share a payoff. The state books base savings. Agencies see their effective rate unchanged (index supplement plus credit, capped at 0.30*rbu), so they have no reason to oppose the cut. The cost falls on estates, which are unorganised and later in time. Because access is unchanged the political penalty b (the only brake in V_P) is about 0, so lambda' does not matter. The coalition is stable at any FMAP.",
+      "severity": "medium",
+      "evidence": "Probe: M26 at 0.7/none b = 0.00 access points (16 seeds), a = -14.67 USD/hh-month; [RATE GAP ..._rg1_F] SC_MCD_CUT access 0.9566 vs twin 0.9633 and paired J diff 0.0007 (households barely notice); [CUT-DEPTH CLIFF ..._rg1] M21 at (0.7, 36) access 0.9275 = M07 at (1.0, 36) 0.9275 (cap fills the cut exactly to rbu). E.6: e_t = rg*[t >= T_launch]*[M_rcut_t < 1 or (I_idx = 1 and suspended)].",
+      "proposed_countermeasure": "Make the surcharge trigger independent of the payer (e.g. tied to an exogenous fiscal index or a court-certified shortfall), or require a state match per surcharge dollar (cost share). Report agency effective-rate incidence at the BR."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "Planner / objective calibration (CLAIM-12 release blocker)",
+      "mechanism": "CLAIM-12's zero-violation PASS rests on the replacement-cost and unmet-need shadow prices in J. Without the replacement price p_r, members fail. The minimum G12 margin is 0.0005, so a small recalibration of p_r or of the O2 weights flips a release blocker (zero tolerance, no epsilon by owner decision). Gaming risk: whoever sets p_r decides the release.",
+      "severity": "medium",
+      "evidence": "[CLAIM-12 no perverse mortality] PASS 29/29, but at (p_u, p_r) = (0, 0): 11 violations, 22/29 pass; (23.18, 0): 2 violations, 27/29; (39.64, 0) and (45.24, 0): 2 violations each; J_007: 149 violations, 0/29. [INFEASIBILITY BOUNDARY] (viii): G12 margin range [0.0005, 0.0063]; M04 0.0005, M06 0.0034, M07 0.0063.",
+      "proposed_countermeasure": "Keep CLAIM-12 strict, and pre-register p_r from audited data with its break-even p_r per member printed. Add a stress line at p_r = 0.8*23.18, so the release does not turn on an unaudited price."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "Implementation (sim_iter_009.py) / top-wealth estate holders",
+      "mechanism": "The surcharge's avoidance and exit costs are under-measured. The deadweight diagnostics use tau, not the combined levy L_t = tau + s_t (dw_avoid at line 2471: tau*B0*eps_t*tau/0.05; dw_exit at line 2490: tau*max(0, w_ex - ex)), so dw_phm (line 4297) omits the surcharge's share in episode months. Revenue (lines 2454-2456) and the exit hazard (lines 2480-2481) do use L_t, so gates are unaffected. A household leaving on a domicile exit is replaced at once by a draw from the population sampler, so base erosion is only the top-minus-mean wealth gap. This is a modelling assumption that flatters FA under the higher combined levy.",
+      "severity": "low",
+      "evidence": "domains/elder_care_raas/pipelines/sim/sim_iter_009.py:2471 (dw_avoid uses tau), :2490 (dw_exit uses tau) vs :2454-2456 (rev uses tau_rev = tau + s_t) and :2480-2481 (tau_exit = tau + s_t); summarize :4297 dw_phm = (dw_avoid + dw_exit)/n_mm. E.6 requires avoidance on the combined levy.",
+      "proposed_countermeasure": "Compute dw_avoid and dw_exit on L_t, reported beside the tau-only value. State the replacement-draw assumption as a counter-hypothesis, with a stress run where exited households are not replaced for 12 months."
+    }
+  ],
+  "next_iter_shocks": [
+    {
+      "parameter": "human_caregiver_wage_floor_usd_per_hour",
+      "proposed_lever": true,
+      "value": 35.0,
+      "rationale": "Priority 1 (makes iter_010 sealable). K4 is the sole blocker of CLAIM-47 and no iter_009 lever moves SC_CENTRAL O1. Red-team probe at F = 35 (within [20, 35]), tau held at tau*(cf): F35_I1_cf8 K4 A 44/49, B 58/64 and F35_I1_cf7 A 42/49, B 55/64, against F30_I1_cf7 41/49, 51/64. Agent 2 should add F35_I1_cf7 and F35_I1_cf8 (rg 0 plus the funded rate-gap variants) with tau re-bisected: p25 FA on 64 seeds fell to 0.806/0.835 at the old tau. Re-check K1s, K8 and K3 on both seed sets. Never relax K4."
+    },
+    {
+      "parameter": "medicaid_index_supplement_cut_backfill_rule",
+      "proposed_lever": true,
+      "value": "supplement against pre-cut base: supplement_t = max(0, r_idx_t - rbu_t)*AGM (or cov_t <= 0.50*cut_t); ring-fence U_t pays RG_t only",
+      "onset_step": 36,
+      "rationale": "Priority 2. Closes the index-backfill raid: TR_idx 0.994-0.998 for M26 and SupCut 12.90 vs RG 0.066 USD/hh-month in SC_MCD_CUT30. Probes show 0.5/none saves the payer 22.45 USD/hh-month at b = 0 with K3s still PASS (p25 FA 1.196). The E.5 MoE cannot reach this channel."
+    },
+    {
+      "parameter": "medicaid_base_rate_cut_menu_floor",
+      "multiplier": 0.5,
+      "onset_step": 36,
+      "value": "extend Omega to M_rcut {0.6, 0.5} x onset {none, 60, 36} plus authorization cuts {0.95, 0.85} combined with rate cuts; check menu truncation on the no-suspension deviation",
+      "rationale": "Priority 3. 32/36 CLAIM-49 pairs are menu-truncated at 0.7; the CUT40 check tests only suspension+0.6, while for I1 members the cheaper deviation is a deeper cut without suspension (b = 0). BR_ext picks SC_AUTH_CUT at lambda' 0 for M21/M26. Gates should hold at the payer's real choice set."
+    },
+    {
+      "parameter": "estate_avoidance_correlated_with_episode",
+      "value": "eps_av 0.9 and h_dom 0.002 from the first episode month (SC_AVOID_CUT30, SC_AVOID_IDX_SUSPEND36_CUT30) inside ACT9 and the Tier S bisection",
+      "onset_step": 36,
+      "rationale": "Priority 4. The CH16 falsifier's SC_AVOID clause is untestable today (no episode in SC_AVOID). Probe: M26 p25 FA 1.421 -> 0.874 and M30 1.756 -> 0.907 under correlated avoidance (K3s FAIL); exits 17.0 -> 39.5. M30's combined levy 0.0332 exceeds the revenue-maximising 0.0278 at eps 0.9."
+    },
+    {
+      "parameter": "rate_gap_contingent_liability_gate_scope",
+      "proposed_lever": false,
+      "value": "K3s on every member with fund-borne cut backfill (I_idx = 1 or rg = 1); size s on RG + SupCut over episode months; count RevS only as used (U_t) or release idle RF to the general account at episode end",
+      "rationale": "Priority 5. M07 (rg 0) has min p25 FA 0.677 in SC_MCD_CUT30 yet passes K3s by scope, while its RG1 sibling fails at 0.675 with RG 0.055 USD/hh-month. M26 ends with 6.22M USD idle in RF."
+    },
+    {
+      "parameter": "rate_gap_credit_maintenance_of_effort",
+      "proposed_lever": true,
+      "value": "payer-facing MoE: state cost share of 0.50 on the fund-paid backfill (credit plus index part), billed to the payer, with no withholding of delivered care",
+      "rationale": "Priority 6. CLAIM-50 FAIL: the BR never moves (M_rcut 0.7 in every pair). The moe = 1 member M27 at its lambda' 0 BR has access 0.7846 and access_sd0 0.3780, against 0.9266/0.8316 for M26, so the current rule punishes households, not the payer."
+    },
+    {
+      "parameter": "claim12_replacement_price_sensitivity",
+      "multiplier": 0.8,
+      "value": "report per-member break-even p_r and a stress line at p_r = 0.8*23.18 beside CLAIM-12 (strict gate unchanged)",
+      "rationale": "Priority 7. CLAIM-12 passes 29/29 only with p_r = 23.18: 11 violations at (0, 0) and 2 at (23.18, 0); min G12 margin 0.0005. A release blocker should not hinge on an unaudited price."
+    },
+    {
+      "parameter": "initial_aide_supply_scale_sns",
+      "value": 0.6,
+      "rationale": "Priority 8. M07's K4-failing seeds cluster in low sns draws (r = -0.625 with the O1_alive ratio). Stress K4 and K1 on a low-sns stratum, so a K4 pass at F35 is not driven by a lucky seed set."
+    },
+    {
+      "parameter": "rate_gap_shadow_index_cost_report_padding",
+      "value": 0.3,
+      "onset_step": 60,
+      "rationale": "Priority 9 (iter_009 DEFERRED, still open). Measured at zero runs in iter_009: RGpad/RG at most 0.031 across RV9/RG1 scenarios ([GAP PADDING SHARE]), small but nonzero and unclawed. Base r_sh on audited overhead once parity with iter_008 is no longer the anchor."
+    },
+    {
+      "parameter": "access_gate_need_based_floor",
+      "value": "median delivered/need-based hours of Medicaid-authorized households >= SQ + 0.05, beside K1",
+      "rationale": "Priority 10 (iter_009 DEFERRED, still open). The target M26 has SC_CENTRAL access 0.9476 (K1s statistic 0.9568) while ADL-weighted unmet need stays at 0.7759 vs SQ 0.8106 (pareto_frontier row)."
+    },
+    {
+      "parameter": "care_fund_credit_ramp_in_months",
+      "proposed_lever": true,
+      "value": 12,
+      "rationale": "Priority 11 (iter_009 DEFERRED, still open). CLAIM-44 FAIL persists. Probe: backstop G > 0 in 10/16 SC_CENTRAL seeds for M07 (median 0.338 USD/hh-month), so launch-month liquidity is still unfunded."
+    },
+    {
+      "parameter": "agency_bandit_reward_basis",
+      "value": "cash_profit",
+      "rationale": "Priority 12 (iter_009 DEFERRED, still open). Agencies learn on the flat credit/gap margin (now gp^M_t); untested in iter_009."
+    },
+    {
+      "parameter": "agency_case_mix_upcoding_share",
+      "value": 0.5,
+      "onset_step": 24,
+      "rationale": "Priority 13 (iter_009 DEFERRED, still open). Every candidate near feasibility has k = 1; z_h is still observed exactly."
+    },
+    {
+      "parameter": "formal_hour_credit_additionality_rule",
+      "proposed_lever": true,
+      "value": "net_new_agency_medicaid_hours_vs_t23_baseline",
+      "rationale": "Priority 14 (iter_009 DEFERRED, still open). The credit is still paid on all credited hours; inframarginal outlay lowers FA and raises the tau needed for K3, which matters more once F35 forces tau upward."
+    },
+    {
+      "parameter": "raas_vendor_holdup_price_multiplier",
+      "multiplier": 1.5,
+      "onset_step": 36,
+      "rationale": "Priority 15 (iter_009 DEFERRED, still open). No vendor price-hike scenario added in iter_009; decision robustness in SC_VENDOR is untested for the RV9 members."
+    }
+  ]
+}

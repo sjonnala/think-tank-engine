@@ -36,7 +36,7 @@ def test_committed_registry_and_cartridges_are_valid():
     assert registry.validate_registry(ROOT) == []
     reg = registry.load_registry(ROOT)
     e = {d.slug: d for d in reg.domains}["elder_care_raas"]
-    assert (e.status, e.archetype, e.latest_iter, e.last_sealed_iter) == ("active", "stackelberg_abm", "iter_008", "iter_005")
+    assert (e.status, e.archetype, e.latest_iter, e.last_sealed_iter) == ("active", "stackelberg_abm", "iter_009", "iter_005")
     assert e.last_sealed_iter_status == "sealed_with_known_blocker_claim12"
     assert registry.validate_domain_dir(ROOT / "domains" / "_template", "my_domain") == []
 
@@ -57,7 +57,7 @@ def test_cli_validate_registry_and_list_domains():
     r = _cli("validate-registry")
     assert r.returncode == 0 and "[PASS]" in r.stdout and "elder_care_raas" in r.stdout
     r = _cli("list-domains")
-    assert r.returncode == 0 and "elder_care_raas" in r.stdout and "iter_008" in r.stdout
+    assert r.returncode == 0 and "elder_care_raas" in r.stdout and "iter_009" in r.stdout
 
 
 # --------------------------------------------------------------------------- release_blockers rules

@@ -8,15 +8,15 @@ domains:
     status: active
     archetype: stackelberg_abm
     path: domains/elder_care_raas
-    latest_iter: iter_008
+    latest_iter: iter_009
     latest_iter_status: unsealed_diagnostic
     last_sealed_iter: iter_005
     last_sealed_iter_status: sealed_with_known_blocker_claim12
     notes: >-
       iter_001-005 sealed (iter_005 via its audit note, acknowledging CLAIM-12 and CLAIM-38).
-      iter_006-008 are unsealed diagnostics by design: C3 fails on Release blockers
-      (006: CLAIM-12, CLAIM-38; 007: CLAIM-12, CLAIM-38, CLAIM-47; 008: CLAIM-12).
-      World states record legacy runs/iter_NNN/ paths, resolved in memory.
+      iter_006-009 are unsealed diagnostics by design: C3 fails on Release blockers
+      (006: CLAIM-12, CLAIM-38; 007: CLAIM-12, CLAIM-38, CLAIM-47; 008: CLAIM-12; 009: CLAIM-47, K4 seed count).
+      iter_001-008 world states record legacy runs/iter_NNN/ paths (resolved in memory); iter_009 records the canonical path.
   - slug: urban_idle_asset_sharing
     display_name: "Urban Idle-Asset Sharing Coalitions (Seattle feeder-hex microgrids)"
     status: active
