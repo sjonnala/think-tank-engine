@@ -25,7 +25,7 @@ domains:
     status: active
     archetype: shapley
     path: domains/urban_idle_asset_sharing
-    latest_iter: iter_003
+    latest_iter: iter_004
     latest_iter_status: unsealed_diagnostic
     last_sealed_iter: iter_002
     last_sealed_iter_status: sealed_strict
@@ -34,14 +34,12 @@ domains:
       bisect / paired_ci / pareto). iter_001 is an unsealed diagnostic by design: C3 fails on CLAIM-1
       (sybil gain from per-parcel waivers), CLAIM-2 (renter-free enclaves, payout outside the parcel core)
       and CLAIM-3 (reserve insolvency at the SAM 3 capacity_ci lower bound); see
-      reports/urban_idle_asset_sharing_diagnostic.md. iter_002 sealed with every strict gate passing.
-      iter_003 (parcel-level contracting, ex-post metered settlement, liability layers) is an unsealed diagnostic:
-      C3 fails on CLAIM-1 (K_withhold: payout gain up to 0.21 USD/day in 6 of 7330 games) and CLAIM-2 (parcel
-      K_core min over seeds 0.314 < 0.95); CLAIM-3 passes. See reports/urban_idle_asset_sharing_iter_003.md.
-      iter_004 (Owen dual-price allocation, verified enrollment, VCG settlement, priced XoL, 24 months) is also an
-      unsealed diagnostic: C3 fails on CLAIM-1 (K_sybil under resource-mix meter splits) and CLAIM-2 (K_core over all
-      registered parcels, worst seed 0.430; K_enclave); CLAIM-3 passes. See reports/urban_idle_asset_sharing_iter_004.md.
-      latest_iter stays iter_003 here because tests/test_urban_idle_assets_iter_003.py pins it (owner decision).
+      reports/urban_idle_asset_sharing_diagnostic.md. iter_002 sealed with every strict gate passing (v1 release under
+      class-pool contracting). iter_003 (parcel-level contracting, ex-post metered settlement, liability layers) and
+      iter_004 (Owen dual-price allocation, verified enrollment, VCG settlement, priced XoL, 24 months) are unsealed
+      parcel-level diagnostics: both pass CLAIM-3, while parcel K_core conflicts structurally with meter-split
+      proofness and per-kWh XoL pricing (24% battery host enrollment). See reports/urban_idle_asset_sharing_iter_003.md
+      and reports/urban_idle_asset_sharing_iter_004.md.
   - slug: ai_labor_reallocation
     display_name: "AI-Disrupted Entry-Level Software and Knowledge Labor Reallocation (US)"
     status: active

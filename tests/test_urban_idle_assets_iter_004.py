@@ -260,4 +260,4 @@ def test_iter_004_results_and_registry_agree():
         assert entry.last_sealed_iter == "iter_004" and entry.last_sealed_iter_status == "sealed_strict"
         assert lineage.verify_seal(ROOT, "004", allow_audit_override=False, domain=DOMAIN) == []
     else:
-        assert entry.last_sealed_iter == "iter_002"
+        assert entry.latest_iter == "iter_004" and entry.last_sealed_iter == "iter_002"

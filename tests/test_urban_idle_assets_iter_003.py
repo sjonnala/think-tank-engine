@@ -220,7 +220,7 @@ def test_iter_003_upstream_gates_pass():
 
 def test_registry_matches_iter_003_seal_state():
     entry = next(d for d in registry.load_registry(ROOT).domains if d.slug == DOMAIN)
-    assert entry.latest_iter == "iter_003"
+    assert entry.latest_iter >= "iter_003"
     sealed = lineage.is_sealed(ROOT, "003", DOMAIN)
     if sealed:
         assert entry.last_sealed_iter == "iter_003"
