@@ -63,6 +63,16 @@ def test_lp3_analytic_dual_strong_duality_random():
     assert min(y.min() for y in (yLD, yB, yM, yR)) >= 0.0
 
 
+def test_full_registration_core_counts_opted_out_parcels(ctx):
+    """K_core is measured over all registered parcels, opted-out ones paid their standalone value (red-team fix)."""
+    c = ctx["_ctx"]
+    a = s4.rule_audit(c)
+    present = c.plan_pl.present.any(0)
+    assert a["opted_out_parcels"] == float((present & ~c.active).sum())
+    assert a["games"] == float((present.sum(-1) >= 2).sum())
+    assert 0.0 <= a["core_parcel_share"] <= 1.0 and a["core_active_only_share_diag"] == 1.0
+
+
 def test_dual_price_allocation_in_parcel_core_and_efficient(ctx):
     c = ctx["_ctx"]
     pl, pr, act, fee, pi = _sub(c)
@@ -91,6 +101,22 @@ def test_split_and_same_class_merge_leave_owner_payout_unchanged(ctx):
         assert np.abs(np.where(both, xm[:, keep.index(a)] - x[:, a] - x[:, b], 0.0)).max() <= 1e-9, (a, b)
 
 
+def test_resource_mix_split_conserves_resources_and_is_audited(ctx):
+    """A supply / load meter split keeps every resource total; the K_sybil audit covers it (the standalone credit a_i
+    is not additive across such splits, so any gain it finds is reported, never assumed away)."""
+    c = ctx["_ctx"]
+    pl, pr, act, fee, pi = _sub(c)
+    apl = pl.masked(act)
+    for w in s4.MIX_SPLITS:
+        for j in range(s4.N):
+            sp = s4._split_mix(apl, j, w)
+            for name in ("g", "b", "lD", "lE", "vkw"):
+                tot = getattr(sp, name)[..., j:j + 3].sum(-1)
+                assert np.allclose(tot, getattr(apl, name)[..., j], atol=1e-12), (name, j)
+    a = s4.rule_audit(c)
+    assert "sybil_mix_max_gain" in a and "sybil_mix_gain_games" in a
+
+
 def test_dummy_and_symmetric_twins(ctx):
     c = ctx["_ctx"]
     pl, pr, act, fee, pi = _sub(c)
@@ -109,12 +135,12 @@ def test_vcg_withholding_never_pays_even_with_private_use(ctx):
     v_exp = s4.grand(pl, pr, act, fee, pi)["v"].mean(0)
     for a in (0.5, 0.9, 0.99):
         for j in range(s4.N):
-            vm = s4.grand(s4._scale(pl, [j], a), pr, act, fee, pi)["v"].mean(0)
+            vm = s4.v_metered(pl, s4._scale(pl, [j], a), pr, act, fee, pi).mean(0)
             delta = v_exp - vm
             assert (delta >= -1e-9)[act[:, j]].all()
             assert ((1 - a) * sa[:, j] - delta <= 1e-9)[act[:, j]].all(), (a, j)
         for i, j in s4.SAME_CLASS_PAIRS:
-            vm = s4.grand(s4._scale(pl, [i, j], a), pr, act, fee, pi)["v"].mean(0)
+            vm = s4.v_metered(pl, s4._scale(pl, [i, j], a), pr, act, fee, pi).mean(0)
             ok = act[:, i] & act[:, j]
             assert ((1 - a) * (sa[:, i] + sa[:, j]) - (v_exp - vm) <= 1e-9)[ok].all(), (a, i, j)
 
@@ -127,7 +153,7 @@ def test_vcg_settlement_is_budget_balanced_and_spares_compliant_members(ctx):
     comp = c.active & ~dev
     assert np.abs((e["x"] - cen["x"]) * comp).max() <= 1e-9          # compliant members keep their payouts
     assert ((e["x"] - cen["x"]) * dev <= 1e-9).all()                  # deviators never gain
-    v_met = s4.grand(e["pl_met"], e["pr"], c.active & c.coalition[:, None], c.fee, c.pi)["v"]
+    v_met = s4.v_metered(e["pl"], e["pl_met"], e["pr"], c.active & c.coalition[:, None], c.fee, c.pi)
     coal = c.coalition
     assert np.allclose(e["x"].sum(-1)[:, coal], v_met[:, coal], atol=1e-8)
 

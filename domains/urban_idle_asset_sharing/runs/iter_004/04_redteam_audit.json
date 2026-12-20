@@ -1,0 +1,135 @@
+{
+  "run_id": "iter_004",
+  "target_policy_id": "P4_pk0.5_rc0_ob1_hb0.1_rt0.05_xl1",
+  "vulnerabilities": [
+    {
+      "type": "rent_seeking",
+      "actor": "commercial_roof_owner (any W parcel whose PV and building load can be put on separate revenue-grade meters / interconnection records)",
+      "mechanism": "D1 pays x_i = y . r_i + a_i - rho b_i - phi_i F. The y . r_i part is linear, but the additive term a_i = wheel (self0_i + served0_i) + bcf (c_rev export0_i - c_eve served0_i) and the floor v({i}) depend on the parcel's own standalone flows, which are NOT linear in a non-proportional split. A roof owner registers its parcel as three meters: {PV only, 50% of the load, 50% of the load} (a 3-way split, the exact sybil_parcel_split_factor of the clause). The PV-only meter has no own load, so its standalone export0 = g instead of g - min(g, lD): the reverse-flow baseline is inflated by self0 and the owner collects (c_rev - wheel) self0 - delta(phi) F per day, paid by ratepayers through a larger v(N) (the peak-credit transfer). Every piece stays individually rational. CLAIM-1.K_sybil only splits each parcel proportionally (_split divides every resource by 3), which is a zero-by-construction test of a homogeneous LP plus additive terms, so its PASS line (max owner gain 1.14e-13) is not honest: CLAIM-1 should read FAIL on K_sybil. K_merge rests on the same artefact: same-class parcels are hard-coded as proportional shares s, 1 - s of one class vector (U(0.5, 0.8)), so a merge can never change standalone flows; real same-class parcels with different PV/load mixes gain (wheel - c_rev) x the change in pooled self0 from merging.",
+      "severity": "critical",
+      "evidence": "Probe /tmp/redteam/probe_split3.py (target plan, seeds 1001-1008, planning game): 3-way {PV, load/2, load/2} split of W1 or W2 raises the owner's payout by > 1e-6 in 262 of 1730 parcel-games, in 7 of 8 seeds; max gain 11.35 USD/day (seed 1002: 81 of 115 W1 games, median positive gain 4.25 USD/day, v(N) and the ratepayer transfer up by a median 3.22 USD/feeder-day); all pieces IR. 03 anomaly [CLAIM-1] K_sybil 'max owner gain 1.14e-13 USD/day, gain > 1e-6 in 0 of 7153 games (PASS)'. sim_iter_004._split scales all five resources by 1/3.",
+      "proposed_countermeasure": "Compute a_i and v({i}) on the beneficial owner's (or the service address's) combined standalone flows, not per meter: a = wheel (self0 + served0) + bcf (c_rev export0 - c_eve served0) on the owner's merged no-tariff standalone; or drop the per-parcel export0 baseline and settle the reverse-flow credit only on metered feeder-head reverse flow (see the peak-credit finding). Re-specify K_sybil and K_merge to include non-proportional splits (generation/load separation, any 3-way partition of (g, lD, lE, b)) and same-class parcels with independent resource mixes."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "lot_battery_host (and the CLAIM-1 K_ir and K_withhold audits that rely on its outside option)",
+      "mechanism": "A lot host's standalone value v({P}) is hard-coded to 0: standalone LP3 can only charge from on-site PV and P parcels have g = 0, so a grid-connected battery has no outside option, no private use of state of charge, and no world-state key for either. Two PASS lines rest on that zero. (1) CLAIM-1.K_ir parcel-level reports 0 violations, but against even the most conservative physical outside option (one daily grid-charge / evening-discharge cycle behind the lot's own meter, capped at the lot's own evening load 0.05 b that the sim itself assigns, at the seed's own day and evening prices, eta 0.8, net of the liability premium), 10% of enrolled lot hosts are paid below it, so K_ir would FAIL; with demand-charge or backup value (not modelled) far more would. (2) CLAIM-1.K_withhold and K_withhold_pair 'gain including private standalone use (1 - a) v({i})' is identically -Delta for P, R and M parcels (6 of 8), because their v({i}) is 0: for batteries the private-use test is vacuous. The only cost a lot host bears for keeping SOC for itself is the VCG damage, a median 0.018 USD per withheld kWh-day, so any private SOC value above that (demand-charge shaving, backup, own arbitrage) makes SC_LOT_SOC_RESERVE-type withholding profitable, which the audit cannot see.",
+      "severity": "high",
+      "evidence": "Probe /tmp/redteam/probe_arb_ir2.out (seeds 1001-1008, target plan): 50 of 494 enrolled lot-host parcel-games paid below own-load-limited grid arbitrage (seed 1008: 16 of 115; seed 1001: 17 of 165). Probe /tmp/redteam/probe_soc.out: VCG Delta per withheld battery kWh-day median 0.0177, p10 0.0083, p90 0.0417, max 0.102 USD (494 games); v({P}) = 0.0 in every game. 03 [CLAIM-1] K_ir 'parcel-level 0', K_withhold 'including private standalone use 1.91e-14 (PASS)'; [STRESS SC_LOT_SOC_RESERVE] VCG Delta median 1.46 USD/feeder-day.",
+      "proposed_countermeasure": "Give batteries a priced outside option in v({i}) (grid-charged own-load arbitrage at world-state prices plus a private SOC value key from the world state) and run K_ir and the K_withhold private-use test against it; report the private SOC value at which SOC reservation becomes profitable; if needed, add a metered SOC-availability obligation with a penalty above the private value rather than the coalition's marginal damage alone."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "coalition operator and members (roof owners on reverse-flow-stressed feeders), collecting the utility peak-coincidence credit from ratepayers",
+      "mechanism": "The iter_003 shock peak_credit_counterfactual_baseline asked for a credit paid only on metered feeder-head peak reduction against a NO-TARIFF DISPATCH baseline. iter_004 instead nets the credit against each parcel's fixed standalone flows. No registered parcel holds both PV and a battery, so served0_i = 0 for every parcel and the bcf lever does nothing on the evening side: every coalition-served evening kWh earns c_eve, whether or not the tariff changed dispatch or the feeder was overloaded. On the reverse side the credit c_rev (export0 - export) pays the coalition for exporting less than its members would alone; where c_rev >= p_exp the use value of export uo = max(p_exp - c_rev, 0) hits 0 and the LP curtails PV to collect the credit. On the same enrolled set, switching the tariff off (w_pk 0) leaves served kWh unchanged to the last digit in 5 of 6 probe seeds (overload unchanged in 4, down 0.32 kWh in the fifth), so the transfer buys almost nothing; J is lower at w_pk 0 in 5 of 6 seeds, but the lever grid holds only w_pk = 0.5, so D10 never sees the better policy.",
+      "severity": "high",
+      "evidence": "Probe /tmp/redteam/probe_peak.out and probe_curtail.out (target, SC_CENTRAL, same active set): seeds 1001, 1003, 1004, 1006 mean |delta served| = 0.0 kWh and identical overload; J(w_pk 0.5) - J(w_pk 0) = +3.98, +54.46, +1.05, +2.76, -19.55, +8.92 USD/feeder-day (seeds 1001-1006). Seed 1002: transfer 53.46 USD/feeder-day (50.5 reverse-flow), PV curtailed 29.8 kWh/feeder-day (0 without tariff), overload 372.93 -> 372.61 kWh, net social surplus 41.04 -> 39.93. 13-33% of the evening credit is paid in feeder-months with zero overload relief; seed 1001 credits 40.1 evening kWh/feeder-day for 22.2 kWh of overload avoided. 03 metrics: peak_credit_transfer_usd_per_feeder_day 12.92 vs net_social_surplus 20.30.",
+      "proposed_countermeasure": "Pay the credit per kW (kWh) of metered feeder-head overload actually avoided, measured against the coalition's own w_pk = 0 dispatch, capped at max(0, peak - rating) and reverse flow above rev_limit; never pay for curtailment (floor uo at p_exp or forbid curtailment-funded credits); add w_pk = 0 to the lever grid."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "lot_battery_host and coalition members vs the municipality (taxpayers) as excess-of-loss writer",
+      "mechanism": "D5 quotes the XoL premium on the REGISTERED battery set and charges it per ENROLLED battery kWh (rho_f = pi_f / B_reg). But most of the city's expected XoL payout is the installer-cluster occurrence, which the code applies once to every feeder with any battery (severity 4 med q / 0.6, independent of kWh). On a feeder where one of its two lot batteries enrolls, the coalition pays roughly its kWh share (0.33-0.44) of the expected payout while the city keeps the whole cluster exposure. SC_CENTRAL has no cluster event, so SC_CENTRAL J books only the premium collected as the XoL cost and the expected unfunded payout reaches neither J, J_paired nor D10 selection; it biases selection toward partial battery enrolment (the target has the lowest battery participation, 0.24). SC_XOL_UNLOADED (J 1394.6) drops the expected XoL cost entirely and is not comparable with the target J. Separately, liability() counts ordinary-claim severity above the deductible only on event paths after step 4: everywhere else that excess is paid by nobody (not the pool, not the city, not pi_f).",
+      "severity": "high",
+      "evidence": "Probe /tmp/redteam/probe_xol.out (target plan, seeds 1001-1008, 192 non-stratum calibration paths): expected city XoL payout on the enrolled set minus premium collected = 0.34, 0.72, 1.04, 3.50, 1.54, 0.65, 0.58, 0.40 USD/feeder-day over all 121 feeders (median 0.69 vs median premium collected 2.59); seed 1004 per battery feeder: expected 15.44 vs collected 6.10; seed 1005: 23.97 vs 11.38. Dropped ordinary excess 0.006-0.17 USD/feeder-day (seed 1008: 0.17 vs 0.41 pool-retained). Probe probe_tail.out: unfunded XoL in SC_LIABILITY_TAIL 2.8-37.3 USD/feeder-day. 03 [DESIGN] quote 11.96 vs xol_premium 2.44 USD/feeder-day.",
+      "proposed_countermeasure": "Rate the premium per battery feeder on its exposure (a fixed cluster component per enrolled battery feeder plus a per-kWh ordinary component), make it a fixed charge the dual allocation carries through a battery-presence term or a per-feeder enrolment fee, and book the expected XoL payout (not the premium) in SC_CENTRAL J. Fix liability() so ordinary excess above the deductible is always paid by the XoL layer (and priced into pi_f)."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "battery installer cohort (defective BMS or firmware batch) and every feeder liability account",
+      "mechanism": "The installer-cluster event raises claim SEVERITY only (x (1 + 3q)) plus one cluster occurrence; claim FREQUENCY is unchanged. Because the pool retains at most the deductible per occurrence, a severity shock is almost fully absorbed by the city layer and barely moves pool solvency, while a defective cohort in practice raises the number of incidents. EVENT_P 0.6, CLUSTER_SEV_MULT 4, CLUSTER_REF 0.6 and the lognormal sigma 1 are module constants with no world-state key, and tau* is calibrated on the same generator that SC_LIABILITY_TAIL then samples, so the tail arm lands just under target by construction (p90 0.0496 vs 0.05). With the bond sized exactly as in the run, a cluster event that triples claim frequency from step 4 breaks CLAIM-3.K_solvent at median and p90. Battery coalition feeders are few (7-92 per seed), so one insolvent feeder moves the rate by 0.01-0.14.",
+      "severity": "high",
+      "evidence": "Probe /tmp/redteam/probe_tail.out (target, SC_LIABILITY_TAIL as coded, seeds 1001-1012, run's own tau* and X_f): base insolvency median 0.030, p90 0.047; claim frequency x3 from step 4: median 0.076, p90 0.107 (10 of 12 seeds above 0.05); severity sigma 1.5: median 0.023, p90 0.047. Seed 1007 base 0.143 with 7 battery feeders. sim_iter_004.py lines 81-85 (EVENT_P, CLUSTER_SEV_MULT, CLUSTER_REF), make_extra lognormal(0, 1).",
+      "proposed_countermeasure": "Add a world-state prior for cluster claim frequency (and event probability, severity multiplier, severity sigma), calibrate tau* with frequency drawn, and test K_solvent out of sample (a held-out stress generator), not on the calibration generator."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "judgment-proof deviators (same-class pairs withholding, lot hosts reserving SOC) vs compliant members and whoever funds their expected-availability payouts",
+      "mechanism": "D3 keeps compliant members at their expected-availability payouts and charges deviators Delta. When a deviator's negative payout exceeds its escrow (phi_i R_0 + h x 3 months of gain), the remainder is 'reported as uncovered (not charged to the account)': the cash to pay compliant members is then missing, and no account, float, city line or J term carries the hole. The mechanism's budget balance (sum of payouts = V(metered)) therefore holds only on paper.",
+      "severity": "medium",
+      "evidence": "03 [STRESS SC_JOINT_WITHHOLD]: deviators' negative payouts beyond escrow median 629.41 (max 2494.22) USD/feeder; [STRESS SC_LOT_SOC_RESERVE]: median 483.68 (max 1914.71) USD/feeder; sim_iter_004._vcg_arm computes 'uncovered' as a report only; actual() never charges it.",
+      "proposed_countermeasure": "Charge uncovered deviator debt to the feeder liability account (it then counts toward insolvency) or to the smoothing float, book it in J, and size the deviator escrow (or a per-parcel performance bond) so expected uncovered debt is at most a stated share."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "any enrolled parcel under D3 VCG settlement (roofs, lot hosts, load parcels), and compliant parcels with bad luck",
+      "mechanism": "The VCG settlement compares metered resources with 'weather-normalized verified availability', but the sim uses the realized resources absent the deviation as the expected value, i.e. a perfect counterfactual with zero baseline error. Real weather normalization of PV and load baselines carries error of the same order as the withholding being policed (generation_weather_noise_sd 0.1-0.2, load_noise_sd 0.05-0.1 monthly). A deviator can withhold inside the baseline error band and pay no Delta, and compliant parcels whose output falls below a mis-estimated baseline are charged as deviators. No world-state key exists for baseline error, so K_withhold's PASS (max gain -0.00e+00) is a property of the oracle baseline.",
+      "severity": "medium",
+      "evidence": "sim_iter_004.vcg: Delta = max(V(expected) - V(metered), 0) with pl_exp = the arm's realized players and pl_met = _scale(pl, js, a); 03 K_withhold 'max payout gain -0.00e+00'; world state generation_weather_noise_sd 0.1-0.2, load_noise_sd 0.05-0.1.",
+      "proposed_countermeasure": "Add a baseline error term (expected availability = realized x lognormal error) to D3, report false-positive charges on compliant parcels and the undetected withholding share, and use a deadband plus a bond-backed penalty sized against it."
+    },
+    {
+      "type": "coalition_defection",
+      "actor": "member classes whose realized 24-month payments fall below realized standalone (roofs after winter advances, feeders where realized capacity departs from the CV lower bound)",
+      "mechanism": "CLAIM-1.K_ir and CLAIM-2.K_core are measured on the 12-month planning game at the CV lower bound with no weather or load noise. Realized settlement uses central capacities and noise with fee shares phi fixed ex ante, and D4 advances left at maturity are netted from bond refunds. Ex post, class-level IR fails in 789 class-feeder games and the year-1 ex-post core holds in only 0.70 of feeder games on average. Nothing re-runs enrolment at renewal on realized payoffs: SC_RENEWAL_DEFECTION uses the planning-game excess.",
+      "severity": "medium",
+      "evidence": "03 [STRESS SC_WINTER_EXIT]: 'realized 24-month class-level IR ... violated in 789 class-feeder games over all seeds (diagnostic; K_ir is defined on the planning game)'; [CLAIM-2] 'ex-post core on the SC_CENTRAL metered year-1 game mean 0.7016, min 0.3554'.",
+      "proposed_countermeasure": "Re-run the D2 opt-out / re-entry at step 13 on realized year-1 payoffs (net of advances) and report K_ir on realized payments as a release diagnostic next to the planning-game clause."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "municipality (planner) and the D10 selection rule, vs renter households",
+      "mechanism": "The selected target pays no renter credit (municipal_waiver_usd_per_renter_kwh 0), so CLAIM-2.K_waiver, SC_METER_INFLATION leakage and SC_CREDIT_SUSPENSION are vacuous at the target (all exactly 0) and the iter_003 on-bill credit integration is never exercised on the released policy. The coalition serves 3.1% of renter evening load (renter_exclusion_share 0.969 vs 1.0 in the status quo), with battery hosts at 0.24 participation. The renter part of J moves little between policies because storage is small next to renter load, so J is minimized by cutting transfers rather than serving renters, and K_waiver PASS reads as a renter safeguard when nothing was paid.",
+      "severity": "low",
+      "evidence": "03 frontier target metrics: waiver_cost 0.0, renter_onbill_credit 0.0, tenant_onbill_savings 0.0 USD/household-month, renter_exclusion_share 0.9692, battery_host_participation 0.2396; [STRESS SC_METER_INFLATION] leakage 0.000; [CLAIM-2] K_waiver 0 of 7744 (PASS).",
+      "proposed_countermeasure": "Report K_waiver and the renter-credit stress arms as 'not applicable (rc = 0)' rather than PASS at a zero-credit target, and add a renter-served floor (or a constraint on renter exclusion vs status quo) to D10 so the release states what renters get."
+    }
+  ],
+  "next_iter_shocks": [
+    {
+      "parameter": "generation_load_meter_split_share",
+      "value": 1.0,
+      "rationale": "Every commercial roof owner may register its PV and its building load on separate meters (3-way split {PV only, load/2, load/2}). Probe: owner gain > 1e-6 in 262 of 1730 parcel-games in 7 of 8 seeds, max 11.35 USD/day, funded by the ratepayer through the export0 baseline. Encode as a new K_sybil case (non-proportional partitions of (g, lD, lE, b)) and a stress arm reporting payout and ratepayer-transfer changes."
+    },
+    {
+      "parameter": "same_class_parcel_resource_mix_dispersion",
+      "value": 0.5,
+      "rationale": "Same-class parcels are hard-coded as proportional shares s, 1 - s of one class vector, so K_merge and K_sybil are zero by construction. Draw each parcel's PV / daytime-load / evening-load ratios independently (lognormal sd 0.5 around the class mix) so merge and split audits test real heterogeneity."
+    },
+    {
+      "parameter": "lot_host_private_soc_value_usd_per_kwh_day",
+      "value": 0.05,
+      "rationale": "Lot hosts' outside option is hard-coded 0. Add a private SOC value (own-load grid arbitrage at world-state prices plus demand-charge / backup value) to v({P}) and to the K_withhold private-use test. Probe: 50 of 494 enrolled lot-host games are below own-load arbitrage alone; VCG damage per withheld kWh-day is median 0.018 (p90 0.042) USD, so any private value above that makes SOC reservation profitable."
+    },
+    {
+      "parameter": "peak_credit_no_tariff_dispatch_baseline",
+      "proposed_lever": true,
+      "value": 1.0,
+      "rationale": "Pay the peak credit only on metered feeder-head overload kWh (and reverse flow above the hosting limit) avoided relative to the coalition's own w_pk = 0 dispatch, never on curtailment. Probe: served kWh identical with and without the tariff in 5 of 6 seeds; seed 1002 pays 53.5 USD/feeder-day for 0.32 kWh less overload while curtailing 29.8 kWh/feeder-day of PV."
+    },
+    {
+      "parameter": "peak_coincidence_penalty_weight",
+      "proposed_lever": true,
+      "value": 0.0,
+      "rationale": "Sweep {0, 0.5} (grid holds only 0.5). Probe: J is lower at w_pk 0 in 5 of 6 seeds on the target's enrolled set (by 1.0-54.5 USD/feeder-day); D10 cannot select the better point."
+    },
+    {
+      "parameter": "xol_premium_feeder_cluster_component_share",
+      "proposed_lever": true,
+      "value": 1.0,
+      "rationale": "Charge the cluster share of the expected XoL payout as a fixed charge per enrolled battery feeder (ordinary share per kWh) and book the expected XoL payout, not the premium, in SC_CENTRAL J; fix liability() so ordinary excess above the deductible is always paid by the XoL layer. Probe: expected unfunded XoL 0.34-3.50 USD/feeder-day (median 0.69 vs 2.59 collected); seed 1004 battery feeders 15.4 expected vs 6.1 collected."
+    },
+    {
+      "parameter": "liability_cluster_claim_frequency_multiplier",
+      "multiplier": 3.0,
+      "onset_step": 4,
+      "rationale": "A defective installer cohort raises incident frequency, not only severity. Probe with the run's own bond: SC_LIABILITY_TAIL insolvency median 0.030 -> 0.076 and p90 0.047 -> 0.107 over 12 seeds. Draw it in the tau* calibration and test K_solvent on a held-out generator."
+    },
+    {
+      "parameter": "vcg_availability_baseline_error_sd",
+      "value": 0.1,
+      "rationale": "D3 uses a perfect counterfactual availability. Apply lognormal baseline error (sd 0.1, the low end of generation_weather_noise_sd) to the weather-normalized expected availability; report undetected withholding, false charges on compliant parcels, and K_withhold under the error."
+    },
+    {
+      "parameter": "vcg_uncovered_shortfall_charged_to_account_share",
+      "value": 1.0,
+      "rationale": "Deviators' negative payouts beyond escrow (median 629, max 2494 USD/feeder in SC_JOINT_WITHHOLD) are reported but charged nowhere. Charge them to the feeder liability account and J, so they count toward K_solvent."
+    },
+    {
+      "parameter": "realized_ir_renewal_exit_share",
+      "value": 1.0,
+      "onset_step": 13,
+      "rationale": "At the step-13 renewal, classes or parcels whose realized year-1 payments net of smoothing advances fell below realized standalone (789 class-feeder violations over the 24-month run) exit and the rest re-form, on realized rather than planning-game payoffs."
+    }
+  ]
+}

@@ -7,7 +7,7 @@ Game (per feeder, per month, USD per day). Resources of parcel i: r_i = (g_i, lD
 generation, daytime load, battery kWh, renter (M) evening load and other evening load. For a coalition S with at
 least two enrolled (present) parcels:
 
-    v(S) = LP3(r_S; u_net) + sum_{i in S} a_i - F - pi * 1[B_S > 0]
+    v(S) = LP3(r_S; u_net) + sum_{i in S} (a_i - rho b_i) - F
 
   LP3 is the linear program max u1 s + uM cM + uR cR + uo x  s.t.  s + cM + cR + x <= G,  s <= LD,  cM + cR <= B,
   cM <= LEM / eta,  cR <= LER / eta  (x export, curtailed when uo = 0), at the coalition's net per-kWh use values:
@@ -16,16 +16,19 @@ least two enrolled (present) parcels:
   rc_in the in-game share of the renter credit. The additive term a_i = wheel indiv_i - c_eve served0_i + c_rev
   export0_i refunds wheeling on what i would have used alone and measures the peak credit against the fixed
   no-tariff standalone baseline (served0_i, export0_i = i's standalone no-tariff flows). F is the flat platform fee and
-  pi the priced excess-of-loss (and installer first-loss warranty) premium of a coalition holding batteries.
+  rho the excess-of-loss premium rate per enrolled battery kWh-day (an additive, risk-rated charge, so the game stays a
+  linear-production game plus additive terms; a lump-sum premium per battery feeder cannot be priced by duals and
+  made battery exits inefficient in the first iter_004 run).
   For a single present parcel, v({i}) = its standalone gross no-tariff value (no wheeling, no fee, no tariff).
 
 Allocation (Owen 1975; Aumann-Shapley value of the homogeneous LP part): per month, an optimal dual y of LP3 at the
 grand coalition's pooled resources prices every resource; parcel i gets
-    x_i = y . r_i + a_i - phi_i F - psi_i pi
-  phi_i = parcel i's share of the positive annual dual-priced gain over standalone (fee shares, sum 1), psi_i = its
-  share of active battery kWh (the premium is borne by battery hosts). By weak LP duality y . r_S >= LP3(r_S) for
-  every S, and phi(S) F + psi(S) pi <= F + pi 1[B_S > 0], so x(S) >= v(S) for every sub-coalition: the payout is in
-  the registered-parcel core whenever the grand coalition covers its fee. x is linear in each parcel's resources, so
+    x_i = y . r_i + a_i - rho b_i - phi_i F
+  phi_i = parcel i's share of the positive annual dual-priced gain over standalone (fee shares, sum 1). Opted-out parcels
+  are paid v({i}). By weak LP duality y . r_S >= LP3(r_S) for EVERY S (dual feasibility does not depend on resources),
+  and phi(S) F <= F, so x(S) >= v(S) for every coalition of registered parcels, opted-out ones included, provided every
+  opted-out parcel j satisfies y . r_j + a_j - rho b_j <= v({j}) at the final duals (the re-entry condition the
+  opt-out equilibrium enforces) and the grand coalition covers its fee. x is linear in each parcel's resources, so
   splitting or merging same-class parcels (proportional resource vectors) leaves the owner's total unchanged.
 
 The dual is analytic: LP3's dual objective is convex piecewise linear in y_G with breakpoints at the use values, and
@@ -153,8 +156,9 @@ def additive(pl: cg.Players, pr: Prices, sa: Standalone) -> np.ndarray:
     return e(pr.wheel) * (sa.self_ + sa.served) + pr.bcf * (-e(pr.c_eve) * sa.served + e(pr.c_rev) * sa.export)
 
 
-def coalition_parts(pl: cg.Players, pr: Prices, masks: np.ndarray, fee, pi, sa: Standalone | None = None):
-    """Value components for every coalition in masks (K, n); arrays (..., K). fee, pi broadcast to (..., F)."""
+def coalition_parts(pl: cg.Players, pr: Prices, masks: np.ndarray, fee, rho, sa: Standalone | None = None):
+    """Value components for every coalition in masks (K, n); arrays (..., K). fee (USD/day) and rho (premium USD per
+    battery kWh-day) broadcast to (..., F)."""
     sa = standalone(pl, pr) if sa is None else sa
     a = additive(pl, pr, sa)
     mT = masks.T
@@ -167,7 +171,8 @@ def coalition_parts(pl: cg.Players, pr: Prices, masks: np.ndarray, fee, pi, sa: 
     n_present = S(pl.present.astype(float))
     coal = n_present >= 2 - 1e-9
     has_b = B > 1e-12
-    v_coal = lp + S(a) - e(fee) - e(pi) * has_b
+    v_coal = lp + S(a) - e(fee) - e(rho) * B
+    del has_b
     v_single = S(sa.v)               # a single present parcel (others absent) is standalone
     v = np.where(coal, v_coal, v_single)
     served = pr.eta * (cm + cr)
@@ -180,8 +185,8 @@ def coalition_parts(pl: cg.Players, pr: Prices, masks: np.ndarray, fee, pi, sa: 
     return out
 
 
-def values(pl: cg.Players, pr: Prices, masks: np.ndarray, fee, pi) -> np.ndarray:
-    return coalition_parts(pl, pr, masks, fee, pi)["v"]
+def values(pl: cg.Players, pr: Prices, masks: np.ndarray, fee, rho) -> np.ndarray:
+    return coalition_parts(pl, pr, masks, fee, rho)["v"]
 
 
 def dual_base(pl: cg.Players, pr: Prices, active: np.ndarray):
@@ -198,54 +203,83 @@ def dual_base(pl: cg.Players, pr: Prices, active: np.ndarray):
     return lp_i + a, obj, (yG, yLD, yB, yM, yR), sa
 
 
-def owen_payouts(pl: cg.Players, pr: Prices, active: np.ndarray, fee, pi):
+def owen_payouts(pl: cg.Players, pr: Prices, active: np.ndarray, fee, rho):
     """Owen dual-price parcel payouts.
 
-    pl arrays (M, F, n) (M months), active (F, n). fee, pi (F,) USD/day (pi applies when active batteries exist).
-    Returns dict with monthly payouts x_t (M, F, n), annual-average x (F, n), fee shares phi, premium shares psi,
-    standalone values sa (F, n, annual) and monthly sa_t, coalition flag (F,)."""
+    pl arrays (M, F, n) (M months), active (F, n). fee (F,) USD/day, rho (F,) premium USD per battery kWh-day.
+    Returns dict with monthly payouts x_t (M, F, n), annual-average x (F, n), fee shares phi, standalone values sa
+    (F, n, annual) and monthly sa_t, coalition flag (F,), and shadow_gain (F, n): every registered parcel's annual
+    dual-priced value net of premium minus standalone at the current duals (re-entry test for opted-out parcels)."""
     base_t, obj_t, duals, sa_obj = dual_base(pl, pr, active[None])
     sa_full = standalone(pl, pr)                            # standalone of every parcel (active or not)
     sa_t = sa_full.v
-    pres = active & pl.present.any(0)                       # an enrolled parcel with no resources is a dummy
+    present = pl.present.any(0)
+    pres = active & present                                 # an enrolled parcel with no resources is a dummy
     n_act = pres.sum(-1)
     coal = n_act >= 2
-    gain = (base_t - sa_t).mean(0) * active                 # annual dual-priced gain over standalone (F, n)
+    rho_ = np.asarray(rho, dtype=float)[None, :, None]
+    prem_t = rho_ * pl.b
+    gain = (base_t - prem_t - sa_t).mean(0) * active        # annual dual-priced gain over standalone (F, n)
     gp = np.maximum(gain, 0.0)
     tot = gp.sum(-1, keepdims=True)
     na = np.maximum(n_act, 1)[:, None]
     phi = np.where(tot > 0, gp / np.where(tot > 0, tot, 1.0), pres / na) * active
-    bkwh = (pl.b.mean(0) * active)
-    tb = bkwh.sum(-1, keepdims=True)
-    psi = np.where(tb > 0, bkwh / np.where(tb > 0, tb, 1.0), 0.0)
-    has_b = tb[:, 0] > 1e-12
-    charge = phi * np.asarray(fee, dtype=float)[:, None] + psi * (np.asarray(pi, dtype=float) * has_b)[:, None]
-    x_t = np.where(coal[None, :, None], base_t - charge[None], sa_t) * active[None]
-    return {"x_t": x_t, "x": x_t.mean(0), "phi": phi, "psi": psi, "sa_t": sa_t * active[None],
+    charge = phi * np.asarray(fee, dtype=float)[:, None]
+    x_t = np.where(coal[None, :, None], base_t - prem_t - charge[None], sa_t) * active[None]
+    # shadow value of every registered parcel at the current duals (inactive parcels were masked out of base_t)
+    yG, yLD, yB, yM, yR = (np.expand_dims(y, -1) for y in duals)
+    g, lD, b, lem, ler = resources(pl)
+    lp_all = yG * g + yLD * lD + yB * b + yM * lem / pr.eta + yR * ler / pr.eta
+    shadow = (lp_all + additive(pl, pr, sa_full) - prem_t - sa_t).mean(0) * present
+    return {"x_t": x_t, "x": x_t.mean(0), "phi": phi, "psi": phi, "sa_t": sa_t * active[None],
             "sa": (sa_t * active[None]).mean(0), "coal": coal, "base_t": base_t * active[None], "gain": gain,
-            "lp_obj_t": obj_t, "duals": duals}
+            "lp_obj_t": obj_t, "duals": duals, "shadow_gain": shadow, "sa_all": sa_t.mean(0)}
+
+
+def opt_out_equilibrium(pl: cg.Players, pr: Prices, fee, rho, active0: np.ndarray | None = None, max_rounds: int = 64,
+                        locked_out: np.ndarray | None = None):
+    """Myopic opt-out with re-entry. Each round, per feeder: if some active parcel is paid below standalone, the one with
+    the smallest dual-priced gain among those exits; otherwise the opted-out registered parcel (not locked out) with the
+    largest positive shadow gain at the current duals tries to re-enter, and the entry stands only if afterwards every
+    member, the entrant included, is paid at least its standalone value (no cycling); a refused entrant is not offered
+    again. Returns (owen payout dict, active (F, n), rounds (F,), fixed point (F,)): fixed point is False where an
+    opted-out parcel still has a positive shadow gain (the full-registration core can then fail there)."""
+    present = pl.present.any(0)
+    active = present.copy() if active0 is None else active0.copy()
+    tried = np.zeros_like(active) if locked_out is None else locked_out.copy()
+    rounds = np.zeros(active.shape[0], dtype=int)
+    F = active.shape[0]
+    rows = np.arange(F)
+    o = owen_payouts(pl, pr, active, fee, rho)
+    for _ in range(max_rounds):
+        below = active & (o["x"] < o["sa"] - 1e-9)
+        bad = below.any(-1)
+        if bad.any():
+            j = np.where(below, o["gain"], np.inf).argmin(-1)
+            active = active.copy()
+            active[rows[bad], j[bad]] = False
+            rounds += bad
+            o = owen_payouts(pl, pr, active, fee, rho)
+            continue
+        cand = present & ~active & ~tried & (o["shadow_gain"] > 1e-9)
+        re = cand.any(-1)
+        if not re.any():
+            break
+        k = np.where(cand, o["shadow_gain"], -np.inf).argmax(-1)
+        trial = active.copy()
+        trial[rows[re], k[re]] = True
+        ot = owen_payouts(pl, pr, trial, fee, rho)
+        ok = re & ~(trial & (ot["x"] < ot["sa"] - 1e-9)).any(-1)
+        tried[rows[re], k[re]] = True
+        if ok.any():
+            active = np.where(ok[:, None], trial, active)
+            rounds += ok
+            o = owen_payouts(pl, pr, active, fee, rho)
+    else:
+        raise RuntimeError("opt-out / re-entry dynamics did not settle")
+    fixed = ~(present & ~active & (o["shadow_gain"] > 1e-9)).any(-1)
+    return o, active, rounds, fixed
 
 
 __all__ = ["Prices", "Standalone", "additive", "coalition_parts", "dual_base", "lp3_dual", "lp3_value",
            "make_prices", "owen_payouts", "resources", "standalone", "values"]
-
-
-def opt_out_equilibrium(pl: cg.Players, pr: Prices, fee, pi, active0: np.ndarray | None = None, max_rounds: int = 32):
-    """Myopic opt-out: while some active parcel is paid below its standalone value, the parcel paid below standalone
-    with the smallest dual-priced gain exits (one per feeder per round; among those who want out, it adds least).
-    Returns (owen payout dict, active (F, n), rounds (F,))."""
-    active = pl.present.any(0) if active0 is None else active0.copy()
-    rounds = np.zeros(active.shape[0], dtype=int)
-    for _ in range(max_rounds):
-        o = owen_payouts(pl, pr, active, fee, pi)
-        below = active & (o["x"] < o["sa"] - 1e-9)
-        bad = below.any(-1)
-        if not bad.any():
-            return o, active, rounds
-        key = np.where(below, o["gain"], np.inf)
-        j = key.argmin(-1)
-        drop = np.zeros_like(active)
-        drop[np.arange(active.shape[0]), j] = True
-        active = active & ~(drop & bad[:, None])
-        rounds += bad
-    raise RuntimeError("opt-out best response did not converge")

@@ -17,7 +17,7 @@ model_type: |
   D1 Owen / Aumann-Shapley dual-price parcel allocation (dual_price_game.py). Resources of parcel i in month t:
      r_i = (g_i, lD_i, b_i, lEM_i, lER_i) = daytime PV generation, daytime load, battery kWh, renter (M-class) evening
      load, other evening load. Per month t and feeder f, for a coalition S with >= 2 present parcels:
-       v_t(S) = LP3_t(r_S; u_net) + sum_{i in S} a_{i,t} - F - pi_f 1[B_S > 0],     v_t({i}) = standalone value (below)
+       v_t(S) = LP3_t(r_S; u_net) + sum_{i in S} (a_{i,t} - rho_f b_i) - F,     v_t({i}) = standalone value (below)
      LP3: max u1 s + uM cM + uR cR + uo x  s.t.  s + cM + cR + x <= G,  s <= LD,  cM + cR <= B,  cM <= LEM / eta,
           cR <= LER / eta,  s, cM, cR, x >= 0   (x export; curtailed when uo = 0; solved by the greedy _core3).
        u1 = p_day - wheel;  uR = eta (p_eve + c_eve - wheel) - prem;  uM = uR + eta rc_in;  uo = max(p_exp - c_rev, 0)
@@ -33,28 +33,35 @@ model_type: |
      Additive term a_i = wheel (self0_i + served0_i) + bcf (c_rev export0_i - c_eve served0_i), bcf =
      peak_credit_counterfactual_baseline (refunds wheeling on what i would use alone and nets the peak credit against
      the fixed no-tariff standalone baseline). F = 4 x aggregator_admin_fee_usd_per_member_day (flat coalition fee).
-     pi_f = city_xol_premium_loading x expected city XoL payout per feeder-day (D5).
+     rho_f = pi_f / B_reg,f: the XoL premium rate per registered battery kWh-day, pi_f = city_xol_premium_loading x
+     expected city XoL payout per feeder-day on the registered battery set (D5); an additive charge on each battery.
      Dual: y_t = (yG, yLD, yB, yM, yR) an optimal dual of LP3 at the grand (active) coalition's pooled resources, chosen
      analytically among 12 candidates yG in {uo, max(u1,uo), max(uM,uo), max(uR,uo)} x yB in {0, dR, dM} with
      yLD = max(0, u1 - yG), dM = max(0, uM - yG), dR = max(0, uR - yG), yM = dM - yB, yR = max(0, dR - yB), taking the
      minimum dual objective G yG + LD yLD + B yB + (LEM/eta) yM + (LER/eta) yR; strong duality |dual - primal| <=
      1e-9 (1 + |primal|) is asserted every month and path (uM >= uR asserted).
-     Payout x_{i,t} = y_t . r_{i,t} + a_{i,t} - phi_i F - psi_i pi_f  (y . r_i = yG g_i + yLD lD_i + yB b_i +
+     Payout x_{i,t} = y_t . r_{i,t} + a_{i,t} - rho_f b_{i,t} - phi_i F  (y . r_i = yG g_i + yLD lD_i + yB b_i +
      (yM lEM_i + yR lER_i)/eta), for active parcels on a coalition feeder (>= 2 active present parcels); otherwise
      x_{i,t} = v_t({i}). phi_i = max(gain_i, 0) / sum_j max(gain_j, 0) with gain_i = mean over the 12 planning months of
-     (y . r_i + a_i - v({i})) (equal shares over present active parcels if the sum is 0); psi_i = active battery kWh
-     share (the premium is borne by battery hosts; psi = 0 on feeders without active batteries). phi, psi are fixed on
-     the planning game and reused in settlement. Core: weak duality gives y . r_S >= LP3(r_S) for every S, and
-     phi(S) F + psi(S) pi <= F + pi 1[B_S > 0], so x(S) >= v(S) for every |S| >= 2; singletons are covered by IR (D2).
-     Efficiency: sum_i x_i = LP3(r_N) + sum a - F - pi = v(N) by strong duality. x is linear in each parcel's own
+     (y . r_i + a_i - rho_f b_i - v({i})) (equal shares over present active parcels if the sum is 0). phi is fixed on
+     the planning game and reused in settlement. Opted-out registered parcels are paid v({j}). Core over ALL registered
+     parcels: weak duality gives y . r_S >= LP3(r_S) for every S (dual feasibility does not depend on resources) and
+     phi(S) F <= F, so x(S) >= v(S) for every S provided every opted-out parcel j has shadow gain
+     y . r_j + a_j - rho_f b_j - v({j}) <= 0 at the final duals (D2 re-entry); where that fails (substitute batteries:
+     a second battery collapses yB), the full-registration core can fail and K_core measures it.
+     Efficiency: sum_i x_i = LP3(r_N) + sum (a - rho b) - F = v(N) by strong duality. x is linear in each parcel's own
      resources with prices fixed by the pooled totals, so a k-way split or a same-class merge (proportional resource
      vectors: y . r, a, v({.}), gain and battery kWh are all additive) leaves the owner's total unchanged. Cross-class
      common owners keep one revenue-grade meter per class; their payout = sum of their meters' payouts.
   D2 Verified binary enrollment (SAM 3 CV + interconnection record / historical interval meter): a parcel enrolls its
      whole verified meter or opts out to v({i}); partial capacity reports are rejected. Enrollment game = 12-month
      planning game with roof and lot capacity at the capacity_ci lower bound (no noise). Myopic opt-out
-     (opt_out_equilibrium): while some active parcel has annual x_i < v({i}) - 1e-9, the parcel with the smallest
-     dual-priced gain among those below standalone exits (one per feeder per round; at most 32 rounds; re-solve).
+     (opt_out_equilibrium) with re-entry: while some active parcel has annual x_i < v({i}) - 1e-9, the parcel with the
+     smallest dual-priced gain among those below standalone exits (one per feeder per round); otherwise the opted-out
+     registered parcel with the largest positive shadow gain at the current duals tries to re-enter, and the entry
+     stands only if every member, the entrant included, is then paid at least v({i}); a refused entrant is not offered
+     again (no cycling; at most 64 rounds). Liquidity exits (D6) are locked out. Feeders where an opted-out parcel keeps
+     a positive shadow gain are reported as not at a fixed point.
   D3 Per-parcel monthly metered settlement with VCG marginal damage (vcg): a deviator set W delivering a < 1 of its
      weather-normalized verified availability bears Delta_{W,t} = max(V_t(expected) - V_t(metered), 0), V = grand-
      coalition v of the active set on expected vs metered resources; inside W, Delta is split by w_i =
@@ -78,7 +85,8 @@ model_type: |
      q ~ U(cap, 1). Event fires with probability 0.6 per path, from step 4: all cohort severities x (1 + 3q), plus one
      cluster occurrence of severity 4 med q / 0.6 at step 4 on every battery feeder. XoL premium pi_f = loading x mean
      XoL payout over the 192 non-stratum (prior-measure) calibration paths / (24 x DAYS), quoted on the registered
-     battery set. tau* = smallest tau in [0, 8] whose one-sided 95% Wilson upper bound (z 1.645) of the calibrated
+     battery set and charged per enrolled battery kWh (rho_f = pi_f / B_reg,f), so a feeder where some batteries opt
+     out collects less than pi_f; the shortfall shows as unfunded XoL in J. tau* = smallest tau in [0, 8] whose one-sided 95% Wilson upper bound (z 1.645) of the calibrated
      insolvency rate (share of coalition feeders holding batteries whose liability account goes negative) is <= target
      over all 256 paths, over the event paths and (where a zero-failure Wilson bound can reach the target) over the
      event paths of the q = 1.0 stratum, and whose calibrated (point) rate on those q = 1.0 event paths is
@@ -114,7 +122,7 @@ model_type: |
   D10 Objective and selection. J_f (24-month average) = -social_f + lam (overload_f + unserved_renter_f) +
      renter credit (in-game rc_in served_m + on-bill credited) + peak credit + insolvency social cost / 730, where
      social_f = coalition real surplus (p_day self + p_eve served + p_exp export - F - wheel x shared kWh - prem x
-     charge) - members' standalone energy - pi_f 1[b > 0] - meter capex - r (R_0 + Float_f + mean holdback) / 365 -
+     charge) - members' standalone energy - rho_f B_enrolled - meter capex - r (R_0 + Float_f + mean holdback) / 365 -
      (pool claims + max(0, XoL payout - premiums collected)) / 730; insolvency social cost = max(0, -min A) + (if
      insolvent) positive gain after the first negative month + 90 days of F; overload = 4 max(0, peak - served/4 -
      rating) + 5 max(0, export/5 - rev_limit); unserved = max(0, lem_total - served_m). Status quo: no coalition, no
@@ -138,6 +146,19 @@ model_type: |
   battery hosts are expected to exit (with the premium at 0 most stay; SC_XOL_UNLOADED reports this); and tenant
   sub-meter capex makes a paid renter credit cost more in J than it buys, so D10 may select rc = 0. Both are findings
   to report, not defects to tune away.
+  AMENDMENT (Agent 3, after the first iter_004 red-team pass, before the final run): the first run charged the XoL
+  premium as a lump sum pi_f 1[B_S > 0] split over active batteries (psi), and measured K_core and K_enclave only over
+  enrolled parcels. The fresh-context red team showed both CLAIM-2 PASSes were not honest: blocking coalitions recruit
+  opted-out battery hosts (full-registration core mean 0.768, min 0.417). This spec now (a) charges the premium per
+  enrolled battery kWh (rho_f), an additive term dual prices can carry, (b) adds re-entry to the opt-out dynamics and
+  (c) defines CLAIM-2 over all registered parcels, opted-out ones at their standalone value. Prototype on seeds
+  1001-1003: the full-registration core then holds in 0.72-0.85 of feeder games, below 0.95; with substitute
+  batteries a second battery collapses yB, so a battery that is scarce when alone cannot be paid its premium when
+  both enroll.
+  AMENDMENT 2 (Agent 3, after the second fresh-context red team): the K_sybil audit split each parcel only into three
+  proportional thirds, which pays zero gain by construction. A 3-way split may also separate a parcel's supply and
+  load onto distinct verified meters (supply | load/2 | load/2 and PV | battery | load); the standalone credit a_i is
+  not additive across such splits. The K_sybil audit now covers both kinds; the payout rule is unchanged.
 planner_objectives:
 - name: J
   weight: 0.4
@@ -170,7 +191,7 @@ agent_classes:
   bounded_rationality: myopic best response; may under-declare or withhold daytime or evening load alone or jointly with its twin (K_withhold, K_withhold_pair)
 - name: lot_battery_host
   utility_fn: >-
-    U_P,i = sum_t DAYS pay_{i,t} (includes - psi_i pi_f, the XoL premium share) - r (phi_i (R_0 + Float_f) + hold_i) if
+    U_P,i = sum_t DAYS pay_{i,t} (includes - rho_f b_i, the XoL premium) - r (phi_i (R_0 + Float_f) + hold_i) if
     enrolled, else 0 (no PV); private value of state of charge kept for own backup or demand-charge use is bounded by
     the standalone value of the withheld capacity.
   bounded_rationality: >-
@@ -190,7 +211,7 @@ agent_classes:
 invariants_to_assert:
 - '[CODE] v(empty) = 0 and v({i}) = standalone gross value; LP3 strong duality (analytic dual objective = greedy primal within 1e-9 x (1 + |primal|)) in every month and calibration path; |sum_i x_i - v(N)| <= 1e-6 USD/day asserted in every planning game; energy balance s + cM + cR + x <= G per coalition-month; phi sums to 1 and psi to 1 (or 0 without batteries) over active parcels; opt-out and liquidity-adjusted opt-out converge; tau* by interior-midpoint bisection in [0, 8] (tol 1e-4); holdback fully released at steps 12 and 24; VCG payouts sum to V_t(metered) when Delta_t > 0; smoothing advances >= 0; lever values inside world_state tunable_levers bounds.'
 - '[CLAIM-1] Release blocker: in every audited feeder game of the target policy, all 64 seeds: K_eff (max |sum of payouts - v(N)| <= 1e-6 USD/day), K_sym (twin halves of M2 paid within 1e-9), K_dummy (zero-asset registrant |payout| <= 1e-9), K_ir (class-level, parcel-level and liquidity-adjusted at 15%/yr on bond, float and holdback: no active parcel or class below standalone - 1e-9), K_sybil (each of the 8 parcels split 3 ways in turn, owner gain <= 1e-6 USD/day), K_merge (W1+W2, R1+R2, P1+P2, M1+M2 registered as one parcel, and the W1+P1 common owner under one meter per class: owner gain <= 1e-6 USD/day), K_withhold (operational, VCG-settled; each parcel delivering a x verified availability, a in {0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99}: payout gain <= 1e-6 and gain including private standalone use of the withheld capacity (1 - a) v({i}) <= 1e-6 USD/day) and K_withhold_pair (each same-class pair jointly at a in {0.5, 0.7, 0.9}: the same two tests).'
-- '[CLAIM-2] Release blocker: target policy, registered parcels as contracting units (cross-class common owners keep one meter per class): K_enclave (renter-free enclave of all active non-renter parcels: v(enclave) <= enclave payouts + 1e-6 in every feeder game), K_waiver (no renter-free enclave receives a positive renter credit, in-game or on-bill) and K_core (payout vector in the registered-parcel core, max sub-coalition excess <= 1e-6, in >= 0.95 of coalition feeder games in every one of the 64 seeds); parcel excess reported as a diagnostic, with the ex-post core on the SC_CENTRAL metered year-1 game and blocking sub-coalitions at the step-13 renewal.'
+- '[CLAIM-2] Release blocker: target policy, registered parcels as contracting units (cross-class common owners keep one meter per class): all registered parcels are contracting units, enrolled or opted out (opted-out ones at v({j})): K_enclave (renter-free enclave of ALL registered non-renter parcels: v(enclave) <= enclave payouts + 1e-6 in every feeder game), K_waiver (no renter-free enclave receives a positive renter credit, in-game or on-bill) and K_core (payout vector in the core of the game among all registered parcels, max sub-coalition excess <= 1e-6, in >= 0.95 of feeder games with >= 2 registered parcels in every one of the 64 seeds); parcel excess reported as a diagnostic, with the ex-post core on the SC_CENTRAL metered year-1 game and blocking sub-coalitions at the step-13 renewal.'
 - '[CLAIM-3] Release blocker: target policy over all 64 seeds: K_solvent (median AND p90 over seeds of the feeder liability-account insolvency rate (share of coalition feeders holding batteries) <= reserve_ruin_target in SC_CV_LOWER, SC_CV_OBSTRUCTION, SC_LIABILITY_TAIL at liability_vendor_cluster_claim_correlation q = 1.0 from step 4, and SC_CREDIT_SUSPENSION) and J_paired (upper bound of the 90% paired CI of J(policy) - J(status quo) < 0 in SC_CENTRAL and in SC_CV_LOWER).'
 sweep_grid:
   seeds: [1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018,
@@ -298,7 +319,7 @@ scenarios:
 shock_integration:
 - parameter: common_owner_parcel_merge_share
   encoding: >-
-    INTEGRATED. D1 pays x_i = y . r_i + a_i - phi_i F - psi_i pi, linear in i's own resources at duals fixed by the
+    INTEGRATED. D1 pays x_i = y . r_i + a_i - rho b_i - phi_i F, linear in i's own resources at duals fixed by the
     pooled totals; same-class resource vectors are proportional, so registering two same-class parcels as one leaves
     the owner's total unchanged (merge gain 0 by construction, no ownership verification needed); a cross-class common
     owner keeps one revenue-grade meter per class and is paid the sum of its meters (D1, D9). New clause
@@ -325,8 +346,8 @@ shock_integration:
 - parameter: city_xol_premium_loading
   encoding: >-
     INTEGRATED as lever (grid [1.0]). D5: pi_f = loading x mean city XoL payout over the non-stratum calibration paths
-    (q drawn, event probability 0.6) per feeder-day; it enters v(S) as - pi_f 1[B_S > 0] (D1), is borne by battery
-    hosts via psi_i, and enters J (D10) as a cost together with any XoL payout not covered by premiums collected, so
+    (q drawn, event probability 0.6) per feeder-day, charged per enrolled battery kWh (rho_f = pi_f / B_reg); it enters
+    v(S) as - rho_f B_S (D1), is borne by battery hosts, and enters J (D10) as a cost together with any XoL payout not covered by premiums collected, so
     SC_CENTRAL J, IR, the core and D10 selection all see it. Diagnostic SC_XOL_UNLOADED (loading 0) reports the
     participation trade-off.
   exploit_countered: 'rent_seeking / moral hazard: free city excess-of-loss put booked only in SC_LIABILITY_TAIL (19.20 USD/feeder-day), invisible in SC_CENTRAL J, J_paired and selection.'

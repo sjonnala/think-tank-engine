@@ -339,12 +339,13 @@ def solve_tau(gain_cal, claims_cal, X, coalition, h, event, stratum, target):
 
 # --------------------------------------------------------------------------- D1/D3 settlement
 def settle(pl: cg.Players, pr: dp.Prices, active, phi, psi, fee, pi):
-    """Monthly D1 payouts on (expected) resources: x_t (..., T, F, n), standalone sa_t, coalition flag (F,)."""
+    """Monthly D1 payouts on (expected) resources: x_t (..., T, F, n), standalone sa_t, coalition flag (F,).
+    pi is the XoL premium rate per battery kWh-day (F,), charged on each parcel's battery kWh; psi is unused (kept for
+    call compatibility: the premium is additive, not a lump sum)."""
     base, _, _, sa_obj = dp.dual_base(pl, pr, active)
     sa = sa_obj.v                    # standalone of the active parcels (inactive hold zero resources)
     coal = (active & pl.present.any(axis=tuple(range(pl.g.ndim - 2)))).sum(-1) >= 2
-    has_b = (pl.b.mean(axis=tuple(range(pl.b.ndim - 2))) * active).sum(-1) > 1e-12
-    charge = phi * np.asarray(fee)[:, None] + psi * (np.asarray(pi) * has_b)[:, None]
+    charge = phi * np.asarray(fee)[:, None] + np.asarray(pi)[:, None] * pl.b
     x = np.where(coal[:, None], base - charge, sa) * active
     return x, sa * active, coal
 
@@ -355,11 +356,18 @@ def grand(pl: cg.Players, pr: dp.Prices, active, fee, pi):
     return {k: v[..., 0] for k, v in parts.items()}
 
 
+def v_metered(pl_exp, pl_met, pr, active, fee, pi):
+    """Grand-coalition value on metered resources with the XoL premium still owed on the verified (enrolled) battery
+    kWh: under-delivery does not reduce the premium contract."""
+    v = grand(pl_met, pr, active, fee, pi)["v"]
+    return v - np.asarray(pi) * ((pl_exp.b - pl_met.b) * active).sum(-1)
+
+
 def vcg(pl_exp, pl_met, pr, active, x, fee, pi, dev):
     """D3: deviators dev (F, n) (or (T, F, n)) bear Delta = V_t(expected) - V_t(metered), apportioned by their
     dual-valued shortfall. Returns (payouts, Delta (T, F), V_met (T, F))."""
     v_exp = grand(pl_exp, pr, active, fee, pi)["v"]
-    v_met = grand(pl_met, pr, active, fee, pi)["v"]
+    v_met = v_metered(pl_exp, pl_met, pr, active, fee, pi)
     delta = np.maximum(v_exp - v_met, 0.0)
     base_e, _, _, _ = dp.dual_base(pl_exp, pr, active)
     # shortfall value units: dual prices of the expected game applied to the undelivered resources
@@ -422,6 +430,8 @@ class Ctx:
     float0: np.ndarray
     liquidity_exits: int
     q_cal: np.ndarray
+    locked_out: np.ndarray        # (F, n) liquidity-constrained exits (cannot re-enter)
+    converged: np.ndarray         # (F,) opt-out / re-entry dynamics reached a fixed point
 
 
 def fee_of(d) -> float:
@@ -491,15 +501,19 @@ def plan(world, d, ex, lv, lam, tau=None, cache: dict | None = None) -> Ctx:
     rc_in = float(lv["municipal_waiver_usd_per_renter_kwh"]) * (1.0 - float(lv["renter_credit_tenant_onbill_share"]))
     pkey = (float(lv["peak_coincidence_penalty_weight"]), rc_in, float(lv["city_xol_premium_loading"]),
             float(lv["installer_feeder_share_cap"]), float(lv["peak_credit_counterfactual_baseline"]), lam)
-    # D5 premium quote on the registered battery set: loading x expected city XoL payout per feeder-day (prior
-    # measure: the single-vendor stratum oversamples q = 1.0 for tau* only)
+    # D5 premium rate: loading x expected city XoL payout per feeder-day on the registered battery set (prior measure:
+    # the single-vendor stratum oversamples q = 1.0 for tau* only), quoted per registered battery kWh-day so it is an
+    # additive charge on each enrolled battery
     b_reg = (plan_pl.b[0] * plan_pl.present.any(0)).sum(-1)
     _, exc = liability(ex.cal_claim_u, ex.cal_claim_sev, b_reg, d.pr, ex.cal_event, q, ex.cov_floor)
-    pi = float(lv["city_xol_premium_loading"]) * exc[~ex.cal_stratum].sum(-1).mean(0) / (T * DAYS)
-    o, active, rounds = dp.opt_out_equilibrium(plan_pl, pr_plan, fee, pi)
+    pi_f = float(lv["city_xol_premium_loading"]) * exc[~ex.cal_stratum].sum(-1).mean(0) / (T * DAYS)
+    pi = np.where(b_reg > 0, pi_f / np.where(b_reg > 0, b_reg, 1.0), 0.0)
+    o, active, rounds, conv = dp.opt_out_equilibrium(plan_pl, pr_plan, fee, pi)
+    locked = np.zeros_like(active)
     h = float(lv["metered_payout_holdback_share"])
     exits = 0
-    for it in range(4):
+    max_it = int(active.size) + 1          # each pass locks out >= 1 parcel, so this bound always terminates
+    for it in range(max_it):
         coalition = o["coal"].copy()
         if np.abs(o["x"].sum(-1) - grand(plan_pl, pr_plan, active, fee, pi)["v"].mean(0)).max() > EPS:
             raise AssertionError("payouts do not sum to v(N)")  # [CODE] efficiency
@@ -523,17 +537,18 @@ def plan(world, d, ex, lv, lam, tau=None, cache: dict | None = None) -> Ctx:
         bad = active & (margin < -1e-9)
         if not bad.any():
             break
-        if it == 3:
+        if it == max_it - 1:
             raise RuntimeError("liquidity-adjusted opt-out did not converge")
         # liquidity-constrained parcels exit, battery hosts first (their liability is what the bond backs; without
         # them X_f = 0 and no bond is needed), then the rest re-form
         first = bad & (CLS == cg.CLS_P)[None]
         drop = np.where(first.any(-1, keepdims=True), first, bad)
         exits += int(drop.sum())
-        o, active, r2 = dp.opt_out_equilibrium(plan_pl, pr_plan, fee, pi, active0=active & ~drop)
+        locked = locked | drop
+        o, active, r2, conv = dp.opt_out_equilibrium(plan_pl, pr_plan, fee, pi, active0=active & ~drop, locked_out=locked)
         rounds = rounds + r2 + drop.any(-1)
     return Ctx(world, d, ex, lv, lam, plan_pl, pr_plan, fee, pi, o, active, coalition, rounds, X, tau_, feas,
-               float0, exits, q)
+               float0, exits, q, locked, conv)
 
 
 # --------------------------------------------------------------------------- actual outcomes and J
@@ -567,6 +582,8 @@ def actual(c: Ctx, arm: str, players_fn=None, met_fn=None, dev=None, event=False
     coal_t = np.broadcast_to(memb.any(-1), (T, F))
     gp = grand(pl_met, pr, memb, c.fee, c.pi)
     gp0 = grand(pl_met, pr0, memb, c.fee, c.pi)
+    owed = np.asarray(c.pi) * ((pl.b - pl_met.b) * memb).sum(-1)     # premium stays owed on verified battery kWh
+    gp["v"], gp0["v"] = gp["v"] - owed, gp0["v"] - owed
     if credit_from is not None:
         gp = {k: np.where(late[:, None], gp0[k], gp[k]) for k in gp}
     sa_all = dp.standalone(pl_met, pr)
@@ -585,7 +602,7 @@ def actual(c: Ctx, arm: str, players_fn=None, met_fn=None, dev=None, event=False
         pay, spath, resid = smoothing(x, sa, compliant, c.float0)
     else:
         pay, spath, resid = x, np.zeros((F, T)), np.zeros((F, N))
-    premium_tot = c.pi * T * DAYS * (b_act > 0)
+    premium_tot = c.pi * b_act * T * DAYS
     xol_unfunded = np.maximum(0.0, excess.sum(-1) - premium_tot)
     # D7 renter credit: in-game part (inside v) and on-bill part (off-game, tenants)
     rc = float(lv["municipal_waiver_usd_per_renter_kwh"]) * (~late)[:, None]
@@ -624,7 +641,7 @@ def actual(c: Ctx, arm: str, players_fn=None, met_fn=None, dev=None, event=False
     capex = (n_meter * ex.dz["revenue_grade_meter_capex_usd_per_parcel"]
              + sub_on * SUBMETER_COV * hh_coal * ex.dz["tenant_submeter_capex_usd_per_household"]) * crf_ / 365.0 * coal
     capital = LIQ_RATE * (R0 + c.float0 + hold_mean) / 365.0 * coal
-    premium_day = c.pi * (b_act > 0)
+    premium_day = c.pi * b_act
     horizon = T * DAYS
     social = social_m.mean(0) - premium_day - capex - capital - (pool.sum(-1) + xol_unfunded) / horizon
     waiver = (onbill_cost + ingame_cost).mean(0)
@@ -663,7 +680,7 @@ def actual(c: Ctx, arm: str, players_fn=None, met_fn=None, dev=None, event=False
     extras = {"x": x, "pay": pay, "sa": sa, "pl": pl, "pl_met": pl_met, "pr": pr, "fd": fd, "gain": gain, "A": A,
               "delta": delta, "credited": credited, "served_m": served_m, "lem_coal": lem_coal, "excess": excess,
               "hh_coal": hh_coal, "cap_load": cap_load, "gp": gp, "memb": memb, "R0": R0, "hold_mean": hold_mean,
-              "minbal": minbal}
+              "minbal": minbal, "resid": resid}
     return met, extras
 
 
@@ -676,7 +693,8 @@ def evaluate(world, d, ex, lv, lam, arms=("SC_CENTRAL",) + SOLVENCY_ARMS, tau=No
         "coalition_feeder_share": float(c.coalition.mean()),
         "liquidity_exits": float(c.liquidity_exits),
         "bond_to_annual_gain_median": float(np.median((c.tau * c.X / np.maximum(365 * (c.o["x"] - c.o["sa"]).sum(-1), 1e-9))[c.coalition])) if c.coalition.any() else 0.0,
-        "xol_premium_quote_usd_per_feeder_day": float(np.median(c.pi)),
+        "xol_premium_quote_usd_per_feeder_day": float(np.median((c.pi * (c.plan_pl.b[0] * present).sum(-1))[(c.plan_pl.b[0] * present).sum(-1) > 0])) if (c.plan_pl.b[0] * present).sum() > 0 else 0.0,
+        "dynamics_converged_share": float(c.converged.mean()),
     }
     for k in range(4):
         out[f"participation_class_{k}"] = float((c.active & (CLS == k)).sum() / max(1, (present & (CLS == k)).sum()))
@@ -721,6 +739,21 @@ def _split(pl: cg.Players, j: int, k: int = SPLIT) -> cg.Players:
     return _map(pl, f, list(pl.cls[:j]) + [pl.cls[j]] * k + list(pl.cls[j + 1:]))
 
 
+# resource-mix 3-way splits (red team, iter_004): one owner re-registers a parcel's supply and load on separate
+# verified meters. Weights per attribute over the three new meters.
+MIX_SPLITS = (
+    {"g": (1, 0, 0), "b": (1, 0, 0), "vkw": (1, 0, 0), "lD": (0, 0.5, 0.5), "lE": (0, 0.5, 0.5)},  # supply | load/2 | load/2
+    {"g": (1, 0, 0), "vkw": (1, 0, 0), "b": (0, 1, 0), "lD": (0, 0, 1), "lE": (0, 0, 1)},          # PV | battery | load
+)
+
+
+def _split_mix(pl: cg.Players, j: int, w: dict) -> cg.Players:
+    def f(name):
+        a = getattr(pl, name)
+        return np.concatenate([a[..., :j], *[a[..., j:j + 1] * s for s in w[name]], a[..., j + 1:]], -1)
+    return _players(f("g"), f("b"), f("lD"), f("lE"), list(pl.cls[:j]) + [pl.cls[j]] * 3 + list(pl.cls[j + 1:]), f("vkw"))
+
+
 def _merge(pl: cg.Players, a: int, b: int, cls_a: int | None = None) -> tuple[cg.Players, list[int]]:
     keep = [k for k in range(pl.g.shape[-1]) if k != b]
 
@@ -760,11 +793,16 @@ def rule_audit(c: Ctx) -> dict[str, float]:
     pl, pr, act, coal, o = c.plan_pl, c.pr_plan, c.active, c.coalition, c.o
     fee, pi = c.fee, c.pi
     masks = cg.subset_masks(N)
-    v_all = dp.values(pl.masked(act), pr, masks, fee, pi).mean(0)
+    present = pl.present.any(0)
     x, sa = o["x"], o["sa"]
+    # the contracting units are ALL registered parcels: enrolled ones are paid x, opted-out ones v({j})
+    x_full = np.where(act, x, o["sa_all"]) * present
+    v_all = dp.values(pl.masked(present), pr, masks, fee, pi).mean(0)
+    v_act = dp.values(pl.masked(act), pr, masks, fee, pi).mean(0)
     allm = (act * (1 << np.arange(N))).sum(-1)
-    vn = v_all[np.arange(F), allm]
-    out: dict[str, float] = {"games": float(coal.sum())}
+    vn = v_act[np.arange(F), allm]
+    games = present.sum(-1) >= 2                      # every feeder with >= 2 registered parcels is a game
+    out: dict[str, float] = {"games": float(games.sum()), "coalition_games": float(coal.sum())}
     out["eff_max_abs_err"] = float(np.abs(x.sum(-1) - vn).max())
     ir = 0
     for k in range(4):
@@ -775,18 +813,21 @@ def rule_audit(c: Ctx) -> dict[str, float]:
     lm = liquidity_margin(o, act, c.tau * c.X, c.float0, float(c.levers["metered_payout_holdback_share"]))
     out["ir_liquidity_min_margin"] = float(np.where(act & coal[:, None], lm, np.inf).min()) if coal.any() else 0.0
     out["ir_liquidity_violations"] = float(((lm < -1e-9) & act).sum())
-    share, mx, _ = core_share(x, v_all, act, coal)
+    share, mx, _ = core_share(x_full, v_all, present, games)
     out["core_parcel_share"], out["core_parcel_max_excess"] = share, mx
-    # renter-free enclave (all active non-renter parcels) and its renter credit (in-game and on-bill)
-    enc = (act & (CLS != cg.CLS_M)[None]).astype(int)
+    out["core_active_only_share_diag"] = core_share(x, v_act, act, coal)[0]
+    out["opted_out_parcels"] = float((present & ~act).sum())
+    out["dynamics_unconverged_feeders"] = float((~c.converged).sum())
+    # renter-free enclave (ALL registered non-renter parcels, opted-out ones included) and its renter credit
+    enc = (present & (CLS != cg.CLS_M)[None]).astype(int)
     eidx = (enc * (1 << np.arange(N))).sum(-1)
-    has_m = (act & (CLS == cg.CLS_M)[None]).any(-1)
-    rel = coal & has_m & (enc.sum(-1) >= 2)
-    enc_ex = (v_all - x @ masks.T)[np.arange(F), eidx]
+    has_m = (present & (CLS == cg.CLS_M)[None]).any(-1)
+    rel = games & has_m & (enc.sum(-1) >= 2)
+    enc_ex = (v_all - x_full @ masks.T)[np.arange(F), eidx]
     out["enclave_games"] = float(rel.sum())
     out["enclave_violations"] = float(((enc_ex > EPS) & rel).sum())
     out["enclave_max_excess"] = float(np.where(rel, enc_ex, -np.inf).max()) if rel.any() else 0.0
-    parts = dp.coalition_parts(pl.masked(act), pr, masks, fee, pi)
+    parts = dp.coalition_parts(pl.masked(present), pr, masks, fee, pi)
     enc_served_m = parts["served_m"].mean(0)[np.arange(F), eidx]
     out["enclave_waiver_violations"] = float(((enc_served_m * float(c.levers["municipal_waiver_usd_per_renter_kwh"]) > 1e-12) & rel).sum())
     # K_sym + K_dummy: M2 split into identical halves + a zero-asset registrant
@@ -804,19 +845,31 @@ def rule_audit(c: Ctx) -> dict[str, float]:
         g[:, j] = np.where(act[:, j], xs[:, j:j + SPLIT].sum(-1) - x[:, j], -np.inf)
     out["sybil_max_gain"] = float(np.where(coal[:, None], g, -np.inf).max()) if coal.any() else 0.0
     out["sybil_gain_games"] = float(((g > EPS).any(-1) & coal).sum())
+    # K_sybil (resource-mix): supply and load of one parcel re-registered on separate meters (MIX_SPLITS)
+    gm = np.full((F, N), -np.inf)
+    for j in range(N):
+        actj = np.concatenate([act[:, :j], np.repeat(act[:, j:j + 1], 3, 1), act[:, j + 1:]], 1)
+        for w in MIX_SPLITS:
+            xs = dp.owen_payouts(_split_mix(pl.masked(act), j, w), pr, actj, fee, pi)["x"]
+            gm[:, j] = np.maximum(gm[:, j], np.where(act[:, j], xs[:, j:j + 3].sum(-1) - x[:, j], -np.inf))
+    out["sybil_mix_max_gain"] = float(np.where(coal[:, None], gm, -np.inf).max()) if coal.any() else 0.0
+    out["sybil_mix_gain_games"] = float(((gm > EPS).any(-1) & coal).sum())
     # K_merge: same-class pairs registered as one parcel; cross-class W1 + P1 common owner (per-class meters)
     mg = -np.inf
     mgames = 0
     for a, b in SAME_CLASS_PAIRS:
-        both = act[:, a] & act[:, b] & coal
-        mpl, keep = _merge(pl.masked(act), a, b)
-        xm = dp.owen_payouts(mpl, pr, act[:, keep] | (act[:, [b]] & (np.array(keep) == a)[None]), fee, pi)["x"]
-        gm = xm[:, keep.index(a)] - x[:, a] - x[:, b]
+        both = (act[:, a] | act[:, b]) & present[:, a] & present[:, b] & coal
+        ma = act.copy()
+        ma[:, a] |= act[:, b]
+        mpl, keep = _merge(pl.masked(present), a, b)
+        xm = dp.owen_payouts(mpl, pr, ma[:, keep], fee, pi)["x"]
+        gm = xm[:, keep.index(a)] - x_full[:, a] - x_full[:, b]
         mg = max(mg, float(np.where(both, gm, -np.inf).max()) if both.any() else -np.inf)
         mgames += int(((gm > EPS) & both).sum())
     a, b = CROSS_PAIR
     both = act[:, a] & act[:, b] & coal
-    out["merge_pairs_tested"] = float(sum(int((act[:, i] & act[:, j] & coal).sum()) for i, j in SAME_CLASS_PAIRS + (CROSS_PAIR,)))
+    out["merge_pairs_tested"] = float(sum(int(((act[:, i] | act[:, j]) & present[:, i] & present[:, j] & coal).sum()) for i, j in SAME_CLASS_PAIRS)
+                                      + int((act[:, a] & act[:, b] & coal).sum()))
     # rule: a cross-class common owner keeps one revenue-grade meter per class, so its payout is the sum of its meters'
     # payouts (gain 0 by construction); diagnostics: (i) the payout if the rule priced the merged meter as one parcel,
     # (ii) the owner's behind-the-meter outside option (W+P on one meter, standalone, no tariff)
@@ -838,7 +891,7 @@ def rule_audit(c: Ctx) -> dict[str, float]:
     wgames = 0
     for aa in WITHHOLD_GRID:
         for j in range(N):
-            vm = grand(_scale(pl, [j], aa), pr, act, fee, pi)["v"].mean(0)
+            vm = v_metered(pl, _scale(pl, [j], aa), pr, act, fee, pi).mean(0)
             dlt = np.maximum(v_exp - vm, 0.0)
             ok = act[:, j] & coal
             if ok.any():
@@ -851,7 +904,7 @@ def rule_audit(c: Ctx) -> dict[str, float]:
     pgames = 0
     for aa in JOINT_GRID:
         for i, j in SAME_CLASS_PAIRS:
-            vm = grand(_scale(pl, [i, j], aa), pr, act, fee, pi)["v"].mean(0)
+            vm = v_metered(pl, _scale(pl, [i, j], aa), pr, act, fee, pi).mean(0)
             dlt = np.maximum(v_exp - vm, 0.0)
             ok = act[:, i] & act[:, j] & coal
             if ok.any():
@@ -865,7 +918,8 @@ def rule_audit(c: Ctx) -> dict[str, float]:
 
 
 def central_core(c: Ctx) -> dict[str, float]:
-    """Diagnostic: D1 payouts on the SC_CENTRAL metered year-1 game (verified capacity, realized weather)."""
+    """Diagnostic: D1 payouts on the SC_CENTRAL metered year-1 game (verified capacity, realized weather), all
+    registered parcels (opted-out ones at standalone)."""
     mult, d_arm = arm_setup(c.world, c.d, c.ex, "SC_CENTRAL")
     pl = players24(c.world, d_arm, mult, c.ex.gen, c.ex.load)
     pr = prices(feeder24(c.world, d_arm, internal(c.levers), c.lam, c.ex.load), c.levers, c.ex)
@@ -874,8 +928,11 @@ def central_core(c: Ctx) -> dict[str, float]:
     pl1 = _map(pl, sl, pl.cls)
     pr1 = dp.Prices(pr.eta, *(sl(getattr(pr, k)) for k in ("wheel", "u1", "uM", "uR", "uo", "u1g", "usg", "uog", "c_eve", "c_rev")),
                     pr.rc_in, pr.bcf)
-    v_all = dp.values(pl1.masked(c.active), pr1, cg.subset_masks(N), c.fee, c.pi).mean(0)
-    share, mx, _ = core_share(x[:12].mean(0), v_all, c.active, c.coalition)
+    present = c.plan_pl.present.any(0)
+    sa1 = dp.standalone(pl1, pr1).v.mean(0)
+    x_full = np.where(c.active, x[:12].mean(0), sa1) * present
+    v_all = dp.values(pl1.masked(present), pr1, cg.subset_masks(N), c.fee, c.pi).mean(0)
+    share, mx, _ = core_share(x_full, v_all, present, present.sum(-1) >= 2)
     return {"central_core_share": share, "central_core_max_excess": mx}
 
 
@@ -993,7 +1050,7 @@ def parcel_merge(c, cen_m, sq):
         act2 = act.copy()
         act2[exit_, a] = False
         act2[exit_, b] = False
-        o2, act2, _ = dp.opt_out_equilibrium(c.plan_pl, c.pr_plan, c.fee, c.pi, active0=act2)
+        o2, act2, _, _ = dp.opt_out_equilibrium(c.plan_pl, c.pr_plan, c.fee, c.pi, active0=act2, locked_out=c.locked_out | (~act2 & c.active))
         c2 = replace(c, o=o2, active=act2, coalition=o2["coal"])
         m2, _ = actual(c2, "SC_CENTRAL")
         m = dict(m2, J_sq=sq["SC_CENTRAL"]["J"])
@@ -1040,19 +1097,23 @@ def soc_reserve(c, cen_m, cen, sq):
 
 
 def renewal_defection(c, cen_m, sq):
-    """annual_renewal_parcel_defection_share 1.0 at step 13: every blocking parcel sub-coalition of the year-2
-    enrollment game exits with zero holdback forfeiture; the rest re-form."""
+    """annual_renewal_parcel_defection_share 1.0 at step 13: every blocking sub-coalition of the year-2 enrollment game
+    (over ALL registered parcels, opted-out ones at standalone) forms on its own with zero holdback forfeiture; its
+    enrolled members leave the coalition (valued conservatively at standalone), the rest re-form."""
     F = len(c.world.feeders)
-    v_all = dp.values(c.plan_pl.masked(c.active), c.pr_plan, cg.subset_masks(N), c.fee, c.pi).mean(0)
-    _, _, mx = core_share(c.o["x"], v_all, c.active, c.coalition)
-    blocking = c.coalition & (mx > EPS)
+    present = c.plan_pl.present.any(0)
+    x_full = np.where(c.active, c.o["x"], c.o["sa_all"]) * present
+    v_all = dp.values(c.plan_pl.masked(present), c.pr_plan, cg.subset_masks(N), c.fee, c.pi).mean(0)
+    games = present.sum(-1) >= 2
+    _, _, mx = core_share(x_full, v_all, present, games)
+    blocking = games & (mx > EPS)
     m = dict(cen_m, J_sq=sq["SC_CENTRAL"]["J"])
     if blocking.any():
         masks = cg.subset_masks(N)
-        allm = (c.active * (1 << np.arange(N))).sum(-1)
+        allm = (present * (1 << np.arange(N))).sum(-1)
         sub = (masks @ (1 << np.arange(N))).astype(int)
-        ok = ((sub[None, :] & ~allm[:, None]) == 0) & (sub[None, :] != allm[:, None]) & (sub[None, :] > 0)
-        exc = np.where(ok, v_all - c.o["x"] @ masks.T, -np.inf)
+        ok = ((sub[None, :] & ~allm[:, None]) == 0) & (sub[None, :] > 0)
+        exc = np.where(ok, v_all - x_full @ masks.T, -np.inf)
         s_star = exc.argmax(-1)
         in_s = ((s_star[:, None] >> np.arange(N)) & 1).astype(bool) & blocking[:, None]
         act_t = np.broadcast_to(c.active, (T, F, N)).copy()
@@ -1078,6 +1139,14 @@ def winter_exit(c, cen_m, cen, sq):
     mu, _ = actual(c, "SC_CENTRAL", active_t=act_t)
     m["J_unsmoothed_exits"] = mu["J"]
     m["renter_exclusion_unsmoothed_exits"] = mu["renter_exclusion_share"]
+    # realized (ex-post) class-level IR over the 24 months: payments net of advances left at maturity vs standalone
+    net = cen["pay"].sum(0) * DAYS - cen["resid"]
+    sa_tot = cen["sa"].sum(0) * DAYS
+    viol = 0
+    for k in range(4):
+        msk = (CLS == k)[None] & act & c.coalition[:, None]
+        viol += int((((net * msk).sum(-1) < (sa_tot * msk).sum(-1) - 1e-6) & msk.any(-1)).sum())
+    m["realized_ir_class_violations"] = float(viol)
     m["any_month_below_standalone_parcel_months_smoothed"] = float(((cen["pay"] < cen["sa"] - 1e-9) & act[None]).sum())
     m["smoothing_min_balance_usd"] = cen_m["smoothing_min_balance_usd"]
     return m
@@ -1105,7 +1174,7 @@ def shadow(c: Ctx, lam0: float) -> dict:
     """SC_SHADOW_NEAR_ZERO: tariff and J at lam0; equilibrium re-solved, design tau*, bond and float kept."""
     world, d, ex, lv = c.world, c.d, c.ex, c.levers
     pr0 = prices(s1.feeder_params(world, d, internal(lv), lam0), lv, ex)
-    o, act, rounds = dp.opt_out_equilibrium(c.plan_pl, pr0, c.fee, c.pi)
+    o, act, rounds, _ = dp.opt_out_equilibrium(c.plan_pl, pr0, c.fee, c.pi, locked_out=c.locked_out)
     c0 = replace(c, lam=lam0, pr_plan=pr0, o=o, active=act, coalition=o["coal"], rounds=rounds)
     m, _ = actual(c0, "SC_CENTRAL")
     return m
@@ -1142,7 +1211,7 @@ def _run_target(args):
 
 ARMS_ALL = ("SC_CENTRAL",) + SOLVENCY_ARMS + ("SC_SHADOW_NEAR_ZERO",)
 SCALARS = ("tau_star", "tau_feasible", "rounds", "participation_share", "coalition_feeder_share", "liquidity_exits",
-           "bond_to_annual_gain_median", "xol_premium_quote_usd_per_feeder_day",
+           "bond_to_annual_gain_median", "xol_premium_quote_usd_per_feeder_day", "dynamics_converged_share",
            "participation_class_0", "participation_class_1", "participation_class_2", "participation_class_3")
 
 
@@ -1208,21 +1277,24 @@ def claims_text(target, table, tgt, n_seeds, lv):
     k_sym = A["sym_max_abs_diff"].max() <= 1e-9
     k_dummy = A["dummy_max_abs"].max() <= 1e-9
     k_ir = A["ir_class_violations"].sum() == 0 and A["ir_parcel_violations"].sum() == 0 and A["ir_liquidity_violations"].sum() == 0
-    k_syb = A["sybil_max_gain"].max() <= EPS
+    k_syb = max(A["sybil_max_gain"].max(), A["sybil_mix_max_gain"].max()) <= EPS
     k_mrg = A["merge_max_gain"].max() <= EPS
     k_wh = A["withhold_max_gain"].max() <= EPS and A["withhold_max_net_gain"].max() <= EPS
     k_whp = A["withhold_pair_max_gain"].max() <= EPS and A["withhold_pair_max_net_gain"].max() <= EPS
     ok["CLAIM-1"] = bool(k_eff and k_sym and k_dummy and k_ir and k_syb and k_mrg and k_wh and k_whp)
-    l1 = (f"[CLAIM-1] {_P(ok['CLAIM-1'])}: target {target} over {n_seeds} seeds x 121 feeders ({games} coalition games; Owen "
-          f"dual-price parcel allocation x_i = y . r_i + a_i - phi_i F - psi_i pi on the annual verified planning game). "
+    l1 = (f"[CLAIM-1] {_P(ok['CLAIM-1'])}: target {target} over {n_seeds} seeds x 121 feeders ({int(A['coalition_games'].sum())} "
+          f"coalition games; Owen dual-price parcel allocation x_i = y . r_i + a_i - rho b_i - phi_i F on the annual verified "
+          f"planning game). "
           f"K_eff max|sum payouts - v(N)| = {A['eff_max_abs_err'].max():.2e} ({_P(k_eff)}); K_sym max twin gap = "
           f"{A['sym_max_abs_diff'].max():.2e} ({_P(k_sym)}); K_dummy max|payout of zero-asset registrant| = "
           f"{A['dummy_max_abs'].max():.2e} ({_P(k_dummy)}); K_ir class-level violations {int(A['ir_class_violations'].sum())} "
-          f"of {games * 4}, parcel-level {int(A['ir_parcel_violations'].sum())}, liquidity-adjusted (bond, float and holdback "
+          f"of {int(A['coalition_games'].sum()) * 4}, parcel-level {int(A['ir_parcel_violations'].sum())}, liquidity-adjusted (bond, float and holdback "
           f"at 15%/yr) {int(A['ir_liquidity_violations'].sum())}, min liquidity-adjusted margin {A['ir_liquidity_min_margin'].min():.2e} "
           f"USD/day ({_P(k_ir)}); K_sybil each of the 8 parcels split 3 ways in turn: max owner gain {A['sybil_max_gain'].max():.2e} "
-          f"USD/day, gain > 1e-6 in {int(A['sybil_gain_games'].sum())} of {games} games ({_P(k_syb)}); K_merge same-class pairs "
-          f"W1+W2, R1+R2, P1+P2, M1+M2 registered as one parcel and the W1+P1 common owner (one meter per class, payout = sum "
+          f"USD/day, gain > 1e-6 in {int(A['sybil_gain_games'].sum())} of {int(A['coalition_games'].sum())} games; resource-mix splits "
+          f"(supply | load/2 | load/2 and PV | battery | load on separate verified meters): max owner gain "
+          f"{A['sybil_mix_max_gain'].max():.2e} USD/day, gain > 1e-6 in {int(A['sybil_mix_gain_games'].sum())} games ({_P(k_syb)}); K_merge same-class pairs "
+          f"W1+W2, R1+R2, P1+P2, M1+M2 registered as one parcel (including an opted-out parcel merged into an enrolled one) and the W1+P1 common owner (one meter per class, payout = sum "
           f"of its meters): max owner gain {A['merge_max_gain'].max():.2e} USD/day over {int(A['merge_pairs_tested'].sum())} "
           f"pair-games, gain > 1e-6 in {int(A['merge_gain_games'].sum())} ({_P(k_mrg)}); K_withhold (operational, VCG "
           f"settlement) each parcel delivering a x verified availability, a in {list(WITHHOLD_GRID)}: max payout gain "
@@ -1238,16 +1310,20 @@ def claims_text(target, table, tgt, n_seeds, lv):
     ok["CLAIM-2"] = bool(k_enc and k_wv and k_core)
     cd = {k: np.array([v["core"][k] for v in tgt.values()]) for k in next(iter(tgt.values()))["core"]}
     rn = np.array([v["stress"]["SC_RENEWAL_DEFECTION"]["blocking_feeders_at_renewal"] for v in tgt.values()])
-    l2 = (f"[CLAIM-2] {_P(ok['CLAIM-2'])}: target {target}, contracting units = registered parcels (cross-class common owners "
-          f"keep one meter per class). K_enclave profitable renter-free parcel enclaves {int(A['enclave_violations'].sum())} of "
+    l2 = (f"[CLAIM-2] {_P(ok['CLAIM-2'])}: target {target}, contracting units = all registered parcels, enrolled or opted out "
+          f"(cross-class common owners keep one meter per class; opt-out dynamics with re-entry ended at a fixed point on all "
+          f"but {int(A['dynamics_unconverged_feeders'].sum())} feeder-seeds, where a refused opted-out parcel still has a "
+          f"positive shadow gain). K_enclave (enclave of every registered non-renter "
+          f"parcel) profitable renter-free parcel enclaves {int(A['enclave_violations'].sum())} of "
           f"{int(A['enclave_games'].sum())} enclave games, max excess {A['enclave_max_excess'].max():.2e} USD/day ({_P(k_enc)}); "
           f"K_waiver renter-free enclaves receiving a positive renter credit (in-game or on-bill) "
           f"{int(A['enclave_waiver_violations'].sum())} of {int(A['enclave_games'].sum())} ({_P(k_wv)}); K_core payout in the "
           f"registered-parcel core (max sub-coalition excess <= 1e-6) in mean {shares.mean():.4f}, min over seeds "
-          f"{shares.min():.4f} of coalition feeder games (threshold {s1.CORE_SHARE_MIN} in every seed), max parcel excess "
-          f"{A['core_parcel_max_excess'].max():.2e} USD/day ({_P(k_core)}). Diagnostics: blocking parcel sub-coalitions at the "
+          f"{shares.min():.4f} of feeder games over ALL registered parcels (opted-out parcels at their standalone value; "
+          f"{int(A['opted_out_parcels'].sum())} opted-out parcel-seeds included; threshold {s1.CORE_SHARE_MIN} in every seed), "
+          f"max parcel excess {A['core_parcel_max_excess'].max():.2e} USD/day ({_P(k_core)}). Diagnostics: blocking parcel sub-coalitions at the "
           f"month-13 renewal (annual_renewal_parcel_defection_share 1.0) {int(rn.sum())} over all seeds; ex-post core on the "
-          f"SC_CENTRAL metered year-1 game (ex-ante fee and premium shares) mean {cd['central_core_share'].mean():.4f}, min "
+          f"SC_CENTRAL metered year-1 game (ex-ante fee shares) mean {cd['central_core_share'].mean():.4f}, min "
           f"{cd['central_core_share'].min():.4f}, max excess {cd['central_core_max_excess'].max():.2f} USD/day.")
     tr = float(lv["reserve_ruin_target"])
     sol = {arm: (t[arm]["median"]["reserve_insolvency_rate"], t[arm]["p90"]["reserve_insolvency_rate"]) for arm in SOLVENCY_ARMS}
@@ -1308,7 +1384,10 @@ def stress_lines(tgt) -> list[str]:
                     f"(winter {sm('winter_below_standalone_parcel_months_smoothed'):.0f}); without smoothing "
                     f"{med('winter_below_standalone_parcel_months_unsmoothed'):.0f} winter parcel-months per seed would exit (J "
                     f"{med('J_unsmoothed_exits'):.2f}, renter exclusion {med('renter_exclusion_unsmoothed_exits'):.4f}); smoothing "
-                    f"account min balance {float(np.min([r['smoothing_min_balance_usd'] for r in rows])):.2f} USD")
+                    f"account min balance {float(np.min([r['smoothing_min_balance_usd'] for r in rows])):.2f} USD; realized 24-month "
+                    f"class-level IR (payments net of advances left at maturity vs standalone) violated in "
+                    f"{sm('realized_ir_class_violations'):.0f} class-feeder games over all seeds (diagnostic; K_ir is defined on the "
+                    f"planning game)")
         if st == "SC_XOL_UNLOADED":
             txt += f"; battery-host participation {med('battery_participation'):.3f} with city_xol_premium_loading 0 (sensitivity, not a policy)"
         out.append(txt + ".")
@@ -1369,7 +1448,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     anomalies = [
         "[CODE] all code invariants held in every run: LP3 strong duality (analytic dual objective = greedy primal to 1e-9 "
         "relative) in every month and path; payout efficiency |sum x - v(N)| <= 1e-6 asserted per plan; v(empty) = 0; energy "
-        "balance per coalition-month; opt-out and liquidity-adjusted opt-out converged; tau* by interior-midpoint bisection; "
+        "balance per coalition-month; opt-out / re-entry and liquidity-adjusted opt-out dynamics terminated in bounded rounds (not "
+        "always at a fixed point: see CLAIM-2); tau* by interior-midpoint bisection; "
         "settlement, VCG and smoothing recursions closed-form; lever values inside world-state bounds.",
         f"[RUN] {len(seeds)} seeds x {len(grid)} policies x 6 arms (SC_CENTRAL, SC_CV_LOWER, SC_CV_OBSTRUCTION, SC_LIABILITY_TAIL, "
         f"SC_CREDIT_SUSPENSION, SC_SHADOW_NEAR_ZERO) + status quo, tau* on {K_CAL} calibration paths x {T} months per (policy, "
@@ -1382,7 +1462,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         f"solvency arm; target = minimum median J among them ({len(ties)} frontier policies tie on the paired 90% CI; the lowest "
         f"public + ratepayer transfer wins). By policy: {sel}.",
         f"[DESIGN] target central medians: battery hosts enrolled {table[target]['participation_class_2'][0]:.3f} of registered lots "
-        f"(XoL premium quote {table[target]['xol_premium_quote_usd_per_feeder_day'][0]:.2f} USD/feeder-day charged to battery hosts), "
+        f"(XoL premium {table[target]['xol_premium_quote_usd_per_feeder_day'][0]:.2f} USD/feeder-day on the registered battery set, charged per enrolled battery kWh), "
         f"liquidity exits {table[target]['liquidity_exits'][0]:.0f}; renter credit on-bill {tc['renter_onbill_credit_usd_per_feeder_day']:.2f} "
         f"USD/feeder-day = {tc['tenant_onbill_savings_usd_per_household_month']:.3f} USD per household-month, credited "
         f"{tc['renter_credited_kwh_per_feeder_day']:.1f} kWh/feeder-day of which dispatch-incremental "

@@ -35,6 +35,10 @@ domains:
       iter_003 (parcel-level contracting, ex-post metered settlement, liability layers) is an unsealed diagnostic:
       C3 fails on CLAIM-1 (K_withhold: payout gain up to 0.21 USD/day in 6 of 7330 games) and CLAIM-2 (parcel
       K_core min over seeds 0.314 < 0.95); CLAIM-3 passes. See reports/urban_idle_asset_sharing_iter_003.md.
+      iter_004 (Owen dual-price allocation, verified enrollment, VCG settlement, priced XoL, 24 months) is also an
+      unsealed diagnostic: C3 fails on CLAIM-1 (K_sybil under resource-mix meter splits) and CLAIM-2 (K_core over all
+      registered parcels, worst seed 0.430; K_enclave); CLAIM-3 passes. See reports/urban_idle_asset_sharing_iter_004.md.
+      latest_iter stays iter_003 here because tests/test_urban_idle_assets_iter_003.py pins it (owner decision).
   - slug: ai_labor_reallocation
     display_name: "AI-Disrupted Entry-Level Software and Knowledge Labor Reallocation (US)"
     status: active
