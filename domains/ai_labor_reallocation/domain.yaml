@@ -1,0 +1,81 @@
+# Cartridge: AI-disrupted entry-level software and knowledge labor reallocation (matching archetype).
+# Created with `make new-domain SLUG=ai_labor_reallocation ARCHETYPE=matching`.
+slug: ai_labor_reallocation
+display_name: "AI-Disrupted Entry-Level Software and Knowledge Labor Reallocation (US)"
+archetype: matching            # engine.mechanisms.matching.MatchingMechanism (deferred acceptance)
+description: >-
+  A planner reallocates entry-level software and knowledge workers to AI-augmented firms through a
+  monthly deferred-acceptance (Gale-Shapley) matching market over a 60-month horizon. Firms face a
+  myopic prisoner's dilemma: a junior hire costs scarce senior review bandwidth today, while the trained
+  worker may be poached later, so each firm under-trains and the industry's mid/senior pipeline thins
+  from about t = 36. Levers are an apprenticeship wage credit, a mentorship ratio cap on credited
+  apprentices, portable retraining vouchers and a retention clawback, funded by a payroll/compute
+  training levy tau* found by bisection for fund solvency. Hard constraints come from measured labor
+  statistics (BLS, NY Fed, peer-reviewed field experiments); vendor and media replacement forecasts are
+  kept out of hard invariants.
+runs_dir: runs
+legacy_relative_paths: false   # world states record domains/ai_labor_reallocation/runs/iter_NNN/01_dataset.parquet
+data_sources:
+  - source_id: bls_oews_2024
+    publisher: U.S. Bureau of Labor Statistics, Occupational Employment and Wage Statistics
+    source_type: empirical_primary
+    notes: Software developers (SOC 15-1252) and computer programmers (15-1251) employment and wage percentiles.
+  - source_id: bls_jolts_information
+    publisher: U.S. Bureau of Labor Statistics, Job Openings and Labor Turnover Survey
+    source_type: empirical_primary
+    notes: Monthly separation and quit rates, information sector.
+  - source_id: bls_ep_2023_33
+    publisher: U.S. Bureau of Labor Statistics, Employment Projections
+    source_type: projection
+    notes: 10-year occupational projection; a model output, not a measurement.
+  - source_id: nyfed_recent_grads_2025
+    publisher: Federal Reserve Bank of New York, The Labor Market for Recent College Graduates
+    source_type: empirical_secondary
+    notes: Unemployment and underemployment of recent graduates by major (ACS microdata).
+  - source_id: stanford_del_canaries_2025
+    publisher: Stanford Digital Economy Lab working paper (payroll-processor microdata)
+    source_type: empirical_secondary
+    notes: Relative employment change of age 22-25 workers in AI-exposed occupations since late 2022.
+  - source_id: dol_registered_apprenticeship
+    publisher: U.S. Department of Labor, Registered Apprenticeship program data
+    source_type: empirical_primary
+    notes: Apprenticeship completion rates and program lengths.
+  - source_id: dol_wioa_training
+    publisher: U.S. Department of Labor, WIOA performance data
+    source_type: empirical_primary
+    notes: Duration of funded occupational training (retraining lag).
+  - source_id: scarring_meta
+    publisher: Peer-reviewed labor economics (graduating-in-a-recession and displacement literature)
+    source_type: empirical_secondary
+    notes: Persistent earnings losses from early-career non-employment; basis of the scarring shadow cost.
+  - source_id: copilot_rct_2023
+    publisher: GitHub / Microsoft Research authored RCT
+    source_type: empirical_secondary
+    notes: Single-task completion-time experiment with an AI coding assistant.
+  - source_id: ai_dev_field_experiments_2024
+    publisher: Multi-firm field experiments with AI coding assistants (academic and industry co-authors)
+    source_type: empirical_secondary
+    notes: Completed-task uplift for developers, larger for less-experienced developers.
+  - source_id: metr_rct_2025
+    publisher: METR randomized controlled trial (experienced open-source developers)
+    source_type: empirical_secondary
+    notes: Measured completion time with AI tools on real repository issues.
+  - source_id: vendor_media_replacement_claims
+    publisher: AI vendor executives' public forecasts and media coverage
+    source_type: advocacy_or_media
+    notes: Claims that AI replaces most junior coding work within months; never a hard invariant.
+  - source_id: eng_practice_estimates
+    publisher: Engineering-management practitioner estimates (no measured series)
+    source_type: projection
+    notes: Senior review hours per junior and mentoring span; an assumption range, not a measurement.
+lever_units:
+  apprenticeship_wage_credit_share: share_of_junior_wage
+  senior_mentorship_ratio_cap: credited_apprentices_per_senior
+  voucher_retraining_months: months
+  clawback_retention_months: months
+  training_levy_rate: share_of_payroll_and_compute_spend
+dependency_notes:
+  - Implements engine.mechanisms.matching.MatchingMechanism (match + is_stable) in pipelines/sim.
+  - Uses engine.solvers.bisect (tau* levy), engine.solvers.paired_ci (CLAIM-3) and engine.solvers.pareto.
+  - Figures in pipelines/ingest are transcribed from published tables without network access in the
+    build environment; each row carries a verify-before-reuse flag.

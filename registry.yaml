@@ -17,3 +17,11 @@ domains:
       iter_006-008 are unsealed diagnostics by design: C3 fails on Release blockers
       (006: CLAIM-12, CLAIM-38; 007: CLAIM-12, CLAIM-38, CLAIM-47; 008: CLAIM-12).
       World states record legacy runs/iter_NNN/ paths, resolved in memory.
+  - slug: ai_labor_reallocation
+    display_name: "Ai Labor Reallocation"
+    status: draft
+    archetype: matching
+    path: domains/ai_labor_reallocation
+    latest_iter: null
+    last_sealed_iter: null
+    notes: "Created by `make new-domain`; fill in domain.yaml and release_blockers.yaml."
