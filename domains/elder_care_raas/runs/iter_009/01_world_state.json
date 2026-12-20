@@ -1,0 +1,660 @@
+{
+  "run_id": "iter_009",
+  "domain": "Wealth Transfer + Domestic Elder-Care RaaS in Seattle, WA",
+  "epistemic_status": "raw",
+  "sources": [
+    {
+      "source_id": "fed_dfa_2026",
+      "publisher": "Board of Governors of the Federal Reserve System (Distributional Financial Accounts)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Central bank statistical release (vintage 2026:Q2 in raw CSV); no commercial or advocacy stake in elder-care or RaaS. Caveat: DFA is model-based (Z.1 aggregates allocated using triennial SCF distributions, interpolated quarterly) and is revised, so point estimates carry unpublished estimation error. National, not Seattle-specific."
+    },
+    {
+      "source_id": "census_acs_king_county",
+      "publisher": "U.S. Census Bureau ACS 5-Year Estimates (via Esri Living Atlas FeatureServer) & TIGERweb",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Federal statistical survey; no stake in the outcome. Caveats: ACS vintage not recorded by the ingest (nominal dollars of an unstated 5-year window); values are tract-level medians top-coded at 250,001; 63 of 494 tracts have suppressed 65+ medians; statistics are unweighted across tracts and measure income, not wealth. Covers all of King County, not Seattle city only."
+    },
+    {
+      "source_id": "bls_oews_seattle_2025",
+      "publisher": "U.S. Bureau of Labor Statistics (OEWS May 2024/2025, Seattle-Tacoma-Bellevue MSA, SOC 31-1120)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Federal employer payroll survey; no stake in the outcome. Caveats: wage figures are hard-coded constants in the ingest script with no raw OEWS file in the repo and an ambiguous vintage (May 2024 or 2025), so they were not verified by this audit. Excludes self-employed, gray-market and unpaid family caregivers. Auditor (iter_002): its mean (22.85) contradicts the verified OEWS May 2025 mean (23.80) for the same occupation and area; only the median (23.18) matches."
+    },
+    {
+      "source_id": "carescout_cost_of_care_2025",
+      "publisher": "CareScout / Genworth Cost of Care Survey (WA / Seattle MSA)",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "commercial_stake",
+      "cui_bono_note": "Benefits a long-term-care insurance and care-navigation business: a high perceived out-of-pocket cost of care supports demand for LTC insurance and paid navigation. The survey prices licensed-agency rates, not private-hire or informal care, so it sits at the high end. A high human-care baseline also flatters RaaS substitution economics."
+    },
+    {
+      "source_id": "raas_industry_projections_2026",
+      "publisher": "Domestic Elder-Care Robotics & RaaS Market Benchmarks (2024-2026)",
+      "source_type": "projection",
+      "incentive_bias": "commercial_stake",
+      "cui_bono_note": "Benefits robotics vendors and their investors, who gain from believed claims of high caregiver-hour substitution and low subscription cost, and who understate maintenance, SLA, liability and churn costs. The publisher is unnamed (no report, URL or document in the repo) and its values are hard-coded in the ingest script, so this is effectively an unattributed placeholder."
+    },
+    {
+      "source_id": "wa_dshs_hcs_rates_2026",
+      "publisher": "Washington State DSHS, Aging and Long-Term Support Administration (All HCS Rates, current as of 2026-07-01)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Administrative rate schedule published by the Medicaid payer; it records what the state actually pays, not a forecast. The payer has a fiscal stake in low rates, but a published schedule is a fact, not a claim. URL https://www.dshs.wa.gov/sites/default/files/ALTSA/msd/documents/All_HCS_Rates.pdf accessed 2026-12-13."
+    },
+    {
+      "source_id": "bls_oews_seattle_may2025",
+      "publisher": "U.S. Bureau of Labor Statistics, OEWS May 2025, Seattle-Tacoma-Bellevue MSA (area 0042660)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Federal employer payroll survey; no stake in the outcome. Excludes self-employed, household-hired and unpaid family caregivers. URL https://data.bls.gov/oes/#/area/0042660/2025 accessed 2026-12-13."
+    },
+    {
+      "source_id": "seattle_ols_min_wage_2026",
+      "publisher": "City of Seattle Office of Labor Standards (memo dated 2025-09-30)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Statutory wage floor set by CPI-W indexation; a legal fact, not an estimate. Applies within Seattle city limits only. URL https://www.seattle.gov/documents/Departments/LaborStandards/Memo_2026_Seattle_MW_Increase.pdf accessed 2026-12-13."
+    },
+    {
+      "source_id": "seiu775_cdwa_ta_2025_2027",
+      "publisher": "SEIU 775 (union) summary of the 2025-2027 Consumer Direct Care Network Washington tentative agreement",
+      "source_type": "advocacy_or_media",
+      "incentive_bias": "political_advocacy",
+      "cui_bono_note": "The union that negotiated the contract publishes the wage table; it benefits from members and legislators believing wages rose. The figures are contract terms, but this is a tentative-agreement summary, not the ratified CBA. URL https://seiu775.org/cdwata2025/ accessed 2026-12-13. Auditor (iter_002): re-tagged empirical_secondary -> advocacy_or_media; a union web summary of an unratified tentative agreement is an interested party's publication, not a primary contract or state budget document. Promotable if matched to the ratified CBA or OFM/DSHS rate documents."
+    },
+    {
+      "source_id": "kim_2021_pca_nonagency_acs",
+      "publisher": "Kim, J.J. (2021), Innovation in Aging, doi:10.1093/geroni/igab049 (ACS 2014-2018 microdata)",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Peer-reviewed academic estimate from federal survey microdata; no commercial stake. National, a share of WORKERS not of paid HOURS, 2014-2018 vintage, and the author notes ACS likely undercounts household employees. URL https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8719739/ accessed 2026-12-13."
+    },
+    {
+      "source_id": "bls_jolts_hcsa_fred",
+      "publisher": "U.S. Bureau of Labor Statistics, Job Openings and Labor Turnover Survey, total separations rate, health care and social assistance (series JTS6200TSR, read on FRED)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Federal establishment survey; no stake. National SECTOR rate (hospitals, nursing homes, ambulatory and social assistance together), not home-care aides in King County, so it is a proxy and likely a lower bound for home care. Seasonally adjusted May-Sep 2026 values read from the FRED series page (FRED's cached copy dated 2026-11-30). URL https://fred.stlouisfed.org/series/JTS6200TSR accessed 2026-12-14. Auditor (iter_003): values are published to 0.1 pp (about +/-0.0005) and recent JOLTS months are preliminary and revised."
+    },
+    {
+      "source_id": "wa_esd_wtb_healthcare_2025",
+      "publisher": "Washington Workforce Training and Education Coordinating Board, 'The Heartbeat of Washington' (Sep 2025), citing WA ESD/LMIR and BLS employment projections",
+      "source_type": "projection",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "State workforce agency deck. The 2024 employment count is an OEWS estimate; the openings are BLS-method PROJECTIONS (labour-force exits + occupational transfers + growth), so the openings ratio is a modelled separation rate, not a measured turnover rate, and excludes moves between agencies. The board has a mild programme interest in showing workforce need. URL https://wtb.wa.gov/wp-content/uploads/2025/09/The-Heartbeat-of-Washington-Health-care-Industry-Trends-and-Workforce-Insights.pdf accessed 2026-12-14. Auditor (iter_003): incentive_bias kept low_neutral because the openings figures come from ESD's BLS-method projection, not from the board's framing; source_type projection keeps its metric out of hard_invariants. The derived ratio divides 2023-2028 average openings by 2024 employment, so numerator and denominator are of different vintages."
+    },
+    {
+      "source_id": "hchcs_home_care_2026",
+      "publisher": "Home Health Care News (trade press) reporting the Hospital & Healthcare Compensation Services 2026-2027 Home Care Salary & Benefits Report, supported by the National Alliance for Care at Home, LeadingAge and VNAA",
+      "source_type": "advocacy_or_media",
+      "incentive_bias": "political_advocacy",
+      "cui_bono_note": "Compensation survey of member agencies, sold commercially and supported by provider trade associations that lobby for higher Medicaid rates and so gain from high reported turnover. Self-selected respondents (~1,853), national, turnover not defined in the article. Read via trade press, not the report itself. URL https://homehealthcarenews.com/2026/11/home-care-aide-turnover-hits-34-amid-modest-pay-bumps-smaller-bonuses/ accessed 2026-12-14. Auditor (iter_003): tags kept (advocacy_or_media / political_advocacy). Bias direction is not one-sided: the sponsoring associations gain from high reported turnover, but respondents are self-selected subscribing agencies (likely larger and better run), which pulls the figure down; the report's scope (home health / hospice / private-duty aides) and its turnover formula were not seen."
+    },
+    {
+      "source_id": "cms_perm_ry2025",
+      "publisher": "Centers for Medicare & Medicaid Services, Payment Error Rate Measurement (PERM), reporting year 2025 Medicaid improper payment rates",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Federal statistical audit of sampled claims; the payer has an interest in a low rate but the method is published. National, all Medicaid services, rolling over three cycles that include the 2023-2025 unwinding; most errors are documentation or eligibility errors, not fraud or cost padding. URL https://www.cms.gov/files/document/2025-perm-medicaid-improper-payment-rates.pdf accessed 2026-12-14."
+    },
+    {
+      "source_id": "wa_sao_2019_i1163_family_exemptions",
+      "publisher": "Office of the Washington State Auditor, performance audit 'Extending family exemptions' under I-1163 (report 1023358, 21 Feb 2019), citing DSHS provider data",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Independent state auditor counting DSHS administrative records; no stake in the share. Data are from about 2018, statewide, and count IPs exempt from training because they are a parent or adult child of the client, so the related-to-client share is a lower bound (spouses are not IPs; siblings, friends and other relatives are not exempt). It counts providers, not hours. URL https://www.sao.wa.gov/sites/default/files/audit_reports/PA_I-1163-Extending_Family_Exemptions_ar1023358.pdf accessed 2026-12-14."
+    },
+    {
+      "source_id": "wa_sao_2026_i1163_quality",
+      "publisher": "Office of the Washington State Auditor, performance audit 'Evaluating success restoring quality home care' (I-1163; report 1040119, 6 Jul 2026)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Independent state auditor. The 53% IP share is stated without a period, source or denominator; the sentence that follows lists agency, assisted living and adult family home providers, so the denominator may include facility clients and the in-home IP share would then be higher. It is a client share, not an hour share. The 78,000 FY 2024 in-home personal care clients come from the audit's own data work. URL https://sao.wa.gov/sites/default/files/audit_reports/PA_Evaluating_Success_Restoring-Quality-Home-Care_I-1163_ar-1040119.pdf accessed 2026-12-14."
+    },
+    {
+      "source_id": "gao_14_25",
+      "publisher": "U.S. Government Accountability Office, GAO-14-25 'Medicaid: CMS should ensure that states clearly report overpayments' (product page summary)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Congressional audit agency reviewing 19 states' recovery of overpayments that federal audits identified (June 2007 - Feb 2012). These are going-concern providers with no incentive to dissolve, so the recovery share is an upper bound for a fraudulent vendor that exits or re-forms. Small dollar base; national; not fraud-specific. Publication date not shown on the product page. URL https://www.gao.gov/products/GAO-14-25 accessed 2026-12-14."
+    },
+    {
+      "source_id": "cengiz_et_al_2019",
+      "publisher": "Cengiz, Dube, Lindner and Zipperer, 'The effect of minimum wages on low-wage jobs', Quarterly Journal of Economics 134(3), 2019 (author copy, UCL Discovery)",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Peer-reviewed study of 138 US state minimum-wage increases using a bunching estimator. It measures how far wage gains ripple up the LOW-WAGE distribution after an economy-wide minimum wage rise; it does not measure how competing employers respond to a floor that covers one sector (home care), which is the red-team shock. Authors are associated with work finding small employment effects, a known position in the minimum-wage debate. URL https://discovery-pp.ucl.ac.uk/10072209/1/CDLZ_qje.pdf accessed 2026-12-14."
+    },
+    {
+      "source_id": "wa_wsr_11_17_133",
+      "publisher": "Washington State Register WSR 11-17-133, DSHS emergency rule reducing in-home personal care hours (filed 24 Aug 2011, effective 25 Aug 2011)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "The rule text itself, so the cut is a recorded fact rather than a claim. DSHS adopted it to meet the 2011-13 operating budget (2ESHB 1087); the agency had a fiscal motive for the cut but none for misstating its size. It sets authorized base hours by acuity group; it says nothing about delivered hours or about the litigation that followed (M.R. v. Dreyfus). Statewide, 2011. URL https://lawfilesext.leg.wa.gov/Law/WSR/2011/17/11-17-133.htm accessed 2026-12-14. Auditor (iter_005): the 'average of ten percent' is the rule's stated design average over the 2011 caseload, a mean, not a median; the rule text does not show whether the cut was applied in full or for how long."
+    },
+    {
+      "source_id": "oig_oei_07_08_00430",
+      "publisher": "U.S. HHS Office of Inspector General, OEI-07-08-00430 'Inappropriate claims for Medicaid personal care services' (13 Dec 2010), report summary page",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Federal inspector general sampling paid Medicaid PCS claims, Sep 2006 - Aug 2007, nationally. The 2% 'no record of providing services' share is the closest measured analogue to billed-but-not-delivered hours, but it covers Medicaid claims before electronic visit verification, not privately paid hours under a tax credit. An inspector general looks for problems, so the sample frame may lean toward risk. URL https://oig.hhs.gov/reports/all/2010/inappropriate-claims-for-medicaid-personal-care-services accessed 2026-12-14. Auditor (iter_005): read from the summary page, not the report; shares are of CLAIMS, not hours or dollars (the $63M and $724M figures are not in the 2:18 ratio), and no sampling interval was harvested."
+    },
+    {
+      "source_id": "kff_nf_2025",
+      "publisher": "KFF, '5 key facts about nursing facilities and Medicaid' (28 May 2025), citing KFF State Health Facts (2024) and CMS National Health Expenditure Accounts (2023)",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Nonprofit health-policy research organization summarizing CMS data; it has no stake in nursing facility rates, though its briefs often focus on Medicaid's role. 'Over 60%' is a resident (head-count) share and a lower bound; the 44% is a spending share for all institutional LTC, including ICFs and CCRCs. National, not Washington or King County. URL https://www.kff.org/medicaid/5-key-facts-about-nursing-facilities-and-medicaid/ accessed 2026-12-14. Auditor (iter_005): neither figure is a share of nursing-facility revenue or wage costs; see us_medicaid_nursing_facility_payer_share_proxy."
+    },
+    {
+      "source_id": "wa_dshs_wa_cares_2023",
+      "publisher": "Washington DSHS news release 'WA Cares July 1 launch will mark critical milestone' (27 Jun 2023)",
+      "source_type": "advocacy_or_media",
+      "incentive_bias": "political_advocacy",
+      "cui_bono_note": "The agency that runs the program announcing its own launch, so its framing is promotional. Only the statutory dates are used (contributions from 1 Jul 2023, benefits from 1 Jul 2026), which are law, not claims. It is a precedent for a state care fund building 36 months of reserves before paying benefits; it gives no reserve balance. URL https://dshs.wa.gov/node/35212 accessed 2026-12-14. Auditor (iter_005): re-tagged empirical_primary -> advocacy_or_media; a program's own news release is press material, whatever statute it repeats. Promotable if matched to the RCW 50B.04 text."
+    },
+    {
+      "source_id": "wa_cares_fund_how_it_works",
+      "publisher": "WA Cares Fund (Washington DSHS / ESD / HCA), 'How the fund works' web page",
+      "source_type": "advocacy_or_media",
+      "incentive_bias": "political_advocacy",
+      "cui_bono_note": "Program's own explainer, promotional in tone. The 0.58% premium rate and the $36,500 benefit are set in statute and are used only as context for the reserve lever. URL https://wacaresfund.wa.gov/node/26 accessed 2026-12-14. Auditor (iter_005): re-tagged empirical_primary -> advocacy_or_media (program explainer page). No world-state metric uses it; its 0.58% premium rate is a parquet column only."
+    }
+  ],
+  "hard_invariants": {
+    "king_county_tract_median_hh_income_usd": {
+      "min": 25083.0,
+      "max": 250001.0,
+      "mean": 131427.2449,
+      "median": 126203.5,
+      "p90": 195620.9,
+      "distribution": "right_skewed_empirical",
+      "unit": "usd_per_year",
+      "source_id": "census_acs_king_county",
+      "is_skewed_domain": true
+    },
+    "king_county_tract_median_hh_income_65plus_usd": {
+      "min": 13523.0,
+      "max": 250001.0,
+      "mean": 84732.4269,
+      "median": 80938.0,
+      "p90": 131198.0,
+      "distribution": "right_skewed_empirical",
+      "unit": "usd_per_year",
+      "source_id": "census_acs_king_county",
+      "is_skewed_domain": true
+    },
+    "us_boomer_plus_silent_networth_share_pct": {
+      "min": 63.12,
+      "max": 63.12,
+      "distribution": "empirical_point_estimate",
+      "unit": "percent_of_us_household_net_worth",
+      "source_id": "fed_dfa_2026",
+      "is_skewed_domain": true
+    },
+    "us_top10pct_networth_share_pct": {
+      "min": 68.92,
+      "max": 68.92,
+      "distribution": "empirical_point_estimate",
+      "unit": "percent_of_us_household_net_worth",
+      "source_id": "fed_dfa_2026",
+      "is_skewed_domain": true
+    },
+    "us_bottom50pct_networth_share_pct": {
+      "min": 2.3,
+      "max": 2.3,
+      "distribution": "empirical_point_estimate",
+      "unit": "percent_of_us_household_net_worth",
+      "source_id": "fed_dfa_2026",
+      "is_skewed_domain": true
+    },
+    "wa_medicaid_home_care_agency_rate_usd_per_hour": {
+      "min": 45.24,
+      "max": 45.24,
+      "distribution": "administrative_point_value_effective_2026_07_01",
+      "unit": "usd_per_hour",
+      "source_id": "wa_dshs_hcs_rates_2026",
+      "is_skewed_domain": false
+    },
+    "wa_medicaid_individual_provider_cde_rate_usd_per_hour": {
+      "min": 39.64,
+      "max": 39.64,
+      "distribution": "administrative_point_value_effective_2026_07_01",
+      "unit": "usd_per_hour",
+      "source_id": "wa_dshs_hcs_rates_2026",
+      "is_skewed_domain": false
+    },
+    "seattle_msa_home_care_aide_wage_oews_may2025_usd": {
+      "min": 23.18,
+      "max": 23.18,
+      "median": 23.18,
+      "distribution": "published_median_point_estimate_p10_p90_not_harvested",
+      "unit": "usd_per_hour",
+      "source_id": "bls_oews_seattle_may2025",
+      "is_skewed_domain": true
+    },
+    "seattle_msa_competing_low_wage_occupation_median_usd_per_hour": {
+      "min": 18.82,
+      "max": 25.0,
+      "median": 21.26,
+      "distribution": "range_of_three_occupation_medians_35-3023_41-2011_31-1131_unweighted_middle_value",
+      "unit": "usd_per_hour",
+      "source_id": "bls_oews_seattle_may2025",
+      "is_skewed_domain": true
+    },
+    "seattle_minimum_wage_2026_usd_per_hour": {
+      "min": 21.3,
+      "max": 21.3,
+      "distribution": "statutory_point_value_effective_2026_01_01",
+      "unit": "usd_per_hour",
+      "source_id": "seattle_ols_min_wage_2026",
+      "is_skewed_domain": false
+    },
+    "us_health_care_social_assistance_total_separations_rate_monthly": {
+      "min": 0.027,
+      "max": 0.03,
+      "median": 0.028,
+      "distribution": "jolts_sa_monthly_observations_may_sep_2026_sector_level",
+      "unit": "fraction_of_employment_per_month",
+      "source_id": "bls_jolts_hcsa_fred",
+      "is_skewed_domain": false
+    },
+    "us_medicaid_improper_payment_rate_ry2025": {
+      "min": 0.0612,
+      "max": 0.0612,
+      "distribution": "perm_rolling_ry2023_2025_overall_point_estimate_national_all_services_not_a_padding_measure",
+      "unit": "fraction_of_payments",
+      "source_id": "cms_perm_ry2025",
+      "is_skewed_domain": false
+    },
+    "us_medicaid_ffs_improper_payment_rate_ry2025": {
+      "min": 0.046,
+      "max": 0.046,
+      "distribution": "perm_rolling_ry2023_2025_ffs_component_point_estimate_national_not_a_padding_measure",
+      "unit": "fraction_of_payments",
+      "source_id": "cms_perm_ry2025",
+      "is_skewed_domain": false
+    },
+    "wa_medicaid_in_home_personal_care_clients_fy2024": {
+      "min": 77500.0,
+      "max": 78500.0,
+      "median": 78000.0,
+      "distribution": "state_audit_count_statewide_fy2024_reported_as_about_78000_rounding_band_nearest_thousand",
+      "unit": "clients",
+      "source_id": "wa_sao_2026_i1163_quality",
+      "is_skewed_domain": false
+    }
+  },
+  "uncertain_priors": {
+    "seattle_annual_inhome_care_cost_usd": {
+      "min": 63333.33,
+      "max": 172500.0,
+      "mean": 104000.0,
+      "median": 102960.0,
+      "p90": 113000.0,
+      "distribution": "triangular",
+      "unit": "usd_per_year",
+      "source_id": "carescout_cost_of_care_2025",
+      "is_skewed_domain": true
+    },
+    "raas_mobile_unit_monthly_subscription_usd": {
+      "min": 50.0,
+      "max": 1000.0,
+      "mean": 275.0,
+      "median": 250.0,
+      "p90": 450.0,
+      "distribution": "lognormal",
+      "unit": "usd_per_month",
+      "source_id": "raas_industry_projections_2026",
+      "is_skewed_domain": true
+    },
+    "raas_caregiver_hours_substitution_ratio": {
+      "min": 0.0,
+      "max": 0.9,
+      "mean": 0.25,
+      "median": 0.22,
+      "p90": 0.4,
+      "distribution": "beta",
+      "unit": "fraction_of_human_care_hours",
+      "source_id": "raas_industry_projections_2026",
+      "is_skewed_domain": false
+    },
+    "wa_individual_provider_hourly_wage_usd": {
+      "min": 22.63,
+      "max": 27.44,
+      "distribution": "contract_wage_steps_base_2026_01_to_top_2027_01",
+      "unit": "usd_per_hour",
+      "source_id": "seiu775_cdwa_ta_2025_2027",
+      "is_skewed_domain": false
+    },
+    "personal_care_aide_nonagency_worker_share": {
+      "min": 0.2187,
+      "max": 0.2399,
+      "distribution": "acs_2014_2018_weighted_point_estimates_likely_undercount",
+      "unit": "fraction_of_pca_workers",
+      "source_id": "kim_2021_pca_nonagency_acs",
+      "is_skewed_domain": false
+    },
+    "seattle_msa_home_care_aide_hourly_wage_usd": {
+      "min": 19.32,
+      "max": 25.82,
+      "median": 23.18,
+      "p90": 25.82,
+      "distribution": "unverified_wage_band_p10_p90_truncated_at_p90",
+      "unit": "usd_per_hour",
+      "source_id": "bls_oews_seattle_2025",
+      "is_skewed_domain": true
+    },
+    "wa_home_care_aide_occupational_separations_rate_annual": {
+      "min": 0.3028,
+      "max": 0.3028,
+      "distribution": "bls_method_projection_2023_2028_exits_plus_transfers_lower_bound_on_turnover",
+      "unit": "fraction_of_employment_per_year",
+      "source_id": "wa_esd_wtb_healthcare_2025",
+      "is_skewed_domain": false
+    },
+    "home_care_aide_annual_turnover_rate_industry_survey": {
+      "min": 0.3411,
+      "max": 0.3411,
+      "distribution": "trade_association_survey_point_value_definition_unstated",
+      "unit": "fraction_of_headcount_per_year",
+      "source_id": "hchcs_home_care_2026",
+      "is_skewed_domain": false
+    },
+    "wa_ip_family_member_share_lower_bound": {
+      "min": 0.5663,
+      "max": 0.6,
+      "distribution": "rounding_band_of_about_24000_over_about_41000_central_0.5854_capped_at_0.60_by_report_text_almost_60_percent_2018_statewide_lower_bound_on_family_share_of_providers_not_hours",
+      "unit": "fraction_of_individual_providers",
+      "source_id": "wa_sao_2019_i1163_family_exemptions",
+      "is_skewed_domain": false
+    },
+    "wa_medicaid_ltc_client_share_served_by_individual_providers": {
+      "min": 0.525,
+      "max": 0.535,
+      "distribution": "rounding_band_of_reported_53pct_statewide_denominator_unstated_may_include_facility_clients",
+      "unit": "fraction_of_medicaid_ltc_clients",
+      "source_id": "wa_sao_2026_i1163_quality",
+      "is_skewed_domain": false
+    },
+    "medicaid_overpayment_recovery_share_going_concern_providers": {
+      "min": 0.4804,
+      "max": 0.7368,
+      "distribution": "range_recovered_over_identified_to_recovered_over_net_upper_bound_for_exiting_vendors",
+      "unit": "fraction_of_overpayment_dollars",
+      "source_id": "gao_14_25",
+      "is_skewed_domain": false
+    },
+    "minimum_wage_spillover_share_of_wage_effect": {
+      "min": 0.0,
+      "max": 0.5928,
+      "median": 0.397,
+      "distribution": "study_normal_90pct_interval_0.2012_0.5928_lower_bound_widened_to_0_for_transfer_from_economy_wide_minimum_to_sectoral_floor",
+      "unit": "fraction_of_total_wage_effect",
+      "source_id": "cengiz_et_al_2019",
+      "is_skewed_domain": false
+    },
+    "minimum_wage_spillover_reach_usd_per_hour": {
+      "min": 0.0,
+      "max": 3.0,
+      "distribution": "spillovers_extend_up_to_this_many_dollars_above_the_new_minimum",
+      "unit": "usd_per_hour_above_new_minimum",
+      "source_id": "cengiz_et_al_2019",
+      "is_skewed_domain": false
+    },
+    "wa_2011_in_home_personal_care_hour_reduction_by_acuity": {
+      "min": 0.06,
+      "max": 0.18,
+      "mean": 0.1,
+      "distribution": "range_of_per_client_cuts_across_acuity_groups_average_0_10",
+      "unit": "fraction_of_authorized_hours",
+      "source_id": "wa_wsr_11_17_133",
+      "is_skewed_domain": false
+    },
+    "pcs_paid_claims_without_service_record_share": {
+      "min": 0.02,
+      "max": 0.02,
+      "distribution": "point_value_national_medicaid_pcs_2006_2007_pre_evv_proxy_for_billed_not_delivered_hours",
+      "unit": "fraction_of_paid_pcs_claims",
+      "source_id": "oig_oei_07_08_00430",
+      "is_skewed_domain": false
+    },
+    "pcs_paid_claims_inappropriate_share_undocumented_qualifications": {
+      "min": 0.18,
+      "max": 0.18,
+      "distribution": "point_value_national_2006_2007_documentation_failure_not_phantom_hours",
+      "unit": "fraction_of_paid_pcs_claims",
+      "source_id": "oig_oei_07_08_00430",
+      "is_skewed_domain": false
+    },
+    "us_medicaid_nursing_facility_payer_share_proxy": {
+      "min": 0.44,
+      "max": 0.6,
+      "distribution": "range_spending_share_2023_all_institutional_ltc_to_resident_headcount_share_2024_reported_as_over_60pct_national_proxy_not_a_wage_cost_or_revenue_share",
+      "unit": "fraction_proxy_for_medicaid_share_of_nursing_facility_costs",
+      "source_id": "kff_nf_2025",
+      "is_skewed_domain": false
+    },
+    "state_care_fund_prefunding_months_precedent": {
+      "min": 36.0,
+      "max": 36.0,
+      "distribution": "point_value_wa_cares_statutory_contribution_period_before_benefits",
+      "unit": "months",
+      "source_id": "wa_dshs_wa_cares_2023",
+      "is_skewed_domain": false
+    }
+  },
+  "tunable_levers": {
+    "raas_means_tested_voucher_usd_per_month": {
+      "min": 0.0,
+      "max": 500.0,
+      "unit": "usd_per_month",
+      "source_id": "raas_industry_projections_2026",
+      "is_skewed_domain": false
+    },
+    "estate_transfer_care_earmark_pct": {
+      "min": 0.0,
+      "max": 0.05,
+      "unit": "fraction_of_transferred_estate_above_exemption",
+      "source_id": "fed_dfa_2026",
+      "is_skewed_domain": false
+    },
+    "human_caregiver_wage_floor_usd_per_hour": {
+      "min": 20.0,
+      "max": 35.0,
+      "unit": "usd_per_hour",
+      "source_id": "bls_oews_seattle_2025",
+      "is_skewed_domain": false
+    },
+    "r_mcd_index": {
+      "min": 0.0,
+      "max": 1.0,
+      "distribution": "binary_indicator",
+      "unit": "indicator_0_1_medicaid_rate_indexed_to_formal_cost",
+      "source_id": "wa_dshs_hcs_rates_2026",
+      "is_skewed_domain": false
+    },
+    "formal_hour_credit_usd": {
+      "min": 0.0,
+      "max": 8.0,
+      "distribution": "continuous_policy_range",
+      "unit": "usd_per_delivered_agency_or_medicaid_hour",
+      "source_id": "wa_dshs_hcs_rates_2026",
+      "is_skewed_domain": false
+    },
+    "voucher_payment_lag_months": {
+      "min": 0.0,
+      "max": 2.0,
+      "distribution": "integer_policy_range",
+      "unit": "months_a_unit_must_be_verified_active_before_voucher_payment",
+      "source_id": "raas_industry_projections_2026",
+      "is_skewed_domain": false
+    },
+    "voucher_price_reference_cap": {
+      "min": 1.0,
+      "max": 2.0,
+      "distribution": "continuous_policy_range_2_means_effectively_uncapped",
+      "unit": "ratio_of_voucher_eligible_price_to_pre_commitment_t23_price",
+      "source_id": "raas_industry_projections_2026",
+      "is_skewed_domain": false
+    },
+    "voucher_vendor_screening_ban": {
+      "min": 0.0,
+      "max": 1.0,
+      "distribution": "binary_policy_switch_1_means_vendor_must_accept_every_eligible_subscriber_and_addons_count_in_cap",
+      "unit": "indicator",
+      "source_id": "raas_industry_projections_2026",
+      "is_skewed_domain": false
+    },
+    "care_fund_launch_reserve_months": {
+      "min": 0.0,
+      "max": 36.0,
+      "distribution": "integer_months_the_care_fund_collects_the_earmark_before_paying_any_item_upper_bound_wa_cares_precedent",
+      "unit": "months",
+      "source_id": "wa_dshs_wa_cares_2023",
+      "is_skewed_domain": false
+    },
+    "formal_hour_credit_scope": {
+      "min": 0.0,
+      "max": 1.0,
+      "distribution": "binary_policy_switch_0_all_formal_hours_1_medicaid_and_ip_hours_only",
+      "unit": "indicator",
+      "source_id": "wa_dshs_hcs_rates_2026",
+      "is_skewed_domain": false
+    },
+    "formal_hour_credit_case_cost_adjustment": {
+      "min": 0.0,
+      "max": 1.0,
+      "distribution": "binary_policy_switch_0_flat_credit_1_credit_scaled_by_household_case_cost_factor_1_plus_z_h",
+      "unit": "indicator",
+      "source_id": "wa_dshs_hcs_rates_2026",
+      "is_skewed_domain": false
+    },
+    "suspension_rate_gap_credit": {
+      "min": 0.0,
+      "max": 1.0,
+      "distribution": "binary_policy_switch_1_pays_the_agency_rate_gap_while_rates_are_cut_or_the_index_is_suspended",
+      "unit": "indicator",
+      "source_id": "wa_dshs_hcs_rates_2026",
+      "is_skewed_domain": false
+    },
+    "rate_gap_contingency_surcharge_pct": {
+      "min": 0.0,
+      "max": 0.05,
+      "distribution": "continuous_policy_range_estate_earmark_surcharge_collected_only_while_the_rate_gap_credit_pays_ring_fenced_for_it",
+      "unit": "fraction_of_transferred_estate_above_exemption",
+      "source_id": "fed_dfa_2026",
+      "is_skewed_domain": false
+    },
+    "rate_gap_credit_maintenance_of_effort": {
+      "min": 0.0,
+      "max": 1.0,
+      "distribution": "binary_policy_switch_1_conditions_the_rate_gap_credit_on_state_maintenance_of_effort",
+      "unit": "indicator",
+      "source_id": "wa_dshs_hcs_rates_2026",
+      "is_skewed_domain": false
+    }
+  },
+  "counter_hypotheses": [
+    "CH1 (Wealth-transfer timing and concentration mismatch): The Boomer+Silent net-worth share (63.12%) is not a care-funding pool. US net worth is concentrated (top 10% hold 68.92%, bottom 50% hold 2.30%) and held mostly in housing and retirement accounts. The median King County 65+ household (tract-median 65+ income median of $80,938) will pay for care from income, home-equity extraction or Medicaid spend-down years before any estate passes. An estate-transfer care earmark therefore collects mostly from top-decile estates, arrives after the care need, and does almost nothing for median households. Falsified if, in a measured King County 65+ panel, at least 50% of households that need paid care can fund at least 12 months of agency care from liquid non-housing, non-retirement assets without Medicaid spend-down, or if at least 50% of earmark revenue would come from estates outside the national top wealth decile.",
+    "CH2 (ADL non-substitutability and acuity complementarity): Most paid home-care hours are hands-on help with activities of daily living (bathing, toileting, transfers, dressing). Current domestic robots cannot perform these safely or within licensing and liability rules. RaaS mainly substitutes monitoring and companionship time, which is low-wage or unpaid already, and its alerts generate more human visits. Net substitution of paid aide hours is therefore near zero or negative, not the 0.22 median the vendor projects. Falsified if a controlled deployment (randomized, or matched with comparison clients) of at least 12 months shows at least a 10% reduction in paid aide hours per client with no worse falls, hospitalizations or ER visits. Supported if the reduction is under 5% or paid hours rise.",
+    "CH3 (Behavioral inertia and unit-economics collapse): Elder uptake of in-home robots is limited by privacy aversion, low technology tolerance, cognitive decline and family gatekeeping. Retention also decays when hardware fails or the user's condition changes. Full cost of ownership (maintenance, SLA staffing, remote-operator labor, insurance and liability, device replacement) pushes sustainable pricing above the vendor-claimed $100-500/month band, so a means-tested voucher capped at $500/month buys low, churning utilization. Falsified if, among voucher-eligible households offered a subscription at or below $50/month, 12-month active retention is at least 50% and the vendor's audited gross margin is positive at that price. Supported if retention is under 30% even at zero out-of-pocket cost, or if break-even price exceeds $500/month.",
+    "CH4 (Gray-market share is a model artefact): iter_001 put 97% of paid hours in an unregulated gray sector, but ACS microdata put household employees plus independent contractors at about 22-24% of personal care aides nationally (Kim 2021), and Washington pays most Medicaid in-home care through a unionised individual-provider employer at a published rate. If the true non-agency share of paid hours is under 40%, the iter_001 finding that the wage floor is inert is an artefact of the gray-wage peg, not a property of the policy. Falsified if a King County measure of paid home-care hours (e.g. a household survey or payroll-tax match) shows at least 60% of paid hours outside agencies and the CDE.",
+    "CH5 (The Medicaid access cliff is a calibration artefact): iter_001 sampled the Medicaid agency base rate from [33, 40] USD/h, but DSHS pays home care agencies $45.24/h (T1019, rates as of 2026-07-01). At that rate agencies whose unit cost is near (1+benefits)*23.18 + overhead (~39 USD/h) accept Medicaid clients, so near-zero acceptance should not occur without a rate cut. Falsified if, at the published rate, King County agencies still report waitlisting most authorised Medicaid hours (e.g. DSHS unserved-hours data).",
+    "CH6 (Outside-option squeeze, not the Medicaid rate, limits aide supply): In May 2025 the Seattle MSA home-care aide median ($23.18/h, OEWS) sat $1.92/h above the cashier median ($21.26), $1.82/h below the nursing-assistant median ($25.00), and $1.88/h above Seattle's 2026 statutory minimum ($21.30, a later vintage). With so little premium for harder, certified work, a higher Medicaid agency rate (CH5) or a per-hour formal credit flows into agency margins or authorised hours but does not enlarge the aide workforce unless aide pay rises relative to retail, fast-food and CNA pay. Falsified if, within 12 months of a Medicaid agency-rate increase of at least 5%, King County home-care aide employment rises at least 5% while the aide-to-cashier median wage ratio is unchanged (within 2%). Supported if employment stays flat (under 1% growth) unless that ratio rises.",
+    "CH7 (Churn, not headcount, caps formal supply): Formal home-care capacity is limited less by how many aides an agency can hire at a given wage than by how fast they leave. National sector separations run about 2.8% a month (JOLTS, health care and social assistance), a provider survey backed by trade associations reports about 34% annual aide turnover (advocacy source, definition unstated), and a Washington projection puts about 30% of 31-1120 jobs opening each year from exits and transfers alone. With that churn, wage floors and per-hour credits raise formal hours mainly through retention, and a policy that lifts wages without changing turnover will show far smaller supply gains than a static headcount model predicts. Falsified if, in King County home-care payroll data (QWI for NAICS 6216/6241, or CDWA individual-provider separations), aide separation rates do not fall when aide wages rise relative to the competing low-wage occupations (e.g. no drop in IP separations after the 2026 IP wage steps), or if measured annual aide separations are below 15%.",
+    "CH8 (Voucher anti-fraud levers move cost onto vendors and invite gaming): The iter_002 red-team proposes paying a voucher only after a unit has been verified active for L months (voucher_payment_lag_months) and only while its price stays within a cap of a fixed pre-commitment price (voucher_price_reference_cap). A payment lag makes the vendor finance L months of hardware and service per new household. The households with the highest early churn are the frail, cognitively impaired and low-income ones the voucher targets, so vendors recover that cost by raising list prices, screening those households out, or leaving the voucher market: ghost claims fall, but so does take-up by the intended users. A cap tied to one reference date invites price rises before that date and a shift of cost into uncapped add-ons (installation, monitoring tiers, repair fees). Falsified if moving L from 0 to 2 months cuts 12-month voucher take-up among bottom-half-income eligible households by under 10% while ghost-claim payments fall by at least 50%, and if total household-plus-voucher outlay per active unit-month under a cap of 1.0 rises by under 5% against an uncapped arm. Supported if take-up falls by more than 20%, or if uncapped fees rise enough to offset the cap.",
+    "CH9 (Paid IP hours formalize family care more than they add care): In Washington at least ~59% of individual providers were a parent or adult child of their client in 2018 (State Auditor, 24,000 of 41,000), and about half of Medicaid long-term-care clients are served by IPs. Policies that raise IP pay or Medicaid IP hours will therefore partly pay for hours that relatives already gave unpaid, so measured paid hours rise far more than total care received, and unmet need falls less than a model that treats every paid IP hour as new care predicts. Falsified if, in DSHS CARE assessment data, clients whose relative becomes their paid IP show a rise in total (paid plus informal) care hours close to the rise in paid hours, or if the family share of new IP hours after a wage increase is below 20%.",
+    "CH10 (A screening ban moves vendor selection from sign-up to service quality and exit): voucher_vendor_screening_ban forces the vendor to accept every voucher-eligible subscriber and counts add-on fees in the price cap, but it does not fix the cost of serving frail, cognitively impaired, high-churn households. A vendor that can no longer refuse them at sign-up can still ration them after it: slower repair and replacement, minimum service tiers, waitlists, or leaving the voucher market altogether. Measured voucher sign-ups among bottom-half-income households then rise while active, working unit-months per eligible household rise far less, and the vendor's exit hazard rises. Falsified if, with the ban on versus off, 12-month active-unit retention among bottom-half-income voucher subscribers falls by under 5 percentage points, median repair time for those subscribers is within 10% of other subscribers, and the number of vendors accepting vouchers does not fall. Supported if retention falls by more than 15 points or vendors leave the voucher market.",
+    "CH11 (Access ratios hide authorization cuts): A state under budget pressure can cut authorized in-home hours instead of, or as well as, rates or eligibility; Washington adopted such a cut in 2011 (an average 10% acuity-based cut, 6-18% by acuity group, WSR 11-17-133). Any access metric with authorized or assessed hours in its denominator then stays flat or rises while care received falls, so a policy that looks access-neutral can hide a fall in care. Falsified if, after an authorization cut, total care hours per client (paid plus informal and private-pay) fall by less than one third of the cut, or if unmet-need measures that do not depend on the authorization (ADL limitations scored before the cut, or adverse events such as falls and avoidable hospitalizations) do not rise.",
+    "CH12 (A launch reserve trades a liquidity cliff for delayed access): Holding R months of projected outlay before any credit is paid postpones every credit while the fund fills. Because the earmark arrives only at death, filling R months of outlay takes about R / FA months of inflow, which is about 2.4R months at FA = 0.41, the low end of the iter_004 probe seeds, and an idle earmarked balance is a visible target for legislative reallocation or delay. The reserve is thus longest in exactly the low-FA worlds where it is needed, and households that would have used credits in the fill period get none. Falsified if, in the simulation under SC_NO_BACKSTOP, access over the first 36 post-commit months with a reserve of R >= 3 is at least as high as without one in at least half the calibrated seeds, or if the fill time is not longer in low-FA seeds.",
+    "CH13 (A case-cost-scaled credit pays on a cost the payer cannot see, and may be too small to matter): formal_hour_credit_case_cost_adjustment pays c_f*(1 + z_h), which assumes the payer knows each household's agency case cost. In practice it would have to proxy z_h by assessed acuity or travel distance, and once money depends on an assessment, assessors and agencies can shade it upward (unverified auditor background: the familiar case-mix upcoding risk in nursing-facility payment), so the adjustment pays for reported rather than actual difficulty and raises outlay without moving access. Even with perfect measurement, at c_f <= 8 USD/h and |z_h| <= 0.20 it shifts the credit by at most 1.60 USD/h, small beside a case-cost spread of several dollars per hour at Medicaid rate levels, so agencies may still decline the costliest households. Falsifiable in the model: if under SC_MCD_CUT, with sig_acc at its 0.20 upper bound, the k = 1 arm does not lift the red-team's subgroup access measure (access_sd0) to its 0.80 target at any c_f in [0, 8], the lever does not do what iter_005 shock 5 claims. In the field: compare assessed acuity distributions before and after an acuity-linked payment starts.",
+    "CH14 (A shadow price fixes the planner's score, not the payer's incentive): Charging unmet need at 45.24 USD/h makes an authorization cut lower J inside the model, but the state budget office that sets authorized hours does not pay that price; it books the hour savings, while the cost of unmet need falls on families (informal hours, lost earnings) and on other budgets (hospital, nursing-facility and Medicare spending). A J that now penalizes cuts therefore says nothing about whether cuts become less likely, and a mechanism that only scores well under the shadow price is not incentive compatible for the payer. Falsified if Washington Medicaid claims show that, within 24 months of the 2011 authorized-hour cut (or a later one), Medicaid-paid hospital and nursing-facility spending for the cut cohort rose by at least the value of the hours cut at the then-current agency rate, so that the payer itself bore the cost of unmet need; or if, in the simulation, the policy ranking of mechanisms is unchanged when the shadow price is set to 0 for the payer's own decision rule while J keeps 45.24.",
+    "CH15 (A rate-gap backfill lowers the payer's cost of cutting and shifts matched spending onto an unmatched fund): suspension_rate_gap_credit pays agencies the gap between the reference agency rate and the paid Medicaid rate whenever the payer cuts rates or suspends the index. A state budget office that knows the earmarked fund will backfill the cut faces a smaller provider and access backlash from cutting, so the lever may raise the probability, depth or duration of cuts rather than only insure against them (Washington adopted an acuity-based hour cut to meet a 2011-13 shortfall, WSR 11-17-133). Medicaid home-care payments are federally matched, while a credit paid from a state earmark outside Medicaid is not (auditor background knowledge; no FMAP figure is in the world state), so each backfilled dollar may cost the fund more than the state saved by cutting, and the lever becomes a transfer from estate earmarks to the general fund. Falsifiable: if the payer's cut onset, depth and suspension are made endogenous to the backfill (or tested as a stress where cuts deepen when the credit is on), K1s/K8c and fund adequacy under suspension_rate_gap_credit = 1 should fall below their values with the cut held exogenous; if they do not, the hypothesis fails."
+  ],
+  "dataset_path": "domains/elder_care_raas/runs/iter_009/01_dataset.parquet",
+  "checksum_sha256": "c26e1439027da024da02e4e95920886e6909a3bdf06d352ceb02848febe069e2",
+  "audit_notes": [
+    "Agent 1 (iter_002): iter_001 audited buckets carried forward unchanged; new figures harvested on 2026-12-13 by browser/page fetch because the ETL proxy blocks these hosts; each figure's table cell is recorded in the parquet 'harvest_provenance' metadata. OEWS May 2025 percentiles (p10/p90) were not harvested.",
+    "Gate 1.5 (iter_002): parquet sha256 re-checked and matches checksum_sha256; iter_001 buckets, sources and CH1-CH3 confirmed carried forward byte-identical; harvested values match the ingest HARVEST table and parquet harvest_provenance (arithmetic 11.31*4=45.24 and 9.91*4=39.64 checked). Values not re-fetched (no network in this gate).",
+    "DEMOTED seattle_msa_home_care_aide_hourly_wage_usd hard_invariants -> uncertain_priors: hard-coded constants with no raw OEWS file and ambiguous vintage, and its mean 22.85 contradicts the verified OEWS May 2025 mean 23.80; mean removed (it also sat below the median, implausible for wages). min 19.32 and p90/max 25.82 remain unverified; max equals p90, so the band is truncated at p90 and is not the support. Not widened, for lack of a verified basis.",
+    "seattle_msa_home_care_aide_wage_oews_may2025_usd: re-flagged is_skewed_domain true (wages are an income domain); Agent 1's false flag let a mean through with no p90. The mean 23.80 is removed and recorded here, and since mean > median the distribution is right-skewed. The interval [23.18, 23.80] mixed a median and a mean and was not a distribution range, so it is now a point estimate of the published median (23.18). GAP: OEWS May 2025 p10/p25/p75/p90 not harvested; do not infer dispersion from this metric.",
+    "seattle_msa_competing_low_wage_occupation_median_usd_per_hour: re-flagged is_skewed_domain true. Its 'median' (21.26, cashiers) is the middle of three occupation medians, unweighted by employment (49,190 / 30,470 / 16,530), and the bounds span occupation medians, not individual wages. The occupation set (35-3023, 41-2011, 31-1131) is an analyst choice of outside options, not a measurement.",
+    "Geography/vintage mismatch: OEWS figures are May 2025 Seattle-Tacoma-Bellevue MSA, but the $21.30 minimum wage is 2026 and binds only inside Seattle city limits (the fast-food MSA median 18.82 is below it). ACS covers all of King County and Kim 2021 is national. The domain label 'Seattle, WA' overstates locality.",
+    "RE-TAGGED seiu775_cdwa_ta_2025_2027 source_type empirical_secondary -> advocacy_or_media (incentive_bias political_advocacy unchanged); its metric is already in uncertain_priors. Removed the 'median' 23.54 from wa_individual_provider_hourly_wage_usd: it is the 2026-07-01 base step, not a median of IP wages. GAP: the distribution of IPs across career-hour steps is unknown. The [22.63, 27.44] bounds also mix dates (base 2026-01 to top step 2027-01).",
+    "wa_medicaid_*_rate metrics kept in hard_invariants: a published DSHS schedule records what the payer pays (payer has a fiscal stake in low rates, but the schedule is a fact). Treat as the t=0 base T1019 unit rate effective 2026-07-01, not as constant over the horizon; any add-ons (travel, training, admin) are not captured. Cross-check: the CareScout median $102,960/yr implies about $45.0/h at 44 h/week, close to the $45.24 Medicaid agency rate.",
+    "personal_care_aide_nonagency_worker_share kept in uncertain_priors: [0.2187, 0.2399] are national 2014-2018 point estimates of the share of WORKERS, which the author says is likely an undercount, not the King County share of paid HOURS. These bounds do not represent the uncertainty on the hours share; the modeler should run a wider sensitivity range and say so.",
+    "Levers: human_caregiver_wage_floor_usd_per_hour lower bound 20.0 is below the 2026 Seattle statutory minimum 21.30, so floors in [20, 21.30) are legally inert inside the city. Bounds were left unchanged (a lever-design call for Agent 2). The source_ids on r_mcd_index and formal_hour_credit_usd (wa_dshs_hcs_rates_2026) are nominal anchors: DSHS does not publish these policy ranges, which come from the iter_001 red-team proposal.",
+    "CH5 relies on an unsourced agency unit-cost estimate ((1+benefits)*23.18 + overhead, about $39/h); treat it as an assumption, not a measurement. CH4 leaves a 40-60% non-agency hours band in which it is neither supported nor falsified. Added CH6 (outside-option squeeze) built from the harvested OEWS and minimum-wage figures.",
+    "Agent 1 (iter_003): iter_002 audited buckets carried forward unchanged; new figures harvested on 2026-12-14 by page fetch (the ETL proxy blocks these hosts and the Census QWI API needs a key). New levers: voucher_payment_lag_months [0, 2] and voucher_price_reference_cap [1, 2] (red-team iter_002 shocks). Not in the world state, by design: agency cost-report padding (no primary measure exists; PERM is context only) and the aide-supply-to-need ratio (no King County headcount per care-needing household found); both stay modelling assumptions for Agent 2's register, not data.",
+    "Gate 1.5 (iter_003): not sealed; parquet sha256 re-checked and matches checksum_sha256; iter_002 rows/columns identical in the new parquet (494 x 31 carried, 11 new constant columns); iter_002 sources, buckets, CH1-CH6 and audit notes confirmed carried forward byte-identical; all 11 harvested values match the ingest HARVEST table and parquet harvest_provenance; JOLTS median of 5 months (0.028) and the derived WA ratio (30,349 / 100,220 = 0.3028) recomputed. Values not re-fetched (no network in this gate).",
+    "RESTRUCTURED us_medicaid_improper_payment_rate_ry2025: Agent 1's [0.046, 0.0612] with median 0.0612 put the FFS component rate and the overall rate in one interval and called the max a median; neither is a distribution bound. Now a point estimate of the overall rate (0.0612), with the FFS component (0.046) as its own point key us_medicaid_ffs_improper_payment_rate_ry2025 (same source, parquet column cms_perm_ry2025_medicaid_ffs). The FFS component is closer to WA in-home LTSS, which DSHS pays fee-for-service outside managed care. Both stay in hard_invariants as measured PERM statistics but are national, all-service, 3-cycle rolling, mostly documentation/eligibility errors, and NOT a measure of cost-report padding. GAP: PERM 95% confidence intervals not harvested.",
+    "agency_reported_overhead_padding (red-team shock) has no data anchor in this world state: do not calibrate pad, the audit probability or the clawback from the PERM rates. It stays an assumption-register entry; the red-team grid {0, 0.1, 0.2, 0.3} is a design range, not an estimate. Likewise aide_supply_need_ratio (red-team [0.5, 1.0]) is unanchored; no King County aide headcount per care-needing household was found.",
+    "Aide attrition anchors (for the aide_monthly_attrition_hazard shock), all national or statewide, none for King County home-care aides: JOLTS HCSA sector 0.027-0.030/month measured (hard_invariants); HCHCS 0.3411/yr advocacy survey (uncertain_priors); WA 31-1120 occupational separations 0.3028/yr projection, a lower bound on employer turnover because it excludes moves between employers (uncertain_priors). An annual turnover ratio (separations / average headcount) converts to a per-worker monthly hazard as a/12 (0.0284 and 0.0252), not as 1-(1-a)^(1/12) (0.0342 and 0.0296), which is a cohort-survival conversion; HCHCS's formula is unstated, so its conversion is ambiguous. Consequence: the red-team 'stress' value 0.03/month sits at the centre of the measured anchors, not in a tail; the upper tail is unanchored here.",
+    "Turnover point bounds: wa_home_care_aide_occupational_separations_rate_annual and home_care_aide_annual_turnover_rate_industry_survey have min = max, so their bounds do NOT represent uncertainty; kept in uncertain_priors and not widened, for lack of a verified basis. Unverified auditor background, not data: private-duty home-care benchmarking surveys have historically reported caregiver turnover far above 34%/yr, so the modeler should run a hazard sensitivity well above 0.03/month and say the range is assumed. Turnover is also concentrated in new hires, so a constant hazard misstates how wage changes act on retention.",
+    "JOLTS metric kept in hard_invariants: measured, neutral, and the key names the sector honestly. It is the health-care-and-social-assistance SECTOR (hospitals included), national, and is a proxy for, not a measure of, home-care aide separations; total separations include quits, layoffs, retirements and deaths. Annualised it is 12 x 0.027-0.030 = 0.32-0.36.",
+    "New levers voucher_payment_lag_months [0, 2] and voucher_price_reference_cap [1, 2] are design ranges from the iter_002 red-team (04_redteam_audit.json), not vendor data; their source_id raas_industry_projections_2026 is a nominal anchor and supplies no evidence for the bounds (same caveat as r_mcd_index / formal_hour_credit_usd). The lag is integer-valued {0, 1, 2}. The cap's max 2.0 is labelled 'effectively uncapped' but still binds if the price more than doubles; a true no-cap status-quo arm should be represented explicitly, not by 2.0. Added CH8 on how these levers can fail.",
+    "Carried-forward inconsistency flagged, not changed: seattle_annual_inhome_care_cost_usd is labelled 'triangular', but iter_001's audit widened its bounds to [63,333, 172,500] while keeping mean 104,000, median 102,960 and p90 113,000 from the original [95,000, 115,000] band. A triangular on the widened bounds with mean 104,000 has mode about 76,167, median about 99,987 and p90 about 140,071, so the label, bounds and p90 do not describe one distribution. The modeler must not fit a triangular(min, mode, max) from these fields and expect the stated median/p90; pick one parametrisation and register it as an assumption.",
+    "CH7 edited: its turnover figures are now labelled by provenance (advocacy survey, projection), and its falsifier now names King County home-care payroll data (QWI NAICS 6216/6241 or CDWA IP separations), since the 2026 wage steps apply to IPs, not agency aides. Geography caveat extends to the new figures: JOLTS, HCHCS and PERM are national, WTB is statewide.",
+    "Agent 1 (iter_004): iter_003 audited buckets carried forward unchanged; new figures harvested on 2026-12-14 by page fetch. New lever: voucher_vendor_screening_ban [0, 1] (red-team iter_003 shock 12). Anchors added for red-team shocks: IP family share (lower bound, 2018 data), IP share of Medicaid LTC clients (client share, denominator unstated), overpayment recovery (GAO-14-25, an upper bound for an exiting vendor) and minimum-wage spillovers (economy-wide proxy for a sectoral floor). Not in the world state, by design: IP-channel outage capacity, aide certification lag and entry response (no data found); they stay modelling assumptions.",
+    "Gate 1.5 (iter_004): not sealed; parquet sha256 re-checked and matches checksum_sha256; iter_003 table identical in the new parquet (494 rows; 42 columns carried, 14 new constant columns); iter_003 sources, buckets, CH1-CH8 and audit notes confirmed carried forward unchanged; all 14 harvested values match the ingest HARVEST table and parquet harvest_provenance; derived values recomputed (24,000/41,000 = 0.5854; 9.8/20.4 = 0.4804; 9.8/13.3 = 0.7368; 0.397 -/+ 1.645 * 0.119 = [0.2012, 0.5928]). Values not re-fetched (no network in this gate).",
+    "New sources: tags of wa_sao_2019_i1163_family_exemptions, wa_sao_2026_i1163_quality and gao_14_25 (empirical_primary / low_neutral) and cengiz_et_al_2019 (empirical_secondary / low_neutral) kept. Cengiz et al.: the authors' known position in the minimum-wage debate concerns employment effects, not the spillover share used here, and the paper is peer-reviewed, so no re-tag.",
+    "KEPT in hard_invariants wa_medicaid_in_home_personal_care_clients_fy2024 (measured state audit count, neutral) but WIDENED [78000, 78000] -> [77500, 78500]: the audit says 'about 78,000', so a point value overstated precision. Statewide, not Seattle or King County; do not multiply it by wa_medicaid_ltc_client_share_served_by_individual_providers, whose denominator is unstated and may include facility clients.",
+    "WIDENED wa_ip_family_member_share_lower_bound [0.5854, 0.5854] -> [0.5663, 0.6000]: both counts are rounded ('about 41,000', 24,000), giving 23,500/41,500 to 24,500/40,500, and the report text 'almost 60 percent' caps it at 0.60. Still a lower bound on the share of IPs related to their client (spouses not IPs; siblings and others not exempt), about 2018, and a share of PROVIDERS, not hours.",
+    "Red-team shock ip_family_conversion_share needs the share of IP HOURS converted from informal care. wa_ip_family_member_share_lower_bound is neither: family IPs may work more or fewer hours than other IPs, and a family IP can also add hours that were not given before. Use it to bound who is paid, not as the conversion share; the conversion share stays an assumption.",
+    "WIDENED wa_medicaid_ltc_client_share_served_by_individual_providers [0.53, 0.53] -> [0.525, 0.535] (rounding of the reported 53%). The larger uncertainty is the unstated denominator, which this band does not cover: if it includes facility clients, the IP share of IN-HOME Medicaid clients is higher than 0.53, by an unknown amount. Flagged, not bounded; no upper value invented.",
+    "medicaid_overpayment_recovery_share_going_concern_providers kept in uncertain_priors, bounds unchanged. Flags: GAO product-page summary, not the full report; 19 states, overpayments identified by federal audits June 2007 - Feb 2012, a small $20.4M base, not fraud-specific; a snapshot, since $3.5M of net overpayments was still being recovered, so eventual recovery of net could approach 1.0 for going concerns. For red-team shock voucher_clawback_collection_rate (a vendor that dissolves or re-forms) it is a CEILING only: do not calibrate the collection rate inside [0.48, 0.74]; no empirical recovery rate for exiting or fraudulent vendors exists in this world state.",
+    "WIDENED minimum_wage_spillover_share_of_wage_effect [0.2012, 0.5928] -> [0.0, 0.5928], median 0.397 kept. The study interval covers sampling error only, for a different estimand: ripple up the low-wage distribution after economy-wide state minimum-wage rises. A floor that covers home care only binds no competing employer, so ripple outside the sector arises only through labour-market competition, and no ripple is a live outcome. Upper bound left at the study value; no data to widen it.",
+    "Red-team shock outside_wage_floor_spillover_elasticity asks how nursing-facility and low-wage employers match a SECTORAL floor (M_o). Neither Cengiz et al. metric measures that: do not use 0.397 as the matching elasticity. Treat the two metrics as the plausible scale of a ripple; the matching elasticity stays a labelled assumption.",
+    "minimum_wage_spillover_reach_usd_per_hour [0, 3.0] kept, flagged: the $3 reach was measured against US state minimums in the study period (1979-2016), far below Seattle's 2026 $21.30, and the ingest did not record its price year. Do not read it as 2026 Seattle dollars; a reach that scales with the minimum would be wider. Not widened, because no scaling rule is in the source.",
+    "New lever voucher_vendor_screening_ban [0, 1] is a binary design switch from the iter_003 red-team (shock 12), not vendor data; its source_id raas_industry_projections_2026 is a placeholder link, as for the other voucher levers. CH10 added: the ban may move vendor selection from sign-up to service quality and exit.",
+    "CH9 (Agent 1) kept: falsifiable and consistent with the widened family-share band; its '~59%' is the central value of [0.5663, 0.6000] and its 'about half of Medicaid LTC clients' carries the denominator caveat above.",
+    "Agent 1 (iter_005): iter_004 audited buckets carried forward unchanged; new figures harvested on 2026-12-14 by page fetch. New levers: care_fund_launch_reserve_months [0, 36] (red-team iter_004 shock 3; the upper bound is WA Cares' 36-month contribution period before benefits) and formal_hour_credit_scope [0, 1] (shock 10). Anchors added for shocks: the 2011 WA authorized-hour cut (shock 2), Medicaid PCS claims without a service record (OIG 2010, a proxy for shock 7) and Medicaid's share of nursing facility residents and institutional LTC spending (KFF, national, shock 12). Not in the world state: a wage elasticity of family IP conversion (shock 8; no data).",
+    "Gate 1.5 (iter_005): not sealed; parquet sha256 re-checked and matches checksum_sha256; iter_004 table identical in the new parquet (494 rows; 56 columns carried, 9 new constant columns) and its harvest_provenance carried unchanged; iter_004 seal verified and its sources, buckets, CH1-CH10 and audit notes confirmed carried forward unchanged; all 9 harvested values match the ingest HARVEST table and parquet harvest_provenance. Values not re-fetched (no network in this gate).",
+    "RE-TAGGED wa_dshs_wa_cares_2023 and wa_cares_fund_how_it_works source_type empirical_primary -> advocacy_or_media (incentive_bias political_advocacy kept): a program's own news release and explainer page are press material under the contract's definition, as for seiu775 in iter_002. The statutory dates and rates they repeat are probably right; promotable if matched to the RCW 50B.04 text. No metric moves (neither feeds hard_invariants). wa_cares_fund_how_it_works feeds no world-state metric.",
+    "DEMOTED and MERGED wa_2011_in_home_personal_care_average_hour_reduction (removed from hard_invariants) into wa_2011_in_home_personal_care_hour_reduction_by_acuity (uncertain_priors): the 10% is the rule's stated design average of a one-off 2011 cut over that year's caseload, a precedent for sizing the red-team's medicaid_authorized_hours_multiplier shock, not an invariant of the 2026 system; the two keys also stated one fact twice. The rule text does not show whether the cut was applied in full or for how long (the source note names the M.R. v. Dreyfus litigation).",
+    "wa_2011_in_home_personal_care_hour_reduction_by_acuity: 'median' 0.10 -> 'mean' 0.10. The rule says 'an average of ten percent' (a mean, client- or hour-weighted, not stated); no median was published. [0.06, 0.18] is the cross-section of cuts across acuity groups in one event, not uncertainty on the size of a future cut, and one 2011 event is not the 'assessed-hour trend' the red-team asked for. The red-team's 0.85 multiplier (a 15% cut) is inside the per-group range but above the 10% average: treat it as a stress value.",
+    "K1 caveat for shock medicaid_authorized_hours_multiplier: the red-team proposes measuring K1 against assessed need, but its shock imposes the cut by tightening CARE assessments, so assessed need falls with the cut and a K1 on assessed need hides it (the CH11 mechanism). Measure K1 against need fixed before the onset step (t = 60).",
+    "RENAMED medicaid_public_share_of_nursing_facility_wage_costs -> us_medicaid_nursing_facility_payer_share_proxy (uncertain_priors; bounds [0.44, 0.60] kept; distribution and unit relabelled). Neither figure measures a share of nursing-facility wage costs: 0.44 is Medicaid's 2023 share of all US institutional LTC spending (ICFs and CCRCs included); 0.60 is a 2024 head-count share of NF residents with Medicaid as primary payer that KFF reports as 'over 60%', so the max is itself a lower bound on a different quantity. Unverified auditor background, not data: Medicaid per-diem rates are below Medicare and private rates, so Medicaid's share of NF revenue, the closer basis for who funds a wage spillover, sits below its resident share. The band therefore does not bracket the target with known confidence. National, not WA or King County. Not widened, for lack of a sourced bound; run a wider sensitivity range for outside_wage_spillover_public_cost_share and register it as an assumption.",
+    "Scope caveat for shock outside_wage_spillover_public_cost_share: ext_t (iter_004 spec D08) sums over all OUTSIDE-pool persons, i.e. cashiers and retail as well as nursing assistants; the public share for non-NF employers is near 0, so applying an NF payer share to all of ext_t overstates the Medicaid-financed part.",
+    "pcs_paid_claims_without_service_record_share (0.02) kept in uncertain_priors, flagged: national Medicaid PCS claims Sep 2006 - Aug 2007, before electronic visit verification, from the OIG summary page; a share of CLAIMS, not hours or dollars ($63M vs $724M for the 18% is not a 2:18 ratio); no sampling interval harvested, so min = max does not represent uncertainty. Bias is two-sided: missing paperwork counts as no service (up), while billed hours backed by falsified records are not caught (down). The red-team's 10% formal_hour_credit_billing_inflation_share for unverified PRIVATE hours under a credit is a design value that this 2% does not anchor.",
+    "pcs_paid_claims_inappropriate_share_undocumented_qualifications (0.18) kept, flagged: a failure to document attendant qualifications, not phantom hours; do not use it as, or add it to, billing inflation.",
+    "state_care_fund_prefunding_months_precedent (36) kept in uncertain_priors, flagged: one precedent (n = 1) from an advocacy-tagged source. Unverified auditor background, not data: WA Cares ties eligibility to contribution years (3 of the last 6, or 10 years), so its 36-month gap before benefits matches a vesting rule, not a reserve sized in months of outlay; the source gives no reserve balance.",
+    "Lever care_fund_launch_reserve_months [0, 36]: unit mismatch flagged, bounds unchanged (a lever-design call for Agent 2). The red-team defines R as months of PROJECTED OUTLAY held before credits start; Agent 1's distribution field defines it as calendar months of earmark collection. With the earmark paid only at death, R months of outlay take about R / FA calendar months to fill (about 2.4R at FA = 0.41), so the readings diverge where the reserve matters. The 36 bounds a calendar delay (WA Cares), not a reserve in months of outlay; it is a design range and its source_id a nominal anchor. Integer-valued. CH12 added.",
+    "Lever formal_hour_credit_scope [0, 1]: binary switch (0 = all formal hours, 1 = Medicaid and IP hours only); source_id wa_dshs_hcs_rates_2026 is a nominal anchor. The red-team left family-IP hours optional and the switch does not say whether value 1 includes them; given CH9 the modeler must state it, or add a third state as an assumption.",
+    "CH11 edited: 'rather than rates or eligibility' -> 'instead of, or as well as' (one 2011 event does not show that states prefer hour cuts); its first falsifier now counts total care hours (paid plus informal and private-pay), because paid hours fall with the cut by construction and make-up hours elsewhere do not show in them; its unmet-need falsifier now uses measures that do not depend on the authorization.",
+    "Still unanchored, carried as assumptions: ip_family_conversion_wage_elasticity (shock 8; no data, as Agent 1 states), a WA or King County NF payer mix, and a billed-but-not-delivered rate for private-pay home care.",
+    "Agent 1 (iter_006): iter_005 audited buckets carried forward unchanged; no new figures harvested. New lever: formal_hour_credit_case_cost_adjustment k in [0, 1] (red-team iter_005 shock 5): the formal-hour credit is paid as c_f*(1 + k*z_h). Its bounds are definitional; z_h remains the assumed case-cost factor (iter_005 A105). Scope set by Satish on 2026-12-14: iter_005 shocks 1, 2 and 5 only; the other shocks are deferred.",
+    "Gate 1.5 (iter_006): not sealed; parquet sha256 re-checked and matches checksum_sha256; the table is identical to iter_005's (494 rows x 65 columns, values equal) and its column_units, harvest_provenance and spatial_index metadata are carried unchanged (carried_from now names runs/iter_005/01_dataset.parquet). iter_005 verify-seal PASS (status sealed_with_known_blocker_claim12). Sources, hard_invariants, uncertain_priors, the 10 iter_005 levers, CH1-CH12 and audit notes 0-48 are identical to iter_005; the only changes are run_id, epistemic_status, dataset_path, checksum_sha256, the new lever and Agent 1's note. No new figures, so no re-tags or demotions; every iter_005 Gate 1.5 finding and GAP stands as written (e.g. OEWS May 2025 p10/p90 not harvested; the triangular care-cost label inconsistency; the unverified bls_oews_seattle_2025 band).",
+    "Lever formal_hour_credit_case_cost_adjustment [0, 1]: kept, bounds unchanged. It is a binary switch k in {0, 1} (red-team iter_005 shock 5 says 'k in {0, 1}' and the distribution field agrees); Agent 1's note writes 'k in [0, 1]', which must not be read as a continuous range: intermediate k is not defined by the red-team and, if swept, is a modeler assumption to register. Its source_id wa_dshs_hcs_rates_2026 is a nominal anchor: DSHS publishes no case-cost-adjusted credit and the bounds are definitional (same caveat as r_mcd_index, formal_hour_credit_usd and formal_hour_credit_scope).",
+    "GAP: the lever acts only through z_h = sig_acc*(2*u_acc_h - 1) with sig_acc ~ A105 U[0, 0.20], an unsourced modelling assumption; no King County data on agency case cost by household (travel, acuity) has been found in any iteration. At sig_acc = 0 the lever has no effect. Every result on k is conditional on A105, so the modeler should report it across sig_acc, not at one draw, and must not present it as evidence-backed.",
+    "Lever magnitude (auditor arithmetic, not a model run): with k = 1 the paid credit is c_f*(1 + z_h) in [0.8*c_f, 1.2*c_f], up to 9.60 USD/h at c_f = 8, above formal_hour_credit_usd's max 8; the modeler must state whether 8 caps the base or the paid credit. The adjustment moves the credit by at most +/-1.60 USD/h, while the acceptance threshold u^M_kt*(1 + z_h) (iter_005 D26) moves by u^M_kt*z_h, about +/-9 USD/h if u^M_kt is near the 45.24 USD/h agency rate, so k = 1 may offset only a fraction of the case-cost gradient; the flattening of access across case-cost deciles that shock 5 expects is a hypothesis to test, not a given. z_h is negative for about half of households, so k = 1 also cuts their credit below c_f. E[z_h] = 0 across households, but credited hours select on acceptance and so on z_h: fund outlay under k = 1 must be computed, not assumed equal to k = 0. CH13 added.",
+    "Scope flag (not a defect of this world state): runs/iter_005_AUDIT_NOTE.md lists iter_005 shocks 3 (enforce CLAIM-38's J clause), 4 (unmet-need shadow price) and 12 (post-death charge rule for CLAIM-12, a release blocker that failed with 89 violations) as remediation queued for iter_006, but the iter_006 scope (2026-12-14) takes shocks 1, 2 and 5 only. None of those three needs a world-state variable, so nothing is missing here; but with the seal gate now enforcing release blockers, an iter_006 spec that keeps CLAIM-12 unchanged and still fails it cannot be sealed. Agent 2 and the user should decide this before the spec is written.",
+    "Gate 1.5 (iter_006) verdict: audited. No demotions or re-tags; all 14 hard_invariants rely on empirical_primary sources tagged low_neutral; skewed-domain metrics carry no unbenchmarked mean; one bucket per key; CH13 added (13 counter-hypotheses).",
+    "Agent 1 (iter_007): iter_006 audited buckets carried forward unchanged and the dataset copied byte-for-byte; no new figures harvested and no lever, invariant or prior added or re-bounded. Scope set by Satish on 2026-12-14: integrate runs/iter_006/04_redteam_audit.json next_iter_shocks 1-3 (objective_unmet_need_shadow_price_usd_per_hour = 45.24, the existing hard invariant wa_medicaid_home_care_agency_rate_usd_per_hour; objective_post_death_charge_rule = matched_survivor_cohort_forward_mean; medicaid_authorized_hours_multiplier = 0.95 from step 60, an existing mechanic) and evaluate care_fund_launch_reserve_months = 2 (existing lever) on one member. These are objective accounting rules and stress values for Agent 2, not new data.",
+    "Gate 1.5 (iter_007): not sealed (no MANIFEST.sha256); parquet sha256 re-checked (c26e1439...69e2) and matches checksum_sha256 and runs/iter_006/01_dataset.parquet byte-for-byte; parquet contents not re-read (pyarrow not installed; byte identity makes it unnecessary). Against runs/iter_006/01_world_state.json, only run_id, epistemic_status, dataset_path and audit_notes (one Agent 1 note appended) differ: sources, all three buckets, CH1-CH13 and audit notes 0-55 carried forward unchanged.",
+    "Shadow price (shock 1, objective_unmet_need_shadow_price_usd_per_hour = 45.24): kept out of the world state, as Agent 1 did; it is a valuation choice, not a measurement. wa_medicaid_home_care_agency_rate_usd_per_hour stays a hard invariant as what DSHS pays an agency per T1019 hour; reusing it as the social cost of an unmet hour is a replacement-cost assumption and must be registered as such by Agent 2. The rate includes agency overhead and margin, is a 2026-07-01 nominal value (not constant over t = 0..143), and says nothing about the harm of unmet ADL need (falls, avoidable admissions), which could be larger or smaller. Measured alternatives already in the world state: IP rate 39.64 USD/h, OEWS aide median wage 23.18 USD/h (an opportunity-cost floor for informal replacement). Agent 2 should report CLAIM-38 results across at least [23.18, 45.24], not at 45.24 alone. CH14 added.",
+    "Shadow-price caution for Agent 2 (auditor reasoning, not a model run): if J also charges each delivered Medicaid hour at a public cost near 45.24 USD/h, a cut saves about as much per hour as the shadow price charges, so J moves by roughly the net of the two plus second-order effects; CLAIM-38's J clause may then pass or fail on small terms. The fix's strength depends on how J weights public cost against unmet need, which the spec must state in closed form.",
+    "GAP (shock 2, objective_post_death_charge_rule = matched_survivor_cohort_forward_mean): no world-state anchor exists for mortality; no King County or Washington 65+ life table, mortality by acuity, or excess-mortality-under-reduced-care figure has been harvested in any iteration. The matched survivor cohort is built from simulated survivors only, so the post-death charge inherits the model's mortality and acuity assumptions; matching covariates and the forward window to t = 143 are design choices to register. Not fabricated here.",
+    "Shock 3 (medicaid_authorized_hours_multiplier 0.95 from t = 60): a 5% cut is smaller than the smallest acuity-group cut in the only precedent, wa_2011_in_home_personal_care_hour_reduction_by_acuity [0.06, 0.18], mean 0.10. It is a red-team stress probe chosen to slip under K gates, not an estimate of a likely cut; the precedent supports cuts of 6-18%. The K1 caveat in note 39 (measure K1 against need fixed before t = 60) still applies.",
+    "Lever care_fund_launch_reserve_months: the iter_007 evaluation value 2 lies inside [0, 36]; the unit mismatch flagged in note 45 (months of projected outlay vs calendar months of earmark collection) is still unresolved, and R = 2 means about 2 vs about 4.9 calendar months at FA = 0.41 depending on the reading. Agent 2 must state which.",
+    "Note 53's open question is resolved by the iter_007 scope (Agent 1's ingest docstring, Satish 2026-12-14): the 8 USD/h cap applies to the realized paid credit c_f*(1 + k*z_h), not only to the base c_f; formal_hour_credit_usd bounds [0, 8] unchanged. Under that cap the k = 1 adjustment is asymmetric at c_f near 8 (cuts up to -1.60 USD/h, raises capped), so mean credit under k = 1 falls below c_f; Agent 2 should account for this in fund outlay.",
+    "Scope flag: runs/iter_006/04_redteam_audit.json next_iter_shocks 4 (medicaid_rate_index_suspension_onset_step = 36) and later are outside the iter_007 scope; none needs a world-state variable. The five sim-code ambiguities in runs/iter_006_AUDIT_NOTE.md are implementation matters for Agent 2/3, not world-state defects.",
+    "Gate 1.5 (iter_007) verdict: audited. No demotions, re-tags or re-bounds; all 14 hard_invariants rely on empirical_primary sources tagged low_neutral; skewed-domain metrics carry no mean without median and p90; one bucket per key; CH14 added (14 counter-hypotheses); new gaps flagged: no mortality anchor for the post-death charge rule, shadow price is an unregistered valuation assumption.",
+    "Agent 1 (iter_008): iter_007 audited buckets carried forward unchanged and the dataset copied byte-for-byte; no new figures harvested. Scope set by Satish on 2026-12-20: integrate runs/iter_007/04_redteam_audit.json next_iter_shocks 1-4 (objective_o2_normalization = ratio_to_sq; objective_informal_replacement_opportunity_cost_usd_per_hour = 23.18, the existing hard invariant seattle_msa_home_care_aide_wage_oews_may2025_usd; suspension_contingent_rate_gap_credit; objective_post_death_charge_rule = paired_sc_central_same_seed_counterfactual) and defer priorities 5-10. One tunable lever added: suspension_rate_gap_credit (binary switch, source wa_dshs_hcs_rates_2026) for the new red-team lever; no invariant or prior added or re-bounded.",
+    "Gate 1.5 (iter_008): not sealed (no MANIFEST.sha256); parquet sha256 re-checked (c26e1439...69e2) and matches checksum_sha256 and runs/iter_007/01_dataset.parquet byte-for-byte, so its contents were not re-read. Against runs/iter_007/01_world_state.json, sources, hard_invariants, uncertain_priors, the 11 prior levers and the 14 counter-hypotheses are identical; only run_id, epistemic_status, dataset_path, the new lever suspension_rate_gap_credit and one Agent 1 note differ.",
+    "Lever suspension_rate_gap_credit [0, 1]: kept, bounds unchanged. A binary design switch from runs/iter_007/04_redteam_audit.json next_iter_shocks priority 3, not data; source_id wa_dshs_hcs_rates_2026 anchors only the 45.24 base rate it references and gives no evidence for the switch, its payout or its cap (same caveat as r_mcd_index and formal_hour_credit_usd). Intermediate values are not defined.",
+    "DEFECT for Agent 2 (auditor reading of the iter_007 spec and sim code, not a model run): the red-team payout cpay_t = c_f + max(0, r_base_t - r_mcd_t) is identically c_f. In iter_007, r_base_t already includes M_rcut (sim_iter_007.r_base: R_BASE_0*(1+d_r)^floor(t/12)*cut) and r_mcd_t = r_base_t when suspended or max(r_base_t, r_idx_q) otherwise, so r_mcd_t >= r_base_t always. Agent 2 must define the gap against a reference that the cut and the suspension do not move, e.g. the uncut drifted base r_base_t/M_rcut_t - r_mcd_t (covers the cut only; zero in SC_IDX_SUSPEND without a cut) or the counterfactual index rate max(r_base_t/M_rcut_t, r_idx_q) - r_mcd_t (covers both), and state which.",
+    "Lever magnitude (auditor arithmetic, before drift): at r_base_0 = 45.24 the cut-only gap is 4.52 USD/h under M_rcut 0.9 and 9.05 USD/h under M_rcut 0.8, so the proposed separate cap 8.00 + gap allows about 12.5-17.0 USD/h per credited hour, two to three times the formal_hour_credit_usd max 8. The red-team requires a fund-adequacy check; Agent 2 must state whether gap-credit outlay enters tau bisection and the FA targets or is checked only after.",
+    "Priority 2 (objective_informal_replacement_opportunity_cost_usd_per_hour = 23.18): kept out of the world state, as Agent 1 did; it is a valuation rule. It reuses the hard invariant seattle_msa_home_care_aide_wage_oews_may2025_usd, an agency-employee median that excludes household-hired and self-employed aides. Valuing family hours at an aide wage is a replacement-cost choice; a forgone-earnings view would use the family member's own wage (unharvested; the competing low-wage median 21.26 is a lower anchor only). Agent 2 must state whether paid family-IP and IP hours, whose wages already enter public cost, are charged again at 23.18 (double-count risk) or only net of the wage paid.",
+    "Priority 1 (objective_o2_normalization = ratio_to_sq) is an owner value judgment, not data. Agent 2 must state whether O2_SQ is the paired same-seed SQ value or a cross-seed median, and guard the ratio when O2_SQ is near zero in any scenario.",
+    "Priority 4 (objective_post_death_charge_rule = paired_sc_central_same_seed_counterfactual): the paired counterfactual removes the survivor-selection bias red-teamed in iter_007, but note 61's GAP stands: no King County or Washington 65+ life table or mortality-by-acuity figure has been harvested, so the charge inherits the model's own mortality. The fallback to the matched survivor cohort reintroduces the iter_007 bias wherever no paired run exists; Agent 2 should report how often it fires.",
+    "Scope flag: next_iter_shocks priorities 5-10 of runs/iter_007/04_redteam_audit.json are deferred by the iter_008 scope; none needs a new world-state variable for iter_008.",
+    "Gate 1.5 (iter_008) verdict: audited. No demotions, re-tags or re-bounds; all 14 hard_invariants rely on empirical_primary sources tagged low_neutral; skewed-domain metrics carry no mean without median and p90; one bucket per key; CH15 added (15 counter-hypotheses); new defect flagged: the proposed rate-gap payout is degenerate under the iter_007 rate definitions.",
+    "Agent 1 (iter_009): iter_008 audited buckets carried forward unchanged and the dataset copied byte-for-byte; no new figures harvested. Scope set by Satish's Duet brief (2026-12-20): integrate runs/iter_008/04_redteam_audit.json next_iter_shocks by exact key (claim12_release_blocker_scope, rate_gap_credit_contingent_liability_sizing, medicaid_payer_cut_depth_endogenous_to_backfill, feasibility_seed_set_rule, medicaid_base_rate_cut_depth_with_index_suspension, optionally rate_gap_shadow_index_cost_report_padding; the rest INTEGRATED or DEFERRED in shock_integration). Two tunable levers added: rate_gap_contingency_surcharge_pct (red-team proposed lever for the credit's contingent liability; source fed_dfa_2026, same base as the earmark) and rate_gap_credit_maintenance_of_effort (binary switch for the owner's Maintenance-of-Effort rule; source wa_dshs_hcs_rates_2026). No invariant or prior added or re-bounded. The state payer's political penalty on lost access has no harvested source: Agent 2 must register it as a design assumption and report its sensitivity."
+  ]
+}
