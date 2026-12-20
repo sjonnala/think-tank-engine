@@ -18,7 +18,7 @@ Output is a list of CVAssetInventory entries (aggregated counts, CIs, holdout sc
 per-hex calibrated count columns for the GeoParquet layer. No imagery goes into any JSON.
 
 Usage:
-    python pipelines/vision/asset_extractor.py [--mode mock_calibrated] [--model sam3] [--seed 7]
+    python engine/vision/asset_extractor.py [--mode mock_calibrated] [--model sam3] [--seed 7]
 """
 from __future__ import annotations
 
@@ -36,11 +36,10 @@ from typing import Mapping, Optional, Sequence
 import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-for p in (REPO_ROOT, REPO_ROOT / "contracts"):
-    if str(p) not in sys.path:
-        sys.path.insert(0, str(p))
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
-from c1_world_state import CVAssetInventory, ConfidenceInterval  # noqa: E402
+from engine.contracts.c1_world_state import CVAssetInventory, ConfidenceInterval  # noqa: E402
 
 DEFAULT_SEED = 7
 BOOTSTRAP_DRAWS = 400
@@ -252,7 +251,7 @@ def extract_mock_calibrated(
 
 # --------------------------------------------------------------------------- CLI
 def main(argv: Optional[list[str]] = None) -> int:
-    from pipelines.geo.h3_grid_builder import DEFAULT_SEED as GRID_SEED, SEATTLE_BBOX, build_grid_frame, h3_column
+    from engine.geo.h3_grid_builder import DEFAULT_SEED as GRID_SEED, SEATTLE_BBOX, build_grid_frame, h3_column
 
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--mode", choices=("mock_calibrated", "model"), default="mock_calibrated")

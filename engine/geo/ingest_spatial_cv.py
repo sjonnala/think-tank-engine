@@ -6,13 +6,13 @@ Steps:
 2. Build the deterministic H3 grid (default: City of Seattle bbox, resolution 8).
 3. Run the asset extractor (default --mode mock_calibrated) and add its per-hex
    calibrated counts as GeoParquet columns.
-4. Write runs/iter_XXX/01_spatial_state.geoparquet and hash it.
+4. Write domains/<slug>/runs/iter_XXX/01_spatial_state.geoparquet and hash it.
 5. Add the two sources (remote_sensing_foundation for the layer, cv_inference for the
    inventories) if missing, set spatial_layer and cv_asset_inventories, keep status raw.
 6. Run the C1 gate (schema + dataset checksum + spatial layer checksum).
 
 Usage:
-    python pipelines/ingest/ingest_spatial_cv.py --iter 009 [--root .] [--mode mock_calibrated]
+    python engine/geo/ingest_spatial_cv.py --iter 009 [--domain elder_care_raas] [--root .] [--mode mock_calibrated]
         [--model sam3] [--seed 7] [--res 8] [--bbox min_lat,min_lon,max_lat,max_lon]
         [--aggregation h3_hex|region_total] [--weights /local/path]
 """
@@ -25,13 +25,13 @@ from pathlib import Path
 from typing import Optional
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-for p in (REPO_ROOT, REPO_ROOT / "contracts"):
-    if str(p) not in sys.path:
-        sys.path.insert(0, str(p))
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
-import lineage  # noqa: E402
-from c1_world_state import WorldStateContract  # noqa: E402
-from pipelines.geo.h3_grid_builder import (  # noqa: E402
+from engine.contracts.c1_world_state import WorldStateContract  # noqa: E402
+from engine.gates import lineage, paths  # noqa: E402
+from engine.gates.paths import DEFAULT_DOMAIN  # noqa: E402
+from engine.geo.h3_grid_builder import (  # noqa: E402
     DEFAULT_SEED,
     SEATTLE_BBOX,
     _parse_bbox,
@@ -39,7 +39,7 @@ from pipelines.geo.h3_grid_builder import (  # noqa: E402
     h3_column,
     write_layer,
 )
-from pipelines.vision.asset_extractor import (  # noqa: E402
+from engine.vision.asset_extractor import (  # noqa: E402
     ADAPTERS,
     MissingDependencyError,
     WeightsUnavailableError,
@@ -90,11 +90,12 @@ def ingest(
     bbox=SEATTLE_BBOX,
     aggregation: str = "h3_hex",
     weights: Optional[Path] = None,
+    domain: str = DEFAULT_DOMAIN,
 ) -> lineage.StageResult:
     root = Path(root)
-    d = lineage.iter_dir(root, iter_num)
+    d = lineage.iter_dir(root, iter_num, domain)
     ws_path = d / lineage.STAGES["c1"][0]
-    if lineage.is_sealed(root, iter_num):
+    if lineage.is_sealed(root, iter_num, domain):
         raise IngestRefused(f"iter_{iter_num} is sealed; start a new iteration instead.")
     if not ws_path.exists():
         raise IngestRefused(f"Missing {ws_path.relative_to(root)}; run the main ingest (Agent 1) first.")
@@ -117,7 +118,7 @@ def ingest(
     for col, values in result.hex_columns.items():
         gdf[col] = values
 
-    layer = write_layer(gdf, root, iter_num, res, LAYER_SOURCE_ID)
+    layer = write_layer(gdf, root, iter_num, res, LAYER_SOURCE_ID, domain)
 
     have = {s["source_id"] for s in raw.get("sources", [])}
     raw.setdefault("sources", []).extend(s for s in _sources(mode, model) if s["source_id"] not in have)
@@ -125,7 +126,7 @@ def ingest(
     raw["cv_asset_inventories"] = [inv.model_dump(exclude_none=True) for inv in result.inventories]
     WorldStateContract.model_validate(raw)  # fail before writing if the contract rejects it
     ws_path.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
-    return lineage.validate_stage(root, "c1", iter_num)
+    return lineage.validate_stage(root, "c1", iter_num, domain=domain)
 
 
 def main(argv: Optional[list[str]] = None) -> int:
@@ -139,20 +140,24 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--res", type=int, default=8)
     ap.add_argument("--bbox", type=_parse_bbox, default=SEATTLE_BBOX)
     ap.add_argument("--aggregation", choices=("h3_hex", "region_total"), default="h3_hex")
+    ap.add_argument("--domain", default=DEFAULT_DOMAIN, help="cartridge slug (default elder_care_raas)")
     args = ap.parse_args(argv)
     iter_num = args.iter_num.removeprefix("iter_")
     if not (iter_num.isdigit() and len(iter_num) == 3):
         ap.error("--iter must be a 3-digit number like 009")
     try:
+        paths.check_slug(args.domain)
         r = ingest(args.root, iter_num, mode=args.mode, model=args.model, seed=args.seed, res=args.res,
-                   bbox=args.bbox, aggregation=args.aggregation, weights=args.weights)
-    except (IngestRefused, WeightsUnavailableError, MissingDependencyError, NotImplementedError) as e:
+                   bbox=args.bbox, aggregation=args.aggregation, weights=args.weights, domain=args.domain)
+    except (IngestRefused, WeightsUnavailableError, MissingDependencyError, NotImplementedError,
+            paths.DomainError) as e:
         print(f"[FAIL] {e}", file=sys.stderr)
         return 1
+    ws_rel = paths.canonical_artifact_path(iter_num, lineage.STAGES["c1"][0], args.domain)
     if r.passed:
-        print(f"[PASS] C1 (raw) with spatial layer: runs/iter_{iter_num}/01_world_state.json")
+        print(f"[PASS] C1 (raw) with spatial layer: {ws_rel}")
         return 0
-    print(f"[FAIL] C1 runs/iter_{iter_num}/01_world_state.json")
+    print(f"[FAIL] C1 {ws_rel}")
     for e in r.errors:
         print(f"  - {e}")
     return 1

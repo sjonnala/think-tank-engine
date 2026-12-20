@@ -1,7 +1,7 @@
 """Deterministic H3 grid builder for the optional spatial layer.
 
 Builds every H3 cell whose centre falls inside a lat/lon bounding box (default: the
-City of Seattle, resolution 8), writes runs/iter_XXX/01_spatial_state.geoparquet
+City of Seattle, resolution 8), writes domains/<slug>/runs/iter_XXX/01_spatial_state.geoparquet
 under the given repository root, and returns a SpatialLayerSpec with its SHA-256.
 
 The cell set is fully determined by the bbox and resolution. The seed only drives the
@@ -10,7 +10,7 @@ from np.random.default_rng(seed) over the sorted cell list, so the same argument
 the same rows every time.
 
 Usage:
-    python pipelines/geo/h3_grid_builder.py --root /tmp/scratch --iter 009 [--res 8] [--seed 7]
+    python engine/geo/h3_grid_builder.py --root /tmp/scratch --iter 009 [--domain elder_care_raas] [--res 8] [--seed 7]
 """
 from __future__ import annotations
 
@@ -28,10 +28,11 @@ import pyarrow.parquet as pq
 from shapely.geometry import Polygon
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT / "contracts") not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT / "contracts"))
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
-from c1_world_state import SpatialLayerSpec  # noqa: E402
+from engine.contracts.c1_world_state import SpatialLayerSpec  # noqa: E402
+from engine.gates.paths import DEFAULT_DOMAIN, canonical_artifact_path  # noqa: E402
 
 LAYER_NAME = "01_spatial_state.geoparquet"
 H3_COLUMN_TEMPLATE = "h3_res{res}"
@@ -120,13 +121,14 @@ def write_layer(
     iter_num: str,
     res: int,
     source_id: str,
+    domain: str = DEFAULT_DOMAIN,
 ) -> SpatialLayerSpec:
-    """Write `gdf` to runs/iter_XXX/01_spatial_state.geoparquet under `root` and describe it."""
+    """Write `gdf` to domains/<domain>/runs/iter_XXX/01_spatial_state.geoparquet under `root` and describe it."""
     index_col = h3_column(res)
     if index_col not in gdf.columns:
         raise ValueError(f"GeoDataFrame has no '{index_col}' column")
     gdf = gdf.sort_values(index_col, kind="stable").reset_index(drop=True)
-    rel = f"runs/iter_{iter_num}/{LAYER_NAME}"
+    rel = canonical_artifact_path(iter_num, LAYER_NAME, domain)
     path = Path(root) / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     gdf.to_parquet(path, index=False)
@@ -151,9 +153,10 @@ def build_spatial_layer(
     res: int = 8,
     seed: int = DEFAULT_SEED,
     source_id: str = "h3_grid",
+    domain: str = DEFAULT_DOMAIN,
 ) -> SpatialLayerSpec:
     """Grid only (no vision columns): build, write and describe."""
-    return write_layer(build_grid_frame(bbox, res, seed), root, iter_num, res, source_id)
+    return write_layer(build_grid_frame(bbox, res, seed), root, iter_num, res, source_id, domain)
 
 
 def _parse_bbox(text: str) -> tuple[float, float, float, float]:
@@ -171,11 +174,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--res", type=int, default=8)
     ap.add_argument("--seed", type=int, default=DEFAULT_SEED)
     ap.add_argument("--source-id", default="h3_grid")
+    ap.add_argument("--domain", default=DEFAULT_DOMAIN, help="cartridge slug (default elder_care_raas)")
     args = ap.parse_args(argv)
     iter_num = args.iter_num.removeprefix("iter_")
     if not (iter_num.isdigit() and len(iter_num) == 3):
         ap.error("--iter must be a 3-digit number like 009")
-    spec = build_spatial_layer(args.root, iter_num, args.bbox, args.res, args.seed, args.source_id)
+    spec = build_spatial_layer(args.root, iter_num, args.bbox, args.res, args.seed, args.source_id, args.domain)
     print(spec.model_dump_json(indent=2))
     return 0
 

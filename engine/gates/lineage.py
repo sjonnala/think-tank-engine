@@ -6,7 +6,10 @@ artifact agrees with the artifacts it was built from:
     C1 (audited) -> C2 -> C3 -> C4 -> C2 of the next iteration
 
 Every function takes the repository root explicitly so tests can run against a
-temporary directory. Each check returns a list of error strings (empty = pass).
+temporary directory, plus a `domain` keyword (default "elder_care_raas") naming the cartridge
+whose iterations live under domains/<domain>/runs/. Each check returns a list of error strings
+(empty = pass). Legacy artifact paths recorded in world states (`runs/iter_NNN/...`) are resolved
+to the cartridge in memory by engine/gates/paths.py; no artifact is ever rewritten.
 """
 from __future__ import annotations
 
@@ -20,10 +23,18 @@ from typing import Any, Callable, Optional
 import yaml
 from pydantic import BaseModel, ValidationError
 
-from c1_world_state import WorldStateContract
-from c2_mechanism_spec import MechanismSpecContract
-from c3_sim_results import SimResultsContract
-from c4_redteam_audit import RedTeamAuditContract
+from engine.contracts.c1_world_state import WorldStateContract
+from engine.contracts.c2_mechanism_spec import MechanismSpecContract
+from engine.contracts.c3_sim_results import SimResultsContract
+from engine.contracts.c4_redteam_audit import RedTeamAuditContract
+from engine.gates import paths
+from engine.gates.claim_gates import (  # noqa: F401  (re-exported for historical imports)
+    CLAIM_ID_RE,
+    CLAIM_RESULT_RE,
+    UNVERIFIED_CLAUSE_RE,
+    check_claim_gates,
+)
+from engine.gates.paths import DEFAULT_DOMAIN
 
 STAGES: dict[str, tuple[str, type[BaseModel]]] = {
     "c1": ("01_world_state.json", WorldStateContract),
@@ -35,12 +46,6 @@ DATASET_NAME = "01_dataset.parquet"
 SPATIAL_LAYER_NAME = "01_spatial_state.geoparquet"
 MANIFEST_NAME = "MANIFEST.sha256"
 ITER_RE = re.compile(r"^iter_(\d{3})$")
-CLAIM_ID_RE = re.compile(r"\[(CLAIM-\d+)\b[^\]]*\]")
-CLAIM_RESULT_RE = re.compile(r"^\[(CLAIM-\d+)\b[^\]]*\]\s+(PASS|FAIL):(.*)$")
-UNVERIFIED_CLAUSE_RE = re.compile(
-    r"(?:\b(?:for|in)\s+0/[1-9]\d*\b|\b(?:unverified|not\s+(?:verified|checked|enforced|exercised|evaluated)|clause\s+omitted|skipped|omitted)\b)",
-    re.I,
-)
 
 
 # --------------------------------------------------------------------------- helpers
@@ -52,17 +57,25 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def iter_dir(root: Path, iter_num: str) -> Path:
-    return root / "runs" / f"iter_{iter_num}"
+def iter_dir(root: Path, iter_num: str, domain: str = DEFAULT_DOMAIN) -> Path:
+    return paths.runs_dir(root, domain) / f"iter_{iter_num}"
 
 
-def audit_note_path(root: Path, iter_num: str) -> Path:
-    return root / "runs" / f"iter_{iter_num}_AUDIT_NOTE.md"
+def rel(root: Path, path: Path) -> str:
+    """Repo-relative POSIX path for messages."""
+    try:
+        return Path(path).relative_to(root).as_posix()
+    except ValueError:
+        return str(path)
 
 
-def load_audit_note(root: Path, iter_num: str) -> dict[str, Any]:
-    """Read optional YAML frontmatter from runs/iter_XXX_AUDIT_NOTE.md."""
-    path = audit_note_path(root, iter_num)
+def audit_note_path(root: Path, iter_num: str, domain: str = DEFAULT_DOMAIN) -> Path:
+    return paths.runs_dir(root, domain) / f"iter_{iter_num}_AUDIT_NOTE.md"
+
+
+def load_audit_note(root: Path, iter_num: str, domain: str = DEFAULT_DOMAIN) -> dict[str, Any]:
+    """Read optional YAML frontmatter from domains/<domain>/runs/iter_XXX_AUDIT_NOTE.md."""
+    path = audit_note_path(root, iter_num, domain)
     if not path.is_file():
         return {}
     text = path.read_text(encoding="utf-8")
@@ -81,7 +94,7 @@ def load_audit_note(root: Path, iter_num: str) -> dict[str, Any]:
     if isinstance(acked, str):
         acked = [acked]
     return {
-        "path": str(path.relative_to(root)),
+        "path": rel(root, path),
         "status": str(meta["status"]) if meta.get("status") else None,
         "acknowledged_claims": [str(c) for c in acked],
     }
@@ -92,8 +105,8 @@ def prev_iter_num(iter_num: str) -> Optional[str]:
     return f"{n - 1:03d}" if n > 1 else None
 
 
-def list_iterations(root: Path) -> list[str]:
-    runs = root / "runs"
+def list_iterations(root: Path, domain: str = DEFAULT_DOMAIN) -> list[str]:
+    runs = paths.runs_dir(root, domain)
     if not runs.exists():
         return []
     return sorted(m.group(1) for p in runs.iterdir() if p.is_dir() and (m := ITER_RE.match(p.name)))
@@ -104,18 +117,20 @@ def load_raw(path: Path) -> Any:
     return yaml.safe_load(text) if path.suffix in (".yaml", ".yml") else json.loads(text)
 
 
-def load_stage(root: Path, stage: str, iter_num: str) -> BaseModel:
+def load_stage(root: Path, stage: str, iter_num: str, domain: str = DEFAULT_DOMAIN) -> BaseModel:
     """Load and schema-validate one stage artifact. Raises FileNotFoundError / ValidationError."""
     filename, model_cls = STAGES[stage]
-    path = iter_dir(root, iter_num) / filename
+    path = iter_dir(root, iter_num, domain) / filename
     if not path.exists():
-        raise FileNotFoundError(f"Missing artifact: {path.relative_to(root)}")
+        raise FileNotFoundError(f"Missing artifact: {rel(root, path)}")
     return model_cls.model_validate(load_raw(path))
 
 
-def _try_load(root: Path, stage: str, iter_num: str, errors: list[str], why: str) -> Optional[BaseModel]:
+def _try_load(
+    root: Path, stage: str, iter_num: str, errors: list[str], why: str, domain: str = DEFAULT_DOMAIN
+) -> Optional[BaseModel]:
     try:
-        return load_stage(root, stage, iter_num)
+        return load_stage(root, stage, iter_num, domain)
     except FileNotFoundError as e:
         errors.append(f"{why}: {e}")
     except ValidationError as e:
@@ -124,36 +139,44 @@ def _try_load(root: Path, stage: str, iter_num: str, errors: list[str], why: str
 
 
 # --------------------------------------------------------------------------- per-stage lineage
-def check_c1(root: Path, iter_num: str, obj: WorldStateContract, require_audited: bool) -> list[str]:
+def check_c1(
+    root: Path, iter_num: str, obj: WorldStateContract, require_audited: bool, domain: str = DEFAULT_DOMAIN
+) -> list[str]:
     errors: list[str] = []
     if require_audited and obj.epistemic_status != "audited":
         errors.append(
             f"epistemic_status is '{obj.epistemic_status}', expected 'audited' (run the epistemic-auditor gate first)"
         )
-    expected = f"runs/iter_{iter_num}/{DATASET_NAME}"
-    if obj.dataset_path != expected:
-        errors.append(f"dataset_path '{obj.dataset_path}' must point into its own iteration ('{expected}')")
-    dataset = root / obj.dataset_path
-    if not dataset.exists():
-        errors.append(f"Missing dataset: {obj.dataset_path}")
-    else:
-        actual = sha256_file(dataset)
-        if actual != obj.checksum_sha256.lower():
-            errors.append(f"Checksum mismatch: expected {obj.checksum_sha256}, got {actual}")
+    resolved, path_errors = paths.resolve_recorded_path(
+        root, obj.dataset_path, iter_num=iter_num, expected_name=DATASET_NAME, domain=domain
+    )
+    errors += [f"dataset_path {e}" for e in path_errors]
+    if resolved is not None:
+        if not resolved.path.exists():
+            errors.append(f"Missing dataset: {obj.dataset_path}")
+        else:
+            actual = sha256_file(resolved.path)
+            if actual != obj.checksum_sha256.lower():
+                errors.append(f"Checksum mismatch: expected {obj.checksum_sha256}, got {actual}")
     if obj.spatial_layer is not None:
-        errors += check_spatial_layer(root, iter_num, obj)
+        errors += check_spatial_layer(root, iter_num, obj, domain)
     return errors
 
 
-def check_spatial_layer(root: Path, iter_num: str, obj: WorldStateContract) -> list[str]:
+def check_spatial_layer(
+    root: Path, iter_num: str, obj: WorldStateContract, domain: str = DEFAULT_DOMAIN
+) -> list[str]:
     """Optional H3 GeoParquet layer: own-iteration path, file present, SHA-256 match, columns and row count."""
     layer = obj.spatial_layer
     assert layer is not None
     errors: list[str] = []
-    expected = f"runs/iter_{iter_num}/{SPATIAL_LAYER_NAME}"
-    if layer.geoparquet_path != expected:
-        errors.append(f"spatial_layer.geoparquet_path '{layer.geoparquet_path}' must point into its own iteration ('{expected}')")
-    path = root / layer.geoparquet_path
+    resolved, path_errors = paths.resolve_recorded_path(
+        root, layer.geoparquet_path, iter_num=iter_num, expected_name=SPATIAL_LAYER_NAME, domain=domain
+    )
+    errors += [f"spatial_layer.geoparquet_path {e}" for e in path_errors]
+    if resolved is None:
+        return errors
+    path = resolved.path
     if not path.exists():
         errors.append(f"Missing spatial layer: {layer.geoparquet_path}")
         return errors
@@ -178,14 +201,14 @@ def check_spatial_layer(root: Path, iter_num: str, obj: WorldStateContract) -> l
     return errors
 
 
-def check_c2(root: Path, iter_num: str, obj: MechanismSpecContract) -> list[str]:
+def check_c2(root: Path, iter_num: str, obj: MechanismSpecContract, domain: str = DEFAULT_DOMAIN) -> list[str]:
     errors: list[str] = []
-    ws = _try_load(root, "c1", iter_num, errors, "C2 requires an audited world state")
+    ws = _try_load(root, "c1", iter_num, errors, "C2 requires an audited world state", domain)
     if isinstance(ws, WorldStateContract):
         if ws.epistemic_status != "audited":
             errors.append("C2 written against a world state that is not 'audited' (Gate 1.5 has not passed).")
         if obj.world_state_sha256:
-            actual = sha256_file(iter_dir(root, iter_num) / STAGES["c1"][0])
+            actual = sha256_file(iter_dir(root, iter_num, domain) / STAGES["c1"][0])
             if actual != obj.world_state_sha256.lower():
                 errors.append(
                     "world_state_sha256 does not match 01_world_state.json: the world state changed after the spec "
@@ -205,7 +228,9 @@ def check_c2(root: Path, iter_num: str, obj: MechanismSpecContract) -> list[str]
 
     prev = prev_iter_num(iter_num)
     if prev is not None:
-        audit = _try_load(root, "c4", prev, errors, f"C2 for iter_{iter_num} must integrate the iter_{prev} red-team audit")
+        audit = _try_load(
+            root, "c4", prev, errors, f"C2 for iter_{iter_num} must integrate the iter_{prev} red-team audit", domain
+        )
         if isinstance(audit, RedTeamAuditContract):
             integrated = {s.parameter for s in obj.shock_integration}
             missing = [s.parameter for s in audit.next_iter_shocks if s.parameter not in integrated]
@@ -217,59 +242,19 @@ def check_c2(root: Path, iter_num: str, obj: MechanismSpecContract) -> list[str]
     return errors
 
 
-def check_claim_gates(
-    spec: MechanismSpecContract,
-    obj: SimResultsContract,
-    *,
-    acknowledged_claims: set[str] | None = None,
-) -> list[str]:
-    """Fail if any Release blocker claim fails/is missing, or any PASS claim admits an unverified/0-of-N clause."""
-    errors: list[str] = []
-    acked = acknowledged_claims or set()
-
-    release_blockers: list[str] = []
-    for inv in spec.invariants_to_assert:
-        if "release blocker" in inv.lower():
-            m = CLAIM_ID_RE.search(inv)
-            if m and m.group(1) not in release_blockers:
-                release_blockers.append(m.group(1))
-
-    claim_results: dict[str, tuple[str, str]] = {}
-    for anom in obj.anomalies:
-        m = CLAIM_RESULT_RE.match(anom)
-        if not m:
-            continue
-        cid, verdict, rest = m.groups()
-        if cid not in claim_results or claim_results[cid][0] == "PASS":
-            claim_results[cid] = (verdict, rest)
-        if verdict == "PASS" and cid not in acked and UNVERIFIED_CLAUSE_RE.search(rest):
-            errors.append(
-                f"{cid}: reported PASS with an unverified or 0/N clause ({rest.strip()[:160]})."
-            )
-
-    for cid in release_blockers:
-        if cid in acked:
-            continue
-        if cid not in claim_results:
-            errors.append(f"{cid}: marked 'Release blocker' in spec but has no PASS/FAIL entry in anomalies.")
-        elif claim_results[cid][0] != "PASS":
-            errors.append(f"{cid}: marked 'Release blocker' in spec and failed ({claim_results[cid][0]}).")
-
-    return errors
-
-
 def check_c3(
     root: Path,
     iter_num: str,
     obj: SimResultsContract,
     *,
     allow_audit_override: bool = True,
+    domain: str = DEFAULT_DOMAIN,
 ) -> list[str]:
     errors: list[str] = []
-    spec = _try_load(root, "c2", iter_num, errors, "C3 requires a valid mechanism spec")
+    spec = _try_load(root, "c2", iter_num, errors, "C3 requires a valid mechanism spec", domain)
     if isinstance(spec, MechanismSpecContract):
         if obj.spec_sha256:
-            actual = sha256_file(iter_dir(root, iter_num) / STAGES["c2"][0])
+            actual = sha256_file(iter_dir(root, iter_num, domain) / STAGES["c2"][0])
             if actual != obj.spec_sha256.lower():
                 errors.append("spec_sha256 does not match 02_mechanism_spec.yaml: results are from a different spec.")
         seeds = set(spec.sweep_grid.seeds)
@@ -289,13 +274,20 @@ def check_c3(
                 if stray_levers:
                     errors.append(f"{pol.policy_id}: levers {stray_levers} are not in spec.lever_grid.")
         acked = (
-            set(load_audit_note(root, iter_num).get("acknowledged_claims", []))
-            if allow_audit_override and is_sealed(root, iter_num)
+            set(load_audit_note(root, iter_num, domain).get("acknowledged_claims", []))
+            if allow_audit_override and is_sealed(root, iter_num, domain)
             else set()
         )
-        errors.extend(check_claim_gates(spec, obj, acknowledged_claims=acked))
+        errors.extend(
+            check_claim_gates(
+                spec,
+                obj,
+                acknowledged_claims=acked,
+                extra_release_blockers=_declared_blockers(root, iter_num, domain, errors),
+            )
+        )
 
-    ws = _try_load(root, "c1", iter_num, errors, "C3 requires the iteration's world state")
+    ws = _try_load(root, "c1", iter_num, errors, "C3 requires the iteration's world state", domain)
     if isinstance(ws, WorldStateContract):
         for pol in obj.pareto_frontier:
             for lever, value in pol.levers.items():
@@ -310,9 +302,9 @@ def check_c3(
     return errors
 
 
-def check_c4(root: Path, iter_num: str, obj: RedTeamAuditContract) -> list[str]:
+def check_c4(root: Path, iter_num: str, obj: RedTeamAuditContract, domain: str = DEFAULT_DOMAIN) -> list[str]:
     errors: list[str] = []
-    results = _try_load(root, "c3", iter_num, errors, "C4 requires simulation results")
+    results = _try_load(root, "c3", iter_num, errors, "C4 requires simulation results", domain)
     if isinstance(results, SimResultsContract):
         ids = {p.policy_id for p in results.pareto_frontier}
         if obj.target_policy_id not in ids:
@@ -323,6 +315,19 @@ def check_c4(root: Path, iter_num: str, obj: RedTeamAuditContract) -> list[str]:
 
 
 LINEAGE: dict[str, Callable[..., list[str]]] = {"c2": check_c2, "c3": check_c3, "c4": check_c4}
+
+
+def _declared_blockers(root: Path, iter_num: str, domain: str, errors: list[str]) -> list[str]:
+    """Claim keys a cartridge's release_blockers.yaml enforces for this iteration (none before enforce_from_iter).
+
+    A malformed file is a gate failure (appended to `errors`), never a silent drop of blockers."""
+    from engine.gates.release_blockers import enforced_claims_for_iteration  # local: avoids import cycles
+
+    try:
+        return enforced_claims_for_iteration(paths.domain_root(root, domain), iter_num)
+    except (ValueError, ValidationError, yaml.YAMLError) as e:
+        errors.append(f"release_blockers.yaml for domain '{domain}' is invalid: {e}")
+        return []
 
 
 # --------------------------------------------------------------------------- full stage validation
@@ -344,11 +349,12 @@ def validate_stage(
     iter_num: str,
     require_audited: bool = False,
     allow_audit_override: bool = True,
+    domain: str = DEFAULT_DOMAIN,
 ) -> StageResult:
     filename, model_cls = STAGES[stage]
-    path = iter_dir(root, iter_num) / filename
+    path = iter_dir(root, iter_num, domain) / filename
     if not path.exists():
-        return StageResult(stage, iter_num, False, [f"Missing artifact: runs/iter_{iter_num}/{filename}"])
+        return StageResult(stage, iter_num, False, [f"Missing artifact: {rel(root, path)}"])
     try:
         obj = model_cls.model_validate(load_raw(path))
     except (ValidationError, ValueError, yaml.YAMLError) as e:
@@ -357,11 +363,11 @@ def validate_stage(
     if obj.run_id != f"iter_{iter_num}":
         errors.append(f"run_id mismatch: expected 'iter_{iter_num}', got '{obj.run_id}'")
     if stage == "c1":
-        errors += check_c1(root, iter_num, obj, require_audited)
+        errors += check_c1(root, iter_num, obj, require_audited, domain)
     elif stage == "c3":
-        errors += check_c3(root, iter_num, obj, allow_audit_override=allow_audit_override)
+        errors += check_c3(root, iter_num, obj, allow_audit_override=allow_audit_override, domain=domain)
     else:
-        errors += LINEAGE[stage](root, iter_num, obj)
+        errors += LINEAGE[stage](root, iter_num, obj, domain)
     return StageResult(stage, iter_num, True, errors)
 
 
@@ -374,14 +380,14 @@ def manifest_entries(d: Path) -> dict[str, str]:
     }
 
 
-def is_sealed(root: Path, iter_num: str) -> bool:
-    return (iter_dir(root, iter_num) / MANIFEST_NAME).exists()
+def is_sealed(root: Path, iter_num: str, domain: str = DEFAULT_DOMAIN) -> bool:
+    return (iter_dir(root, iter_num, domain) / MANIFEST_NAME).exists()
 
 
-def seal(root: Path, iter_num: str) -> list[str]:
+def seal(root: Path, iter_num: str, domain: str = DEFAULT_DOMAIN) -> list[str]:
     """Write MANIFEST.sha256 once all four stages pass. Returns errors (empty = sealed)."""
-    d = iter_dir(root, iter_num)
-    if is_sealed(root, iter_num):
+    d = iter_dir(root, iter_num, domain)
+    if is_sealed(root, iter_num, domain):
         return [f"iter_{iter_num} is already sealed."]
     errors: list[str] = []
     for stage in STAGES:
@@ -391,6 +397,7 @@ def seal(root: Path, iter_num: str) -> list[str]:
             iter_num,
             require_audited=(stage == "c1"),
             allow_audit_override=False,
+            domain=domain,
         )
         errors += [f"{stage.upper()}: {e}" for e in r.errors]
     if errors:
@@ -400,8 +407,10 @@ def seal(root: Path, iter_num: str) -> list[str]:
     return []
 
 
-def verify_seal(root: Path, iter_num: str, *, allow_audit_override: bool = True) -> list[str]:
-    d = iter_dir(root, iter_num)
+def verify_seal(
+    root: Path, iter_num: str, *, allow_audit_override: bool = True, domain: str = DEFAULT_DOMAIN
+) -> list[str]:
+    d = iter_dir(root, iter_num, domain)
     mf = d / MANIFEST_NAME
     if not mf.exists():
         return [f"iter_{iter_num} is not sealed (no {MANIFEST_NAME})."]
@@ -421,18 +430,25 @@ def verify_seal(root: Path, iter_num: str, *, allow_audit_override: bool = True)
             errors.append(f"{name} was modified after sealing.")
     if (d / STAGES["c2"][0]).exists() and (d / STAGES["c3"][0]).exists():
         try:
-            spec = load_stage(root, "c2", iter_num)
-            res = load_stage(root, "c3", iter_num)
+            spec = load_stage(root, "c2", iter_num, domain)
+            res = load_stage(root, "c3", iter_num, domain)
         except (FileNotFoundError, ValidationError, ValueError, yaml.YAMLError) as e:
             errors.append(f"Claim-gate check failed to load c2/c3: {e}")
         else:
             assert isinstance(spec, MechanismSpecContract) and isinstance(res, SimResultsContract)
             acked = (
-                set(load_audit_note(root, iter_num).get("acknowledged_claims", []))
+                set(load_audit_note(root, iter_num, domain).get("acknowledged_claims", []))
                 if allow_audit_override
                 else set()
             )
-            errors.extend(check_claim_gates(spec, res, acknowledged_claims=acked))
+            errors.extend(
+                check_claim_gates(
+                    spec,
+                    res,
+                    acknowledged_claims=acked,
+                    extra_release_blockers=_declared_blockers(root, iter_num, domain, errors),
+                )
+            )
     return errors
 
 
@@ -449,9 +465,9 @@ NEXT_ACTION = {
 }
 
 
-def iteration_status(root: Path, iter_num: str) -> dict[str, Any]:
-    results = {s: validate_stage(root, s, iter_num, require_audited=(s == "c1")) for s in STAGES}
-    sealed = is_sealed(root, iter_num)
+def iteration_status(root: Path, iter_num: str, domain: str = DEFAULT_DOMAIN) -> dict[str, Any]:
+    results = {s: validate_stage(root, s, iter_num, require_audited=(s == "c1"), domain=domain) for s in STAGES}
+    sealed = is_sealed(root, iter_num, domain)
     c1 = results["c1"]
     if not c1.present:
         nxt = NEXT_ACTION["c1_missing"]
@@ -468,8 +484,8 @@ def iteration_status(root: Path, iter_num: str) -> dict[str, Any]:
         nxt = NEXT_ACTION["seal"].format(n=iter_num)
     else:
         nxt = NEXT_ACTION["done"]
-    note = load_audit_note(root, iter_num)
-    seal_errors = verify_seal(root, iter_num) if sealed else []
+    note = load_audit_note(root, iter_num, domain)
+    seal_errors = verify_seal(root, iter_num, domain=domain) if sealed else []
     if sealed and not seal_errors:
         status_label = note.get("status") or "sealed"
     elif sealed and seal_errors:
@@ -482,7 +498,7 @@ def iteration_status(root: Path, iter_num: str) -> dict[str, Any]:
         "audit_note": note.get("path"),
         "acknowledged_claims": note.get("acknowledged_claims", []),
         "stages": {s: {"present": r.present, "passed": r.passed, "errors": r.errors} for s, r in results.items()},
-        "dataset_present": (iter_dir(root, iter_num) / DATASET_NAME).exists(),
+        "dataset_present": (iter_dir(root, iter_num, domain) / DATASET_NAME).exists(),
         "sealed": sealed,
         "seal_intact": sealed and not seal_errors,
         "seal_errors": seal_errors,

@@ -13,6 +13,20 @@ HARD_INVARIANT_BARRED_SOURCE_TYPES = (
 # An audited world state may not rely on a detector below this holdout precision.
 MIN_AUDITED_CV_PRECISION = 0.70
 
+# Artifact paths recorded inside 01_world_state.json. Canonical form names the domain cartridge
+# (domains/<slug>/runs/iter_NNN/...); the legacy form (runs/iter_NNN/...) is what iter_001-008 recorded
+# before the engine/domains split and is resolved to the cartridge in memory (engine/gates/paths.py),
+# never rewritten. Both are anchored, so absolute paths, '..' segments and malformed slugs fail.
+SLUG_PATTERN = r"^[a-z0-9_]+$"
+DATASET_PATH_PATTERN = (
+    r"^(?:domains/[a-z0-9_]+/runs/iter_\d{3}/01_dataset\.parquet"
+    r"|runs/iter_\d{3}/01_dataset\.parquet)$"
+)
+SPATIAL_LAYER_PATH_PATTERN = (
+    r"^(?:domains/[a-z0-9_]+/runs/iter_\d{3}/01_spatial_state\.geoparquet"
+    r"|runs/iter_\d{3}/01_spatial_state\.geoparquet)$"
+)
+
 
 class SourceMetadata(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -85,7 +99,7 @@ class SpatialLayerSpec(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    geoparquet_path: str = Field(pattern=r"^runs/iter_\d{3}/01_spatial_state\.geoparquet$")
+    geoparquet_path: str = Field(pattern=SPATIAL_LAYER_PATH_PATTERN)
     checksum_sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
     h3_resolution: int = Field(ge=0, le=15)
     h3_index_column: str = Field(min_length=1)
@@ -160,7 +174,7 @@ class WorldStateContract(BaseModel):
     counter_hypotheses: list[str] = Field(min_length=1)
     # Optional audit trail written by the epistemic-auditor (demotions, re-tagging, caveats).
     audit_notes: list[str] = Field(default_factory=list)
-    dataset_path: str = Field(pattern=r"^runs/iter_\d{3}/01_dataset\.parquet$")
+    dataset_path: str = Field(pattern=DATASET_PATH_PATTERN)
     checksum_sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")
     # Optional spatial + computer-vision layer (absent in iter_001-007; additive only).
     spatial_layer: Optional[SpatialLayerSpec] = None
