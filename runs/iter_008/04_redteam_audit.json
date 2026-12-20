@@ -1,0 +1,163 @@
+{
+  "run_id": "iter_008",
+  "target_policy_id": "V0_tau0.0128162_F30_I1_cf6_sc1_k1_L0_cap2_sb0_rm0_rg1",
+  "vulnerabilities": [
+    {
+      "type": "cliff_edge",
+      "severity": "critical",
+      "actor": "Planner (Stackelberg leader) and the seed-calibration filter",
+      "mechanism": "The decision exists only on the calibrated seed subset. Recomputed on all 64 seeds ([LEADER all seeds]) Feas is empty at every theta and the decision is NO FEASIBLE POLICY: K4 flips for both frontier members and K8 flips for x_rec. On S_B, x_rec passes K4 with 40/49 seeds (share 0.8163 vs 0.80 floor), a one-seed margin; cf7_rg1 has 41/49. K4 is non-monotone in c_f (cf5 fails -0.024, cf6 and cf7 pass, cf8 fails -0.024; K4 is unaffected by rg), so which c_f is 'feasible' is decided by seed noise, not by the lever.",
+      "evidence": "[LEADER all seeds] CALIBRATION-SENSITIVE: Feas empty at 0.85/0.875/0.90/0.925; gate changes at 0.90 include 'F30_I1_cf6_sc1_k1_rg1 K4', 'F30_I1_cf6_sc1_k1_rg1 K8', 'F30_I1_cf7_sc1_k1_rg1 K4'. Frontier metrics K4_seed_share_O1_alive 0.8163 (n_seeds 49), K4_median_O1_ratio 0.9152; [INFEASIBILITY BOUNDARY] (iii) K4 single-gate blockers cf4/cf5/cf8_rg1.",
+      "proposed_countermeasure": "Require Feas membership on both S_B and all 64 seeds, report K4 as a seed count with a bootstrap CI, and require a margin of at least 2 seeds (or a CI lower bound >= 0.80). Enlarge S_B for the frontier members only (targeted re-runs) before any release."
+    },
+    {
+      "type": "coalition_defection",
+      "severity": "critical",
+      "actor": "State Medicaid payer (modelled as exogenous) with the care fund as the backfiller",
+      "mechanism": "With rg = 1 the fund pays gp_t = min(r_ref_t - r_mcd_t, 0.30*rbu_t) per agency Medicaid hour whenever the payer cuts the base rate or suspends the index, so a cut has no access cost: x_rec in SC_IDX_SUSPEND_CUT reproduces its SC_CENTRAL outcome (access 0.9607, access_sd0 0.8658, agency cash profit 71,320 vs 71,302 USD/month, O2_pub 316.9 vs 316.7 on the same 10 calibrated seeds), while the payer's base Medicaid outlay falls 4.2% (medbase 35.30M -> 33.81M). The visible political price of a cut (lost access) disappears and the estate earmark becomes a transfer to the state budget. Red-team in-memory probes (cf6_rg1 vs rg0 twin, calibrated seeds of 101..116, nothing written): 20% cut + suspension keeps access 0.9599 at RG 10.04 USD/hh-month; suspension at t=36 keeps access identical (0.9607) at RG 8.35 (+23%), while the rg0 twin falls 0.860 -> 0.820. CH15 is reported, not tested, because the payer cannot respond.",
+      "evidence": "[RATE GAP F30_I1_cf6_sc1_k1_rg1]: SC_IDX_SUSPEND_CUT access 0.9607|0.9748 vs twin 0.8600|0.9627, RG 6.795, TR 0.333; spec D.5 CH15 'payer is exogenous ... falsifier cannot be run'; CLAIM-48 PASS 7/7.",
+      "proposed_countermeasure": "Make the payer a follower that chooses cut depth and suspension timing given the backfill (iter_009 shock below). Add a maintenance-of-effort rule: gap paid only up to a share of the payer's own saving (e.g. TR <= 0.5), only for a capped number of months, and suspended if the payer cuts again while the gap is active."
+    },
+    {
+      "type": "cliff_edge",
+      "severity": "high",
+      "actor": "Formal Modeler's release-blocker scope (CLAIM-12) and the seal gate",
+      "mechanism": "CLAIM-12 fails at claim level (members passing 21/23) only because two members that no decision uses, F30_I1_cf2_sc1_k1 and F30_I0_cf2_sc1_k1 (both also fail K1, K1s, K4 and K8), have one violation each on seed 106 (J_ref diffs -0.0008 and -0.0060, exact float64, no tolerance). x_rec passes G12 with min margin +0.0034 on every (p_u, p_r) pair. Because CLAIM-12 is a Release blocker over every member, validate-c3 fails and iter_008 cannot be sealed even though Feas(0.90) is non-empty: the seal is decided by dominated members' single-seed noise. The claim-level count is also price-sensitive (0 to 11 violations across the (p_u, p_r) grid).",
+      "evidence": "make validate-c3 ITER=008: '[FAIL] CLAIM-12: marked Release blocker in spec and failed'; [CLAIM-12 no perverse mortality] FAIL 21/23; [PERVERSE-MORTALITY] (106, F30_I1_cf2_sc1_k1) -0.000826 and (106, F30_I0_cf2_sc1_k1) -0.006047; [DETAIL CLAIM-12] F30_I1_cf6_sc1_k1_rg1 G12 PASS 0/10, min 0.0034.",
+      "proposed_countermeasure": "Owner decision, not a silent relaxation: either drop the dominated, gate-failing cf2 members from the iter_009 policy set (a policy-set change) or keep the all-member scope and accept that the round stays unsealed. Do not add a tolerance to the clause. Report each violation's size against the J seed spread (0.02)."
+    },
+    {
+      "type": "tail_shock",
+      "severity": "high",
+      "actor": "Care fund (estate earmark) facing the rate-gap contingent liability",
+      "mechanism": "tau* is bisected in SC_CENTRAL where gp_t = 0, so tau*(x^g) = tau*(x) and the gap liability is unfunded. In every activating scenario x_rec's p25 FA falls below the K3 floor of 1.0: 0.792 in SC_IDX_SUSPEND_CUT (twin 1.106), 0.739 in SC_MCD_CUT, 0.664 in SC_MCD_CUT20. K3 is checked only in SC_CENTRAL, so no gate sees it. Probes: 0.81-0.84 p25 FA under a 20-30% cut. Even SC_CENTRAL p10 FA is 0.989 and, on the calibrated seed subset of SC_IDX_SUSPEND_CUT, central p25 FA is 0.891.",
+      "evidence": "[RATE GAP F30_I1_cf6_sc1_k1_rg1] p25 FA 0.739 (SC_MCD_CUT), 0.664 (SC_MCD_CUT20), 0.891 (SC_IDX_SUSPEND), 0.792 (SC_IDX_SUSPEND_CUT); spec D.5 'tau sizing ... gap's fund cost is checked after'; [TAU BISECTION F30_I1_cf6_sc1_k1] p10 0.989.",
+      "proposed_countermeasure": "Add a K3s gate (p25 FA >= 1.0 in each activating scenario) or size tau on a scenario-weighted FA, and hold a contingency reserve equal to the expected gap outlay."
+    },
+    {
+      "type": "tail_shock",
+      "severity": "high",
+      "actor": "State Medicaid payer (deep cut)",
+      "mechanism": "The gap's own cap GC_t = 0.30*rbu_t leaves little room above the modeled 10% cut plus index premium. Probe of x_rec with a 30% base cut plus suspension (calibrated seeds of 101..116): the gap is at its cap in 100% of active months, access 0.917 (K1s margin 0.017), access_sd0 0.769 (K8c margin 0.019), RG 12.96 USD/hh-month, p25 FA 0.813; the rg0 twin collapses to access 0.751, sd0 0.240. A cut somewhat deeper than 30% pushes x_rec through K1s and K8c: a cliff just beyond the tested range.",
+      "evidence": "Red-team in-memory probe (SC_IDX_SUSPEND_CUT with mcd_cut_mult 0.7; the run's own 'hard constants' check flags the non-standard multiplier, as expected); spec A139 cap rationale 'slack for the modeled cuts of 10-20%'.",
+      "proposed_countermeasure": "Test cut multipliers 0.7 and 0.6 with suspension; report the cut depth at which K1s and K8c fail for each RG1 member."
+    },
+    {
+      "type": "goodhart_exploit",
+      "severity": "medium",
+      "actor": "Home-care agencies (cost reports feeding the shadow index)",
+      "mechanism": "During a suspension the fund pays the gap against r_sh_q = min(core_q + o_rep_med_q, 1.05*r_ref_{t-12}), built on reported (paddable) overhead, but the padding clawback base ex_cum accumulates only ex_t = r_mcd_t - r_true_t, which is 0 while suspended (r_mcd = r_true = r_base). Padding that lifts the gap is therefore never clawed back, and the payer, who no longer pays the index, has no reason to audit it. Today the 1.05 growth cap bounds the effect (probe: forced 30% padding did not raise RG materially), but SC_PAD30 and SC_COLLUSION are not activating scenarios, so the rg x padding interaction is untested; decision(0.90) is NOT robust in SC_PAD30 (rank 3/8) and SC_COLLUSION (5/13).",
+      "evidence": "pipelines/sim/sim_iter_008.py: r_sh_q uses self.o_rep_med_q (index-month block); ag.ex_cum += ex_t*mcd_billed with ex_t = r_mcd - r_true; ACT_SCS excludes SC_PAD30 and SC_COLLUSION; [DECISION ROBUSTNESS].",
+      "proposed_countermeasure": "Base r_sh on audited overhead (o_hr) or add pr_t*gp_t*(padded share) to the clawback base; run SC_PAD30 and SC_COLLUSION jointly with a suspension for RG1 members."
+    },
+    {
+      "type": "goodhart_exploit",
+      "severity": "medium",
+      "actor": "Planner (gate design) and agencies accepting authorized Medicaid requests",
+      "mechanism": "The binding gates measure Medicaid request acceptance (K1 access 0.952, K1s 0.961), not care delivered against need. x_rec lifts access from 0.730 (SQ) to 0.952 while the ADL-weighted unmet-need share moves only 0.8106 -> 0.7788 (-3.9%) and bottom-half catastrophic or forgone care stays 0.821. A policy can clear every access gate while most need stays unmet. The whole J gain over SQ is -0.029 (CI [-0.035, -0.021]), about the size of the J seed spread (p90 - median 0.022).",
+      "evidence": "pareto_frontier metrics: unmet_care_need_adl_weighted_share 0.7788, catastrophic_or_forgone 0.8213, K1_median_access 0.9520; [PARETO] SQ O1 0.8106; [DECISION] paired J diff -0.0292 [-0.0351, -0.0214]; [J SEED VARIANCE] J 0.0220.",
+      "proposed_countermeasure": "Add a need-based floor beside K1 (delivered hours / need-based hours for Medicaid-authorized households) and report hours closed per fund dollar."
+    },
+    {
+      "type": "rent_seeking",
+      "severity": "medium",
+      "actor": "Agencies (inframarginal credit) and the legislature (idle fund balance)",
+      "mechanism": "x_rec pays Credit 23.56 USD/hh-month on all credited hours with no additionality test, while 27.3 of 53.1 USD/hh-month of earmark revenue sits idle in SC_CENTRAL. The idle balance invites legislative diversion, and the credit is consistent with paying for hours that would be delivered anyway (deferred priority 9).",
+      "evidence": "frontier metrics credit_phm 23.565, idle_fund_phm 27.317, rev_phm 53.115; [CREDIT CAP F30_I1_cf6_sc1_k1_rg1] cash minus reward +79.11 USD/month.",
+      "proposed_countermeasure": "Additionality rule (net new agency Medicaid hours vs the t=23 baseline) and a statutory lockbox or ramp-in that keeps the idle balance small."
+    },
+    {
+      "type": "coalition_defection",
+      "severity": "medium",
+      "actor": "RaaS vendor (hold-up)",
+      "mechanism": "The program does better when the vendor survives (H1 median J 0.9645 vs 0.9861 after exit; H2 0.9663 vs 0.9836), so the vendor knows its exit costs the planner and can raise price under threat of exit; no strategic price hike is modeled (deferred priority 10).",
+      "evidence": "[VENDOR SURVIVAL H1] and [VENDOR SURVIVAL H2]; decision(0.90) NOT robust in SC_VENDOR (rank 5/16).",
+      "proposed_countermeasure": "Test a 1.5x price hike at t=36 with exit only if refused; add a reference-price clause."
+    },
+    {
+      "type": "cliff_edge",
+      "severity": "low",
+      "actor": "Agent 3 reporting (frontier rows of RG1 members)",
+      "mechanism": "The frontier rows report K3_P_all_seeds = 1e9 and K3_interior_band = 0 for both RG1 frontier members because p_all and the IN-BAND flag are computed only over the rg = 0 members (Rp7); the twin's real values are all-seed P 1.3545 (cf6) and 1.3006 (cf7), IN-BAND. The gate itself uses the twin's K3 (correct); only the reported fields are misleading.",
+      "evidence": "pipelines/sim/sim_iter_008.py p_all loop 'for y in Rp7' and met['K3_P_all_seeds'] = safe_num(p_all.get(c, math.inf)); [TAU BISECTION F30_I1_cf6_sc1_k1] all-seed P 1.3545.",
+      "proposed_countermeasure": "Fill RG1 rows from base(c) for K3_P_all_seeds and K3_interior_band."
+    }
+  ],
+  "next_iter_shocks": [
+    {
+      "parameter": "feasibility_seed_set_rule",
+      "value": "pass_on_S_B_and_all_64_seeds; K4 as seed count with bootstrap CI, margin >= 2 seeds",
+      "rationale": "Priority 1. On all 64 seeds Feas(0.90) is empty ([LEADER all seeds]); x_rec passes K4 by one seed (40/49 vs 0.80) and K4 is non-monotone in c_f. Agent 2 should encode robust feasibility (and targeted extra seeds for frontier members) so the decision is not a calibration artifact."
+    },
+    {
+      "parameter": "medicaid_payer_cut_depth_endogenous_to_backfill",
+      "proposed_lever": false,
+      "value": "payer follower: at t=36 chooses M_rcut in {1.0, 0.9, 0.8, 0.7} and index suspension onset in {none, 36, 60} to minimize own base outlay + political penalty on lost access; the rate-gap backfill is observable",
+      "onset_step": 36,
+      "rationale": "Priority 2. With rg = 1 a 10% cut plus suspension reproduces SC_CENTRAL access (0.9607) while the payer saves 4.2% of base outlay (TR 0.333); probes: 20% cut keeps access 0.9599 at RG 10.04, onset 36 keeps it at RG 8.35. CH15 is untestable with an exogenous payer; make the payer respond."
+    },
+    {
+      "parameter": "claim12_release_blocker_scope",
+      "value": "owner decision: remove dominated gate-failing cf2 members from R9, or keep the all-member scope and stay unsealed; no tolerance added",
+      "rationale": "Priority 3. iter_008 cannot be sealed only because F30_I1_cf2 and F30_I0_cf2 (infeasible on K1/K1s/K4/K8) have one CLAIM-12 violation each on seed 106 (-0.0008, -0.0060); x_rec passes with margin +0.0034."
+    },
+    {
+      "parameter": "rate_gap_credit_contingent_liability_sizing",
+      "proposed_lever": true,
+      "value": "K3s gate: p25 FA >= 1.0 in each activating scenario, or tau sized on scenario-weighted FA plus a gap contingency reserve",
+      "rationale": "Priority 4. tau* is sized where gp = 0; x_rec's p25 FA is 0.792 (SC_IDX_SUSPEND_CUT), 0.739 (SC_MCD_CUT), 0.664 (SC_MCD_CUT20), all below K3's 1.0 floor and invisible to every gate."
+    },
+    {
+      "parameter": "medicaid_base_rate_cut_depth_with_index_suspension",
+      "multiplier": 0.7,
+      "onset_step": 36,
+      "rationale": "Priority 5. Probe: at a 30% cut plus suspension the gap is at its 0.30*rbu cap in every active month; x_rec keeps K1s by 0.017 and K8c by 0.019 (twin falls to access 0.751). Test 0.7 and 0.6 to locate the cliff."
+    },
+    {
+      "parameter": "rate_gap_shadow_index_cost_report_padding",
+      "value": 0.3,
+      "onset_step": 60,
+      "rationale": "Priority 6. r_sh uses reported (paddable) overhead while the clawback base ex_cum is 0 during suspension, so padding paid through the gap is never clawed back. Run SC_PAD30 and SC_COLLUSION jointly with a suspension for RG1 members (decision NOT robust in both today)."
+    },
+    {
+      "parameter": "medicaid_rate_index_suspension_onset_step",
+      "value": 36,
+      "onset_step": 36,
+      "rationale": "Priority 7 (deferred iter_007 priority 7, still applies). Probe: suspension at t=36 drops the rg0 twin's access 0.860 -> 0.820 and raises x_rec's RG 6.80 -> 8.35 USD/hh-month at identical access; K1s and K8c are evaluated at onset 60 only."
+    },
+    {
+      "parameter": "access_gate_need_based_floor",
+      "value": "median delivered/need-based hours of Medicaid-authorized households >= SQ + 0.05, beside K1",
+      "rationale": "Priority 8. x_rec lifts access 0.730 -> 0.952 but unmet ADL-weighted need moves only 0.8106 -> 0.7788; the access gates can be cleared while most need stays unmet."
+    },
+    {
+      "parameter": "care_fund_credit_ramp_in_months",
+      "proposed_lever": true,
+      "value": 12,
+      "rationale": "Priority 9 (deferred iter_007 priority 5, still applies). CLAIM-44 still FAILS (clause (i): minpr(M16) > 0 in 5/10 S_NB seeds not met); launch-month liquidity is untested for x_rec."
+    },
+    {
+      "parameter": "agency_bandit_reward_basis",
+      "value": "cash_profit",
+      "rationale": "Priority 10 (deferred iter_007 priority 6, still applies). Gap and credit both enter pi^R; x_rec's cash minus reward is +79 USD/month (less acute than cf8's -461 in iter_007), but bandits still learn on the flat margin."
+    },
+    {
+      "parameter": "agency_case_mix_upcoding_share",
+      "value": 0.5,
+      "onset_step": 24,
+      "rationale": "Priority 11 (deferred iter_007 priority 8, still applies). x_rec has k = 1; [CH13] states the case-mix upcoding channel is not modelled (z_h observed exactly)."
+    },
+    {
+      "parameter": "formal_hour_credit_additionality_rule",
+      "proposed_lever": true,
+      "value": "net_new_agency_medicaid_hours_vs_t23_baseline",
+      "rationale": "Priority 12 (deferred iter_007 priority 9, still applies). x_rec pays Credit 23.56 USD/hh-month on all credited hours; 27.3 of 53.1 USD/hh-month of revenue sits idle."
+    },
+    {
+      "parameter": "raas_vendor_holdup_price_multiplier",
+      "multiplier": 1.5,
+      "onset_step": 36,
+      "rationale": "Priority 13 (deferred iter_007 priority 10, still applies). H1 J 0.9645 with the vendor surviving vs 0.9861 after exit; H2 0.9663 vs 0.9836; decision NOT robust in SC_VENDOR."
+    }
+  ]
+}
