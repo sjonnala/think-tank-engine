@@ -1,28 +1,4 @@
-"""Deterministic Mesa/NumPy Stackelberg ABM simulation for iter_007 (Agent 3).
-
-iter_007: started from a copy of pipelines/sim/sim_iter_006.py (kept unchanged) and changed only where
-runs/iter_007/02_mechanism_spec.yaml (change list F01-F20, sections C.0-C.16) says so; every change is tagged [Fnn]:
-- F01/F04 objective J: unmet need charged at the replacement shadow price p_u = 45.24 USD/h (SU in O2; O2_pub reported);
-- F02 post-death rule: matched-survivor-cohort forward mean charges (PD2, PD2pub, AEbar) replace the iter_006 D30 terms;
-- F03 SC_AUTH_CUT95 (M_auth = 0.95 for t >= 60); G38 evaluated in SC_AUTH_CUT and SC_AUTH_CUT95;
-- F05 interior K3 bisection target P* = 1.25 (band [1.15, 1.40]); F06 tiered K8 floors (K8c 0.75);
-- F07 hard 8.00 USD/h realized credit cap; F08 CLAIM-45(a) on absolute gaps; F09 bandit reward on c_f (E-RNG decoupled);
-- F10/F11 launch reserve member M16 (H1 with Rm = 2); F12-F20 feasibility, claims, outputs and the run plan.
-The iter_006 docstring follows.
-
-iter_006 (Agent 3):
-
-iter_006: started from a copy of pipelines/sim/sim_iter_005.py (kept unchanged) and changed only where
-runs/iter_006/02_mechanism_spec.yaml (change list E01-E14, sections B.3-B.12) says so:
-- E01/E10 levers: V = 0, Rm = 0, one fixed policy set R6 (15 members), lever k appended to the combo (index 11);
-- E02/E03 case-cost-adjusted credit c_f*(1 + k*z_h) on agency hours (outlay, a_h,t, agency margin) and the acceptance test
-  written on the gross case cost (k = 1: iter_005's test, unchanged arithmetic);
-- E04 earmark sizing by bisection on realized p25 FA (Tier A0 shadow start, Tier B rounds); E05 K8; E06/E07 no relaxation,
-  K1 sweep, frontiers and shadow prices; E08/E09 release blockers and claim lines; E11 head-to-head and k twins;
-  E12 run plan; E13 outputs; E14 edge cases (SC_MCD_CUT_SIG20, SC_SIG0_CHECK).
-The iter_005 docstring follows.
-
-iter_005 (Agent 3):
+"""Deterministic Mesa/NumPy Stackelberg ABM simulation for iter_005 (Agent 3).
 
 Started from a copy of pipelines/sim/sim_iter_004.py (kept unchanged) and changed to implement
 runs/iter_005/02_mechanism_spec.yaml (changes D22-D42 of its change log, section A.1). Main changes against iter_004:
@@ -62,18 +38,19 @@ import yaml
 from scipy.stats import beta as beta_dist
 from scipy.stats import norm, poisson, spearmanr
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[4]
+DOMAIN_ROOT = REPO_ROOT / "domains" / "elder_care_raas"
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from contracts.c3_sim_results import PolicyCandidate, SimResultsContract
 
-ITER = "iter_007"
-SPEC_PATH = REPO_ROOT / "runs" / ITER / "02_mechanism_spec.yaml"
-# C.0: runs/iter_007/01_dataset.parquet is a byte copy of runs/iter_006/01_dataset.parquet (same table).
-DATASET_PATH = REPO_ROOT / "runs" / ITER / "01_dataset.parquet"
-WORLD_STATE_PATH = REPO_ROOT / "runs" / ITER / "01_world_state.json"
-OUTPUT_PATH = REPO_ROOT / "runs" / ITER / "03_sim_results.json"
+ITER = "iter_005"
+SPEC_PATH = DOMAIN_ROOT / "runs" / ITER / "02_mechanism_spec.yaml"
+# Spec H1 names runs/iter_005/01_dataset.parquet [D36] (tract table identical to iter_003/iter_004).
+DATASET_PATH = DOMAIN_ROOT / "runs" / ITER / "01_dataset.parquet"
+WORLD_STATE_PATH = DOMAIN_ROOT / "runs" / ITER / "01_world_state.json"
+OUTPUT_PATH = DOMAIN_ROOT / "runs" / ITER / "03_sim_results.json"
 
 
 def sha256_file(path: Path) -> str:
@@ -108,21 +85,18 @@ LEVER_KEYS = [
     "voucher_vendor_screening_ban",
     "formal_hour_credit_scope",  # [D24]
     "care_fund_launch_reserve_months",  # [D23]
-    "formal_hour_credit_case_cost_adjustment",  # [E02] k
 ]
 assert set(LEVER_KEYS) == set(_SPEC["lever_grid"])
-TAU_INTERVAL = [float(x) for x in _SPEC["lever_grid"][LEVER_KEYS[1]]]
-assert TAU_INTERVAL == [0.0, 0.05]  # [E04] interval end points, not grid points (B.3)
+TAU_GRID = [float(x) for x in _SPEC["lever_grid"][LEVER_KEYS[1]]]
+assert len(TAU_GRID) == 32 and TAU_GRID[0] == 0.0
+TG_NZ = TAU_GRID[1:]
+assert all(TG_NZ[i + 1] / TG_NZ[i] <= 1.5 + 1e-12 for i in range(len(TG_NZ) - 1))
 F_GRID = [float(x) for x in _SPEC["lever_grid"][LEVER_KEYS[2]]]
-assert F_GRID == [20.0, 30.0]  # [E01]
 I_GRID = [float(x) for x in _SPEC["lever_grid"][LEVER_KEYS[3]]]
 CF_GRID = [float(x) for x in _SPEC["lever_grid"][LEVER_KEYS[4]]]
 assert CF_GRID == [0.0, 2.0, 4.0, 5.0, 6.0, 7.0, 8.0]  # [D25]
 RM_GRID = [float(x) for x in _SPEC["lever_grid"][LEVER_KEYS[9]]]
-assert RM_GRID == [0.0, 2.0]  # [F10] Rm = 2 only in M16
-K_GRID = [float(x) for x in _SPEC["lever_grid"][LEVER_KEYS[10]]]
-assert K_GRID == [0.0, 1.0]  # [E02] binary (A118)
-assert [float(x) for x in _SPEC["lever_grid"][LEVER_KEYS[0]]] == [0.0]  # [E01] V = 0 only
+assert RM_GRID == [0.0, 3.0, 6.0, 12.0]  # [D23]
 # Voucher set VS = {(V, L, cap, SB)} (spec section 0) [D13]: 12 entries; VS+ = VS minus the V = 0 entry (11).
 VS: list[tuple[float, float, float, float]] = (
     [(0.0, 0.0, 2.0, 0.0), (250.0, 0.0, 2.0, 0.0), (250.0, 0.0, 2.0, 1.0), (250.0, 1.0, 1.0, 1.0)]
@@ -136,19 +110,20 @@ assert len(VS_PLUS) == 11
 # Credit configurations CC = {(0, 0)} u {(c, s) : c in {2, 4, 5, 6, 7, 8}, s in {0, 1}} (13) [D25]
 CC: list[tuple[float, float]] = [(0.0, 0.0)] + [(c, s) for c in CF_GRID if c > 0 for s in (0.0, 1.0)]
 assert len(CC) == 13
-# A combo is (V, tau, F, I_idx, c_f, L, cap, SB, nocap, sco, Rm, k) [D23, D24, E02]: the iter_005 11-tuple with the
-# case-cost adjustment k appended at index 11 (so every iter_005 position is unchanged); nocap = 0 and Rm = 0 in iter_006.
-Combo = tuple[float, float, float, float, float, float, float, float, float, float, float, float]
+# A combo is (V, tau, F, I_idx, c_f, L, cap, SB, nocap, sco, Rm) [D23, D24]: the iter_004 9-tuple with the credit scope
+# sco and the launch-reserve months Rm appended (so every iter_004 position is unchanged); nocap = 1 only for the Tier G
+# comparator nc(y) (never selectable); Rm > 0 only in the Tier RS reserve variants.
+Combo = tuple[float, float, float, float, float, float, float, float, float, float, float]
 Lab = tuple[float, float, float, float]  # labour configuration (F, I_idx, c_f, sco) [D25]
 LABS: list[Lab] = [(f, i, cf, sc) for f in F_GRID for i in I_GRID for (cf, sc) in CC]
-assert len(LABS) == 52 and len(set(LABS)) == 52  # F in {20, 30} [E01]
+assert len(LABS) == 104 and len(set(LABS)) == 104
 
 
 def mk_combo(lab: Lab, vs: tuple[float, float, float, float], tau: float = 0.0, nocap: float = 0.0,
-             rm: float = 0.0, k: float = 0.0) -> Combo:
-    """Combo from a labour configuration (F, I_idx, c_f, sco), a voucher configuration (V, L, cap, SB) and k [D25, E02]."""
+             rm: float = 0.0) -> Combo:
+    """Combo from a labour configuration (F, I_idx, c_f, sco) and a voucher configuration (V, L, cap, SB) [D25]."""
     return (float(vs[0]), float(tau), float(lab[0]), float(lab[1]), float(lab[2]), float(vs[1]), float(vs[2]),
-            float(vs[3]), float(nocap), float(lab[3]), float(rm), float(k))
+            float(vs[3]), float(nocap), float(lab[3]), float(rm))
 
 
 def lab_of(c: Combo) -> Lab:
@@ -156,43 +131,17 @@ def lab_of(c: Combo) -> Lab:
 
 
 def lexkey(c: Combo) -> tuple[float, ...]:
-    """Lexicographic tie key (V, tau, F, I_idx, c_f, sco, k, L, cap, SB) (B.7 step (5), B.12 E-F) [E06]."""
-    return (c[0], c[1], c[2], c[3], c[4], c[9], c[11], c[5], c[6], c[7])
+    """Lexicographic tie key (V, F, I_idx, c_f, sco, L, cap, SB) (spec section 11 step (2)) [D24]."""
+    return (c[0], c[2], c[3], c[4], c[9], c[5], c[6], c[7])
 
 
-SQ: Combo = (0.0, 0.0, 20.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+A1_COMBOS: list[Combo] = [mk_combo(lab, V0_VS) for lab in LABS]  # Tier A1 [D25]
+assert len(A1_COMBOS) == 104 and len(set(A1_COMBOS)) == 104
+# every admissible member of G (A2 is a subset of the V > 0 part, chosen after A1 is ranked)
+G_UNIVERSE: set[Combo] = set(A1_COMBOS) | {mk_combo(lab, v) for lab in LABS for v in VS_PLUS}
+SQ: Combo = (0.0, 0.0, 20.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0)
 LAB_SQ: Lab = (20.0, 0.0, 0.0, 0.0)
-assert lab_of(SQ) == LAB_SQ
-
-
-def r6_member(F: float, I_idx: float, cf: float) -> Combo:
-    """R6 member at tau = 0: sco = k = 1 when c_f > 0, the canonical 0 when c_f = 0 (B.3) [E01]."""
-    on = 1.0 if cf > 0 else 0.0
-    return mk_combo((float(F), float(I_idx), float(cf), on), V0_VS, k=on)
-
-
-# Policy set R6 in the B.3 order (first-appearance order of every tie rule) [E01]
-R6: list[Combo] = ([SQ, r6_member(30, 1, 0)] + [r6_member(30, 1, c) for c in (2, 4, 5, 6, 7, 8)]
-                   + [r6_member(30, 0, 0)] + [r6_member(30, 0, c) for c in (2, 4, 5, 6, 7, 8)])
-assert len(R6) == 15 and len(set(R6)) == 15 and R6[0] == SQ
-# [F10] M16 = F30_I1_cf4_sc1_k1_rm2: H1 with launch reserve Rm = 2; its tau is tau*(M04) (not bisected)
-M16: Combo = mk_combo((30.0, 1.0, 4.0, 1.0), V0_VS, rm=2.0, k=1.0)
-R7: list[Combo] = R6 + [M16]
-assert len(R7) == 16 and len(set(R7)) == 16
-M_IDS = [f"M{i + 1:02d}" for i in range(16)]
-H1: Combo = R6[3]  # M04 F30_I1_cf4_sc1_k1
-H1R: Combo = M16  # [F11] C5 member H1R
-H2: Combo = R6[14]  # M15 F30_I0_cf8_sc1_k1
-M05: Combo = R6[4]
-M09: Combo = R6[8]
-R6_I1: list[Combo] = [c for c in R6 if c[3] == 1.0]
-R6_CFP: list[Combo] = [c for c in R6 if c[4] > 0]
-assert len(R6_I1) == 7 and len(R6_CFP) == 12 and R6_I1 == R6[1:8]
-R7_I1: list[Combo] = R6_I1 + [M16]  # [F11] 8 members
-R7_CFP: list[Combo] = R6_CFP + [M16]  # [F11] 13 members
-assert len(R7_I1) == 8 and len(R7_CFP) == 13
-C5: list[Combo] = [SQ, H1, M16, M05, R6[14]]  # [F11] SQ, H1, H1R, M05, H2
-TWIN_BASES: list[Combo] = [H1, M05, H2]  # TW(y) for y in {M04, M05, M15} (B.9)
+assert SQ in A1_COMBOS and lab_of(SQ) == LAB_SQ
 
 BURN_IN_STEPS = 24
 N_H = 2000
@@ -209,26 +158,22 @@ OCC_EMP = np.array([49190.0, 30470.0, 16530.0])
 P_GRAY_LO = 0.8 * B_MED  # 18.544
 P_GRAY_HI = 2.4 * B_MED  # 55.632 [C13]
 INDEX_GROWTH_CAP = 1.05
-PU0 = 45.24  # [F01] objective_unmet_need_shadow_price_usd_per_hour (t = 0 value, indexed by (1 + d_r)^floor(t/12))
-K8_FLOOR = {"K8a": 0.80, "K8b": 0.80, "K8c": 0.75}  # [F06] tiered agency-only access floors
-AUTH_SCS = ("SC_AUTH_CUT", "SC_AUTH_CUT95")  # [F03] CLAIM-38 / G38 scenarios
-CREDIT_CAP = 8.00  # [F07] hard cap on the realized credit per credited agency hour (USD/h)
 
 # Tier C scenarios on R (spec section 14, 17 scenarios) [D15, D26, D27, D34]
 TIER_C_R = [
     "SC_VENDOR", "SC_CH2", "SC_CH3", "SC_GRAY_HIGH", "SC_GRAY_SHOCK", "SC_ASSET", "SC_AVOID", "SC_PANDEMIC", "SC_MCD_CUT",
     "SC_OUTSIDE", "SC_CHURN_HIGH", "SC_GRAY_PLATFORM", "SC_IP_OUTAGE", "SC_NO_EFFICACY",
-    "SC_MCD_CUT20", "SC_AUTH_CUT", "SC_AUTH_CUT95", "SC_PLANNING",
+    "SC_MCD_CUT20", "SC_AUTH_CUT", "SC_PLANNING",
 ]
-assert len(TIER_C_R) == 18  # [F03] SC_AUTH_CUT95 added
+assert len(TIER_C_R) == 17
 TIER_C_I1 = ["SC_IDX_SUSPEND", "SC_IDX_SUSPEND_CUT", "SC_PAD30"]
 TIER_C_RP = ["SC_NO_BACKSTOP", "SC_REPEAL"]  # run on R+ (members with tau* > 0) [D10, D11]
 REUSE_I0 = {"SC_IDX_SUSPEND": "SC_CENTRAL", "SC_IDX_SUSPEND_CUT": "SC_MCD_CUT", "SC_PAD30": "SC_CENTRAL"}
 ALL_SCENARIOS = (["SC_CENTRAL"] + TIER_C_R + TIER_C_I1 + TIER_C_RP
-                 + ["SC_COLLUSION", "SC_MCD_CUT_SIG20", "SC_SIG0_CHECK"])  # [E14] (SC_CAP_GAMING, SC_CH3_COPAY0, SC_BILL_INFLATE retired)
+                 + ["SC_CAP_GAMING", "SC_CH3_COPAY0", "SC_COLLUSION", "SC_BILL_INFLATE"])
 assert set(ALL_SCENARIOS) == {s["name"] for s in _SPEC["scenarios"]}, sorted({s["name"] for s in _SPEC["scenarios"]})
 # Scenarios without an SQ run: only J_ref is reported [D10, D31, D32].
-NO_SQ_SCENARIOS = {"SC_NO_BACKSTOP", "SC_REPEAL", "SC_COLLUSION", "SC_SIG0_CHECK"}
+NO_SQ_SCENARIOS = {"SC_CH3_COPAY0", "SC_CAP_GAMING", "SC_NO_BACKSTOP", "SC_REPEAL", "SC_COLLUSION", "SC_BILL_INFLATE"}
 # Calibration status taken from SC_CENTRAL (spec section 9); SC_COLLUSION has its own (applies from t = 0).
 CAL_FROM_CENTRAL = ("SC_AVOID", "SC_NO_BACKSTOP", "SC_REPEAL")
 
@@ -549,7 +494,6 @@ class Params:
     ell_cert: int
     # iter_005 appended assumption-register quantities (A105-A108) [D37]
     sig_acc: float = 0.0
-    sig_acc_lhs: float = 0.0  # [E14] the seed's LHS draw of sig_acc (differs from sig_acc only in SC_MCD_CUT_SIG20 / SC_SIG0_CHECK)
     e_conv: float = 0.0
     b_up: float = 0.0
     s_pub: float = 0.0
@@ -557,7 +501,6 @@ class Params:
     collusion: bool = False
     mcd_cut_mult: float = 1.0  # M_rcut for t >= mcd_cut_onset: 0.9 (SC_MCD_CUT, SC_IDX_SUSPEND_CUT), 0.8 (SC_MCD_CUT20) [D26]
     auth_cut_onset: int = -1  # SC_AUTH_CUT: M_auth_t = 0.85 for t >= 60 [D27]
-    auth_cut_mult: float = 1.0  # [F03] 0.85 (SC_AUTH_CUT) or 0.95 (SC_AUTH_CUT95) from onset
     planning: bool = False  # SC_PLANNING [D34]
     bill_inflate: bool = False  # SC_BILL_INFLATE: bi = 0.10*act [D32]
     pi_det_mult_onset: int = -1
@@ -647,14 +590,11 @@ def get_params(seed: int, scenario: str, lhs: dict[int, dict[str, float]]) -> Pa
         gamma_ent=_lin(u["gamma_ent"], 0.5, 3.0), q_ver=_lin(u["q_ver"], 0.5, 0.95), q_reb=_lin(u["q_reb"], 0.2, 0.6),
         phi_conv=_lin(u["phi_conv"], 0.25, 0.75), sdir=_lin(u["sdir"], 0.525, 0.90), kc=_lin(u["kc"], 0.0, 0.4804),
         e_sp=_lin(u["e_sp"], 0.0, 0.5928), ell_cert=int(u["ell_cert"]),
-        sig_acc=(0.20 if sc == "SC_MCD_CUT_SIG20" else (0.0 if sc == "SC_SIG0_CHECK" else _lin(u["sig_acc"], 0.0, 0.20))),
-        sig_acc_lhs=_lin(u["sig_acc"], 0.0, 0.20), e_conv=_lin(u["e_conv"], 0.0, 1.5), b_up=_lin(u["b_up"], 0.02, 0.20),
+        sig_acc=_lin(u["sig_acc"], 0.0, 0.20), e_conv=_lin(u["e_conv"], 0.0, 1.5), b_up=_lin(u["b_up"], 0.02, 0.20),
         s_pub=_lin(u["s_pub"], 0.25, 0.65),
         collusion=(sc == "SC_COLLUSION"),
-        mcd_cut_mult=0.8 if sc == "SC_MCD_CUT20" else (0.9 if sc in ("SC_MCD_CUT", "SC_IDX_SUSPEND_CUT", "SC_MCD_CUT_SIG20")
-                                                       else 1.0),
-        auth_cut_onset=60 if sc in ("SC_AUTH_CUT", "SC_AUTH_CUT95") else -1,
-        auth_cut_mult={"SC_AUTH_CUT": 0.85, "SC_AUTH_CUT95": 0.95}.get(sc, 1.0),  # [F03]
+        mcd_cut_mult=0.8 if sc == "SC_MCD_CUT20" else (0.9 if sc in ("SC_MCD_CUT", "SC_IDX_SUSPEND_CUT") else 1.0),
+        auth_cut_onset=60 if sc == "SC_AUTH_CUT" else -1,
         planning=(sc == "SC_PLANNING"),
         bill_inflate=(sc == "SC_BILL_INFLATE"),
         pi_det_mult_onset=48 if sc == "SC_GRAY_SHOCK" else -1,
@@ -664,7 +604,7 @@ def get_params(seed: int, scenario: str, lhs: dict[int, dict[str, float]]) -> Pa
         avoid_onset=12 if sc == "SC_AVOID" else -1,
         pandemic=(sc == "SC_PANDEMIC"),
         c_full_shock_onset=-1,  # SC_VENDOR_COST dropped [D15]
-        mcd_cut_onset=36 if sc in ("SC_MCD_CUT", "SC_IDX_SUSPEND_CUT", "SC_MCD_CUT20", "SC_MCD_CUT_SIG20") else -1,
+        mcd_cut_onset=36 if sc in ("SC_MCD_CUT", "SC_IDX_SUSPEND_CUT", "SC_MCD_CUT20") else -1,
         outside_onset=48 if sc == "SC_OUTSIDE" else -1,
         idx_suspend_onset=60 if sc in ("SC_IDX_SUSPEND", "SC_IDX_SUSPEND_CUT") else -1,
         pad_forced=(sc == "SC_PAD30"),
@@ -740,10 +680,6 @@ def check_prior_sampling() -> list[str]:
                     errs.append(f"seed {seed} {sc}: ell_cert {prm.ell_cert}")
                 if sc == "SC_NO_EFFICACY" and not (prm.a2 == 0.0 and prm.q_sub == 0.6):
                     errs.append(f"seed {seed}: SC_NO_EFFICACY a2/q_sub")
-                # [E14] sig_acc equals its LHS draw except 0.20 in SC_MCD_CUT_SIG20 and 0 in SC_SIG0_CHECK
-                want = 0.20 if sc == "SC_MCD_CUT_SIG20" else (0.0 if sc == "SC_SIG0_CHECK" else prm.sig_acc_lhs)
-                if prm.sig_acc != want or prm.sig_acc_lhs != _lin(new[seed]["sig_acc"], 0.0, 0.20):
-                    errs.append(f"seed {seed} {sc}: sig_acc {prm.sig_acc} != {want}")
     return errs
 
 
@@ -1359,7 +1295,6 @@ class ElderCareModel(mesa.Model):
         self.rng_s = stream_rngs(prm.seed)
         self.t = 0
         self.raas_enabled = raas_enabled
-        self.twin = False  # [E11] Tier T k twin flag (k = 0 with c_f > 0 allowed only when set)
         self.code_fail: dict[str, int] = {}
         self.planner = PlannerLeaderAgent(self, combo)
         self.vendor = RaaSVendorAgent(self, prm.p_R0, raas_enabled)
@@ -1454,13 +1389,6 @@ class ElderCareModel(mesa.Model):
         self.cls_sum = np.zeros(6)
         self.cls_cnt = np.zeros(6)
         self.deaths_c24: list[tuple[int, int, float]] = []  # (t_d, n_last, m0_{t_d}) for the O4 death weights [D30]
-        # [F02] C.4 matched-survivor post-death charge: deaths (slot, t_d) in d_chat order, each death's iter_006 cf_h,t sum
-        # (the [PD-FALLBACK-006] rule), and the per member-month store pd (C24 slots x months 23..143), created at t = 23
-        self.pd_deaths: list[tuple[int, int]] = []
-        self.d_cfsum = np.zeros(0)
-        self.pd: dict[str, np.ndarray] | None = None
-        self.pd_b = np.zeros(N_H, dtype=bool)
-        self.pd_sd = np.zeros(N_H, dtype=bool)
         # family-IP state: last month's family-IP wage per household slot and IP capacity multiplier [D05, D07]
         self.h_wfip_prev = np.maximum(np.maximum(20.0, MW * self.h_city), 22.63)
         self.m_ip_prev = 1.0
@@ -1691,10 +1619,6 @@ class ElderCareModel(mesa.Model):
             "cb": 0.0, "cbc": 0.0, "cbu": 0.0, "fr_path": [], "rb_path": [], "rb_play_d03": np.zeros(3),
             "fip": 0.0, "fampay": 0.0, "deliv_mcd_ex": 0.0, "auth_fip": 0.0,
             "acc_sd_num": np.zeros(2), "acc_sd_den": np.zeros(2),
-            # iter_006 [E02, E05] case-cost credit diagnostics and the top z_h quintile access (reported, not enforced)
-            "cr_hours": 0.0, "cr_w1kz": 0.0, "cr_gt8": 0.0, "cpay_max": 0.0, "cr_atcap": 0.0, "credit_paid": 0.0,
-            "pi_R": 0.0, "pi_cash": 0.0, "su": 0.0, "un_sum": 0.0, "acc_ztop_num": 0.0, "acc_ztop_den": 0.0,
-            "acc_chk": 0, "margin_chk_max": 0.0,
             "pr_t": np.ones(STEPS), "rationed": 0.0, "rationed_t": z(), "auth_ip": 0.0,
             "unpaid_sup": 0.0, "unpaid_credit": 0.0, "unpaid_v": 0.0, "ip_cost_budget_viol": 0,
             "msp_t": np.ones(STEPS), "ext": 0.0, "relE_t": np.full(STEPS, np.nan), "uf_t": np.full(STEPS, np.nan),
@@ -1955,13 +1879,13 @@ class ElderCareModel(mesa.Model):
             self.m["t_launch"] = t
         launched = pl.launched(t)
         lev = self.levers()
-        V, tau_c, F_lev, I_idx, cf, L_lag, cap_lev, SB, nocap, sco, _rm, k_adj = lev
+        V, tau_c, F_lev, I_idx, cf, L_lag, cap_lev, SB, nocap, sco, _rm = lev
         cF = (1.0 - sco) * cf  # credit on family-IP hours [D24]
         L_lag_i = round(L_lag)
         tau = self.tau_eff(t, tau_c)  # tau_t (0 from t = 60 in SC_REPEAL) [D11]
         bs0 = self.bs_off(t)  # backstop off [D10]
         m_ip_t = self.m_ip(t)  # IP capacity multiplier [D07]
-        m_auth_t = p.auth_cut_mult if (p.auth_cut_onset >= 0 and t >= p.auth_cut_onset) else 1.0  # [D27, F03]
+        m_auth_t = 0.85 if (p.auth_cut_onset >= 0 and t >= p.auth_cut_onset) else 1.0  # [D27]
         # [CODE lever discipline] [D13, D23, D24, D25]
         if t < 24 and lev != SQ:
             self._fail("lever discipline")
@@ -1976,26 +1900,8 @@ class ElderCareModel(mesa.Model):
         if not (0 <= V <= 500 and 0 <= tau_c <= 0.05 and 20 <= F_lev <= 35 and I_idx in (0.0, 1.0) and 0 <= cf <= 8
                 and L_lag in (0.0, 1.0, 2.0) and 1.0 <= cap_lev <= 2.0 and (V, L_lag, cap_lev, SB) in VS
                 and SB in (0.0, 1.0) and nocap in (0.0, 1.0) and sco in (0.0, 1.0) and (cf, sco) in CC
-                and rm_c in (0.0, 2.0) and _rm in (0.0, rm_c)):  # [F10] Rm in {0, 2}
+                and rm_c in (0.0, 3.0, 6.0, 12.0) and _rm in (0.0, rm_c)):
             self._fail("lever discipline")
-        # [E01, E10] iter_006 lever discipline: V = L = SB = Rm = 0, cap = 2, F in {20, 30}, k in {0, 1}; sco = k = 0 when
-        # c_f = 0; sco = k = 1 for every policy member with c_f > 0; k = 0 with c_f > 0 only in a Tier T twin.
-        # [F10] iter_007: Rm = 2 only in M16 runs (T_launch rule of D23); Rm = 0 everywhere else (T_launch = 24).
-        if not (V == 0.0 and L_lag == 0.0 and cap_lev == 2.0 and SB == 0.0 and _rm in (0.0, rm_c) and rm_c in (0.0, 2.0)
-                and nocap == 0.0 and F_lev in (20.0, 30.0) and k_adj in (0.0, 1.0) and comb[11] in (0.0, 1.0)
-                and (pl.t_launch < 0 if t < 24 else ((pl.t_launch == 24) if rm_c == 0.0 else (24 <= pl.t_launch <= 60 or not launched)))):
-            self._fail("lever discipline")
-        if rm_c == 2.0 and (comb[:1] + (0.0,) + comb[2:] != M16 or self.twin):
-            self._fail("lever discipline")
-        if cf == 0.0 and (sco != 0.0 or k_adj != 0.0):
-            self._fail("lever discipline")
-        if t == 24:
-            base = comb[:1] + (0.0,) + comb[2:]
-            if self.twin:
-                if not (comb[4] > 0 and comb[11] == 0.0 and (base[:11] + (1.0,)) in R6):
-                    self._fail("lever discipline")
-            elif base not in R7:  # [F10]
-                self._fail("lever discipline")
         if p.repeal_onset >= 0 and t >= p.repeal_onset and tau != 0.0:
             self._fail("lever discipline")
         # [D33] conv_h,t re-evaluated at step (0) from month t's family-IP wage (F_t, MW, city_h, c_f_t, sco)
@@ -2010,12 +1916,11 @@ class ElderCareModel(mesa.Model):
         cut = p.mcd_cut_mult if (p.mcd_cut_onset >= 0 and t >= p.mcd_cut_onset) else 1.0
         if abs(rb_t - 45.24 * (1 + p.d_r) ** (t // 12) * cut) > 1e-9 or abs(rip_t - 39.64 * (1 + p.d_r) ** (t // 12)) > 1e-9:
             self._fail("hard constants")
-        # [D26, D27, D40] M_rcut_t in {1, 0.9, 0.8} (0.8 only in SC_MCD_CUT20, 0.9 only in SC_MCD_CUT / SC_IDX_SUSPEND_CUT /
-        # SC_MCD_CUT_SIG20 [E11, E-SC],
+        # [D26, D27, D40] M_rcut_t in {1, 0.9, 0.8} (0.8 only in SC_MCD_CUT20, 0.9 only in SC_MCD_CUT / SC_IDX_SUSPEND_CUT,
         # each for t >= 36); M_auth_t in {1, 0.85} (0.85 only in SC_AUTH_CUT for t >= 60)
-        exp_cut = (0.8 if p.scenario == "SC_MCD_CUT20" else 0.9 if p.scenario in ("SC_MCD_CUT", "SC_IDX_SUSPEND_CUT", "SC_MCD_CUT_SIG20") else 1.0) \
+        exp_cut = (0.8 if p.scenario == "SC_MCD_CUT20" else 0.9 if p.scenario in ("SC_MCD_CUT", "SC_IDX_SUSPEND_CUT") else 1.0) \
             if t >= 36 else 1.0
-        exp_auth = ({"SC_AUTH_CUT": 0.85, "SC_AUTH_CUT95": 0.95}.get(p.scenario, 1.0) if t >= 60 else 1.0)  # [F03]
+        exp_auth = 0.85 if (p.scenario == "SC_AUTH_CUT" and t >= 60) else 1.0
         if cut != exp_cut or m_auth_t != exp_auth:
             self._fail("hard constants")
         pid = self.pi_det_t(t)
@@ -2030,8 +1935,6 @@ class ElderCareModel(mesa.Model):
             self.h_cohort[:] = True
             self.h_lr24[:] = self.h_L + self.h_R
             self.y_med24 = float(np.median(self.h_y))
-            self.pd_b = self.h_y < self.y_med24  # [F02] b_h (O3's bottom-half indicator), fixed per C24 slot
-            self.pd_sd = self.h_sd.copy()  # [F02] sd_h (D06 trait), fixed
             self.h_forced[:] = True
             self.m["c24_size"] = N_H
             self.h_tu_base[:] = (self.h_y < self.y_med24) & (self.taper(self.h_y) > 0) & (self.h_n > 0)
@@ -2450,7 +2353,6 @@ class ElderCareModel(mesa.Model):
         # ---- prices after sector choice
         wbar = self._wbar(F_lev)
         u0_k = wbar * (1.0 + p.beta_ben) + self.o_hr
-        self.u0_k = u0_k  # gross unit cost u0_kt (E03 acceptance test, E02 margin check)
         self.u_M = u0_k - self.pr_prev * cf  # [D10, D24] Medicaid hours: net of pr_{t-1}*c_f
         self.u_P = u0_k - (1.0 - sco) * self.pr_prev * cf  # [D24] private hours: credit only under sco = 0
         mk = self._markups()
@@ -2737,17 +2639,7 @@ class ElderCareModel(mesa.Model):
         req_mcd_ag = 0.0
         acc_mcd_ag = 0.0
         z_h = p.sig_acc * (2.0 * self.h_uacc - 1.0)  # case-cost factor z_h in [-sig_acc, sig_acc] [D26]
-        # [E03] accept iff r_eff + pr_{t-1}*c_f*(1 + k*z_h) >= u0*(1 + z_h), evaluated as the equivalent
-        #   r_eff >= u^M*(1 + z_h) + (1 - k)*pr_{t-1}*c_f*z_h, so k = 1 is iter_005's D26 arithmetic exactly (bitwise).
-        kz_add = (1.0 - k_adj) * self.pr_prev * cf * z_h
-        # [F07] realized credit per credited agency hour cpay_h,t = min(c_f*(1 + k*z_h), 8.00); the agency expects the capped
-        #   credit: accept iff r_eff + pr_{t-1}*cpay_h >= u0*(1 + z_h). The cap term pr_{t-1}*(c_f*(1 + k*z_h) - cpay_h) is
-        #   exactly 0.0 where the cap is slack, so those requests keep the iter_006 (k = 1: iter_005 D26) arithmetic bitwise.
-        cpay_raw = cf * (1.0 + k_adj * z_h)
-        cpay_h = np.minimum(cpay_raw, CREDIT_CAP)
-        kz_add = kz_add + self.pr_prev * (cpay_raw - cpay_h)
-        req_hs = mcd[q_rem[mcd] > 1e-12]
-        for h in req_hs.tolist():
+        for h in mcd[q_rem[mcd] > 1e-12].tolist():
             z = int(self.h_zone[h])
             ks = sorted((2 * z, 2 * z + 1), key=lambda kk: (float(self.u_M[kk]), kk))
             req_mcd_ag += float(q_rem[h])
@@ -2755,29 +2647,12 @@ class ElderCareModel(mesa.Model):
             if t >= 24:
                 self.m["acc_z"][0, zb] += float(q_rem[h])
             for kk in ks:
-                if r_eff >= self.u_M[kk] * (1.0 + z_h[h]) + kz_add[h]:  # [D26, E03]
+                if r_eff >= self.u_M[kk] * (1.0 + z_h[h]):  # [D26]
                     acc_k[h] = kk
                     acc_mcd_ag += float(q_rem[h])
                     if t >= 24:
                         self.m["acc_z"][1, zb] += float(q_rem[h])
                     break
-        # [CODE Medicaid rate rule] [E03] gross-cost form of the test for every request (h, both zone agencies): an accepting
-        # agency has gross margin >= -1e-9; an agency that refused h (tried before the acceptor, or both) has margin < 1e-9;
-        # with k = 1 the gross margin equals r_eff - u^M*(1 + z_h) within 1e-9.
-        if len(req_hs):
-            zr = z_h[req_hs]
-            for off in (0, 1):
-                kk_ = 2 * self.h_zone[req_hs] + off
-                gross = r_eff + self.pr_prev * cpay_h[req_hs] - self.u0_k[kk_] * (1.0 + zr)  # [F07] capped credit
-                acc_here = acc_k[req_hs] == kk_
-                other = 2 * self.h_zone[req_hs] + (1 - off)
-                tried_first = (self.u_M[kk_] < self.u_M[other]) | ((self.u_M[kk_] == self.u_M[other]) & (kk_ < other))
-                refused = (acc_k[req_hs] < 0) | ((acc_k[req_hs] == other) & tried_first)
-                if np.any(gross[acc_here] < -1e-9) or np.any(gross[refused] >= 1e-9):
-                    self._fail("medicaid rate rule")
-                if np.any(np.abs(gross - (r_eff - self.u_M[kk_] * (1.0 + zr) - kz_add[req_hs])) > 1e-9):
-                    self._fail("medicaid rate rule")  # [F07] implemented form == gross capped form (any k)
-            self.m["acc_chk"] += int(len(req_hs))
         # 8c agency matching
         dag = 0.0
         priv_billed = np.zeros(10)
@@ -2825,7 +2700,7 @@ class ElderCareModel(mesa.Model):
                 ag_mcd_h[accm] = dlv[nc + ns:]
             priv_billed[k] = float(dlv[: nc + ns].sum())
             mcd_billed[k] = float(dlv[nc + ns:].sum())
-            if len(accm) and np.any(r_eff < self.u_M[k] * (1.0 + z_h[accm]) + kz_add[accm] - 1e-12):
+            if len(accm) and np.any(r_eff < self.u_M[k] * (1.0 + z_h[accm]) - 1e-12):
                 self._fail("medicaid rate rule")
         # 8d GRAY
         grh = np.flatnonzero(mode == MODE_GRAY)
@@ -3086,10 +2961,7 @@ class ElderCareModel(mesa.Model):
         inflcb_t = float(inflcb_k.sum())
         # ---- pro-rating pr_t [D10] (bs = 1: pr_t = 1)
         supp_due = ag_mcd_tot * (self.r_mcd - rb_t)
-        cr_hours_h = (1.0 - sco) * cph_h + ag_mcd_h  # credited agency hours of h (CPH under sco = 0, AGM always)
-        # [F07] D'_t credit item = sum_h cpay_h*((1 - sco)*CPH_h + AGM_h) = iter_005's flat term + sum_h (cpay_h - c_f)*hours
-        #   (the added term is exactly 0 for k = 0, where cpay_h = c_f)
-        cred_ag_due = cf * ((1.0 - sco) * cph_tot + ag_mcd_tot) + float((cpay_h - cf) @ cr_hours_h)  # [D24, D32, E02, F07]
+        cred_ag_due = cf * ((1.0 - sco) * cph_tot + ag_mcd_tot)  # [D24, D32]
         d_prime = supp_due + cred_ag_due + vdue_t
         b_prime, pr_t = d21_prorate(b_rem, cbc_t, padcb_t, d_prime, bs0, inflcb_t)  # (d) [D10, D21, D32]
         if (not bs0 or t <= 23) and pr_t != 1.0:
@@ -3150,8 +3022,6 @@ class ElderCareModel(mesa.Model):
                 ag.ex_cum += ex_t * float(mcd_billed[k])
         # [D32] inflated credit received this month; ic_cum = sum over t' = T_launch..t of IC_k,t'
         ic_k = pr_t * cf * ph_k
-        if k_adj != 0.0:  # [E02, F07] phantom private hours are credited at cpay_h too (never active in R7: sco = 1)
-            ic_k = pr_t * np.bincount(np.maximum(agp_k, 0), weights=np.where(agp_k >= 0, ph_h * cpay_h, 0.0), minlength=10)
         for k, ag in enumerate(self.agencies):
             ag.ic_cum += float(ic_k[k])
             ag.bi_recent = (ag.bi_recent + [float(bi_k[k])])[-3:]
@@ -3160,27 +3030,9 @@ class ElderCareModel(mesa.Model):
             for z in range(5):
                 self.zone_act_q[z] += int(act_k[2 * z] and act_k[2 * z + 1])
         credit_t = pr_t * cred_ag_due + cf * ip_hours_tot + cF * fip_tot - inflcb_t  # [D05, D24, D32]
-        # cpay_h = min(c_f*(1 + k*z_h), 8.00): paid credit per credited agency hour before pro-rating [E02, F07]
-        if abs(credit_t - (pr_t * float(cpay_h @ cr_hours_h) + cf * float(ip_h.sum()) + cF * fip_tot - inflcb_t)) > 1e-6:
+        if abs(credit_t - (pr_t * cf * ((1.0 - sco) * cph_tot + ag_mcd_tot) + cf * float(ip_h.sum()) + cF * fip_tot
+                           - inflcb_t)) > 1e-6:
             self._fail("fund and earmark")
-        crd = cr_hours_h > 0
-        if crd.any():
-            if k_adj == 1.0:
-                if (np.any(cpay_h[crd] < cf * (1.0 - p.sig_acc) - 1e-12)
-                        or np.any(cpay_h[crd] > min(cf * (1.0 + p.sig_acc), CREDIT_CAP) + 1e-12)):
-                    self._fail("credit cap")
-            elif np.any(cpay_h[crd] != min(cf, CREDIT_CAP)):
-                self._fail("credit cap")
-            if np.any(cpay_h[crd] > CREDIT_CAP) or pr_t * float(cpay_h[crd].max()) > CREDIT_CAP:
-                self._fail("credit cap")  # [F07] realized credit never above 8.00 USD/h
-            if t >= 24 and cf > 0.0:
-                crh = cr_hours_h[crd]
-                self.m["cr_hours"] += float(crh.sum())
-                self.m["cr_w1kz"] += float((cpay_h[crd] / cf * crh).sum())  # [F07] mean cpay/c_f (credited-hour weighted)
-                self.m["cr_gt8"] += float(crh[cpay_h[crd] > CREDIT_CAP].sum())  # paid above 8: must stay 0 [F07]
-                self.m["cr_atcap"] += float(crh[cpay_raw[crd] > CREDIT_CAP].sum())  # [F07] hours where the cap binds
-                self.m["credit_paid"] += pr_t * float(cpay_h @ cr_hours_h)
-                self.m["cpay_max"] = max(self.m["cpay_max"], float(cpay_h[crd].max()))
         if t >= 24:
             self.m["ph"] += float(ph_h.sum())
             self.m["ic"] += float(ic_k.sum())
@@ -3210,7 +3062,7 @@ class ElderCareModel(mesa.Model):
         out_t = out_f + medbase_t
         # attributable public outlay per household: a sum of non-negative terms [D01, D05, D10]
         terms = (MB - contrib, pr_t * (self.r_mcd - rb_t) * ag_mcd_h, (1.0 + p.beta_ben) * (tu_ip_h + tu_fip * fip_h),
-                 pr_t * cpay_h * ((1.0 - sco) * cph_h + ag_mcd_h) + cf * ip_h + cF * fip_h, vpay)  # [D24, D32, E02, F07]
+                 cf * pr_t * ((1.0 - sco) * cph_h + ag_mcd_h) + cf * ip_h + cF * fip_h, vpay)  # [D24, D32]
         a_h = terms[0] + terms[1] + terms[2] + terms[3] + terms[4]
         if any(float(np.min(x_)) < -1e-9 for x_ in terms) or float(a_h.min()) < -1e-9:
             self._fail("cohort accounting")
@@ -3300,9 +3152,6 @@ class ElderCareModel(mesa.Model):
                 gm_ = self.h_sd == bool(sdv)
                 self.m["acc_sd_num"][sdv] += float(nonfam_del[in_mcd & gm_].sum())  # K1 metric by sd group [D06, D28]
                 self.m["acc_sd_den"][sdv] += float(k1_den_h[gm_].sum())
-            ztop = self.h_uacc >= 0.8  # [E05] top z_h quintile (u_acc >= 0.8), reported not enforced
-            self.m["acc_ztop_num"] += float(nonfam_del[in_mcd & ztop].sum())
-            self.m["acc_ztop_den"] += float(k1_den_h[ztop].sum())
             self.m["fip"] += fip_tot
             self.m["fampay"] += float((w_fip * fip_h).sum())
             self.m["rationed"] += rationed_t
@@ -3405,7 +3254,6 @@ class ElderCareModel(mesa.Model):
                 if np.any(cfv < -1e-9) or np.any(cfv < chv_ - 1e-12):
                     self._fail("cohort accounting")
                 self.m["cf_post"] += float(cfv.sum())
-                self.d_cfsum += cfv  # [F02] per-death iter_006 charge (used only by a [PD-FALLBACK-006] death)
                 self.m["cf_min"] = min(self.m["cf_min"], float(cfv.min()))
                 self.m["cf_max"] = max(self.m["cf_max"], float(cfv.max()))
                 self.m["cf_meds"].append(float(np.median(cfv)))
@@ -3475,31 +3323,6 @@ class ElderCareModel(mesa.Model):
         #   + (pr_t - pr_{t-1})*c_f*((1 - sco)*priv + mcd) + IC_k - PadCB_k - InflCB_k
         pi_k = ((self.p_k - self.u_P) * priv_billed + (rb_t + pr_t * (self.r_mcd - rb_t) - self.u_M) * mcd_billed
                 + (pr_t - self.pr_prev) * cf * ((1.0 - sco) * priv_billed + mcd_billed) + ic_k - padcb_k - inflcb_k)
-        # [F09] the bandit reward pi^R is iter_005's flat-credit margin (iter_006's added term pr_t*c_f*k*sum z_h*AGM removed:
-        # B.12 E-RNG decoupling); the agency's cash profit pi^cash = pi^R + pr_t*sum over its credited agency hours of
-        # (cpay_h - c_f) is reported and enters no rule.
-        accd = acc_k >= 0
-        cash_add_k = pr_t * (np.bincount(acc_k[accd], weights=((cpay_h - cf) * ag_mcd_h)[accd], minlength=10)
-                             + (1.0 - sco) * np.bincount(np.maximum(agp_k, 0), weights=np.where(agp_k >= 0, (cpay_h - cf) * cph_h, 0.0),
-                                                         minlength=10))
-        if t >= 24:
-            self.m["pi_R"] += float(pi_k.sum())
-            self.m["pi_cash"] += float(pi_k.sum() + cash_add_k.sum())
-        if mcd_billed.sum() > 0:
-            # [CODE case-cost credit] [F09] reward margin per Medicaid hour = r_base + pr(r_mcd - r_base) + pr*c_f - u0 and cash
-            # margin = r_base + pr(r_mcd - r_base) + pr*cpay - u0, both within 1e-9 per billed hour
-            impl = (rb_t + pr_t * (self.r_mcd - rb_t) - self.u_M) * mcd_billed + (pr_t - self.pr_prev) * cf * mcd_billed
-            u0a = self.u0_k[np.maximum(acc_k, 0)]
-            form = np.bincount(acc_k[accd], weights=((rb_t + pr_t * (self.r_mcd - rb_t) + pr_t * cf - u0a) * ag_mcd_h)[accd],
-                               minlength=10)
-            cash_impl = impl + pr_t * np.bincount(acc_k[accd], weights=((cpay_h - cf) * ag_mcd_h)[accd], minlength=10)
-            cash_form = np.bincount(acc_k[accd], weights=((rb_t + pr_t * (self.r_mcd - rb_t) + pr_t * cpay_h - u0a)
-                                                          * ag_mcd_h)[accd], minlength=10)
-            dev = max(float(np.max(np.abs(impl - form) / np.maximum(mcd_billed, 1.0))),
-                      float(np.max(np.abs(cash_impl - cash_form) / np.maximum(mcd_billed, 1.0))))
-            self.m["margin_chk_max"] = max(self.m["margin_chk_max"], dev)
-            if dev > 1e-9:
-                self._fail("case-cost credit")
         if p.collusion:
             for z, zb in enumerate(self.zone_bandits):
                 for bnd in zb + (self.zone_bi[z],):
@@ -3567,32 +3390,6 @@ class ElderCareModel(mesa.Model):
         self.ne_prev = int(((self.taper(self.h_y) > 0) & (self.h_n > 0)).sum())  # [D22] NE_t for the decision at t + 1
         self.h_a_hist[np.arange(N_H), self.h_a_cnt % 3] = a_h
         self.h_a_cnt += 1
-        # [F01, F02] C.3/C.4 objective accounting (no random numbers). UN_h,t = max(0, An_h,t - MH_h,t) for n_h,t > 0, An before
-        #   M_auth, MH = AGM + AGP + IP + FIP + GRAY + INF + H_sub (= D_hum + H_sub, the [CODE hours conservation] terms; phantom
-        #   billed hours excluded); SU = sum over ALIVE C24 member-months of p_u,t*UN, p_u,t = 45.24*(1 + d_r)^floor(t/12) (no M_rcut).
-        if t >= 23:
-            un_h = np.where(need, np.maximum(0.0, An_h - (D_hum + H_sub)), 0.0)
-            if np.any(un_h > An_h + 1e-9) or np.any(un_h < 0.0):
-                self._fail("objective accounting")
-            if self.pd is None:
-                nm = STEPS - 23
-                self.pd = {"alive": np.zeros((nm, N_H), dtype=bool), "n": np.zeros((nm, N_H), dtype=np.int8),
-                           "e": np.zeros((nm, N_H), dtype=np.int8), "a": np.zeros((nm, N_H)), "un": np.zeros((nm, N_H)),
-                           "ae": np.zeros((nm, N_H))}
-            i_ = t - 23
-            pd_ = self.pd
-            pd_["alive"][i_] = True if t == 23 else self.h_cohort  # month 23: every slot is a C24 member-to-be
-            pd_["n"][i_] = self.h_n
-            pd_["e"][i_] = elig
-            pd_["a"][i_] = a_h
-            pd_["un"][i_] = un_h
-            pd_["ae"][i_] = ae
-            if t >= 24:
-                coh_ = self.h_cohort
-                pu_t = PU0 * (1.0 + p.d_r) ** (t // 12)
-                un_c = float(un_h[coh_].sum())
-                self.m["su"] += pu_t * un_c
-                self.m["un_sum"] += un_c
         if not np.array_equal(self.a_b, self.a_b0) or not np.array_equal(self.a_ipw, self.a_ipw0):
             self._fail("H3 P4 fidelity")
         self.t += 1
@@ -3618,8 +3415,6 @@ class ElderCareModel(mesa.Model):
             self.m["pd_chat"] += chat * (STEPS - t)
             n_last = int(self.h_last_n[h])
             self.d_chat.append(chat)
-            self.pd_deaths.append((int(h), int(t)))  # [F02]
-            self.d_cfsum = np.append(self.d_cfsum, 0.0)
             self.d_cls.append(2 * n_last + int(bool(self.h_last_e[h])))
             m0_td = p.m0 * (3.0 if (p.pandemic and 36 <= t <= 41) else 1.0)
             self.deaths_c24.append((t, n_last, m0_td))
@@ -3691,81 +3486,6 @@ def _nanmean(x: list[float] | np.ndarray) -> float:
     return float(np.nanmean(a)) if a.size and not np.all(np.isnan(a)) else math.nan
 
 
-def pd_post_death(model: ElderCareModel) -> dict[str, Any]:
-    """[F02] C.4 matched_survivor_cohort_forward_mean over the run's C24 deaths (no random numbers, exact float64).
-
-    Key at month t_d - 1: kappa4 = (n, e, b, sd) -> kappa3 (n, e, b) -> kappa2 (n, e) -> kappa1 (n) -> kappa0 (); the cohort S_h is
-    the pool P(t_d) (C24 members alive in month t_d, h excluded) restricted to the finest key with |S_h| >= 5. Forward sets A_t =
-    members of S_h alive in t (carry-forward of the latest non-empty set). Deaths with |P(t_d)| < 5 take the iter_006 rule."""
-    pd_ = model.pd
-    deaths = model.pd_deaths
-    out: dict[str, Any] = {"pd2": 0.0, "pd2pub": 0.0, "aebar": 0.0, "n_matched": 0, "fallback": [], "lvl": [0, 0, 0, 0, 0],
-                           "min_S": -1, "carry": 0, "pd_bad": 0}
-    if not deaths or pd_ is None:
-        return out
-    p = model.prm
-    alive, nA, eA, aA, unA, aeA = pd_["alive"], pd_["n"], pd_["e"], pd_["a"], pd_["un"], pd_["ae"]
-    tt = np.arange(23, STEPS)
-    pu = PU0 * (1.0 + p.d_r) ** (tt // 12)
-    b = model.pd_b
-    sd = model.pd_sd
-    groups: dict[tuple[int, ...], tuple[np.ndarray, list[int]]] = {}
-    for j, (h, td) in enumerate(deaths):
-        i0 = td - 1 - 23
-        pool = alive[td - 23].copy()
-        pool[h] = False
-        if int(pool.sum()) < 5:
-            out["fallback"].append(j)
-            continue
-        n_, e_ = nA[i0], eA[i0]
-        conds = [n_ == n_[h], e_ == e_[h], b == b[h], sd == sd[h]]
-        lvl = 4
-        while True:
-            msk = pool.copy()
-            for c_ in conds[:lvl]:
-                msk &= c_
-            if int(msk.sum()) >= 5 or lvl == 0:
-                break
-            lvl -= 1
-        key = (td, lvl) + tuple(int(x) for x in (n_[h], e_[h], b[h], sd[h])[:lvl])
-        if key not in groups:
-            groups[key] = (msk, [])
-        groups[key][1].append(j)
-    min_s = None
-    for key, (msk, js) in groups.items():
-        td, lvl = key[0], key[1]
-        r0 = td - 23
-        cols = np.flatnonzero(msk)  # only the cohort's columns (sums over the same members; summation order is numpy's)
-        am = alive[r0:, cols]
-        cnt = am.sum(axis=1)
-        if cnt[0] <= 0:
-            out["pd_bad"] += 1
-        w = am.astype(np.float64)
-        a_sub = aA[r0:, cols]
-        s_a = (a_sub * w).sum(axis=1)
-        s_2 = ((a_sub + pu[r0:, None] * unA[r0:, cols]) * w).sum(axis=1)
-        s_e = (aeA[r0:, cols] * w).sum(axis=1)
-        pos = cnt > 0
-        out["carry"] += len(js) * int((~pos).sum())
-        last = np.maximum.accumulate(np.where(pos, np.arange(len(cnt)), 0))  # carry-forward of the latest non-empty month
-        cl = np.where(cnt[last] > 0, cnt[last], 1)
-        m_a = s_a[last] / cl
-        m_2 = s_2[last] / cl
-        m_e = s_e[last] / cl
-        if np.any(m_2 < m_a - 1e-9) or np.any(m_a < -1e-9):
-            out["pd_bad"] += 1  # E-PD: PD2 >= PD2pub >= 0
-        k_ = len(js)
-        out["pd2"] += k_ * float(m_2.sum())
-        out["pd2pub"] += k_ * float(m_a.sum())
-        out["aebar"] += k_ * float(m_e.sum())
-        out["n_matched"] += k_
-        out["lvl"][lvl] += k_
-        s0 = int(msk.sum())
-        min_s = s0 if min_s is None else min(min_s, s0)
-    out["min_S"] = -1 if min_s is None else int(min_s)
-    return out
-
-
 def summarize(model: ElderCareModel) -> dict[str, Any]:
     m = model.m
     p = model.prm
@@ -3779,14 +3499,8 @@ def summarize(model: ElderCareModel) -> dict[str, Any]:
     o1_p23 = float((m["p23_num"][ev].sum() + p23pd) / p23_den) if p23_den > 0 else math.nan
     out_sum = float(m["out_t"][ev].sum())
     ext_pub = p.s_pub * m["ext_na"]  # ExtPub = s_pub*ext_NA summed over t = 24..143 [D35]
-    o2_006 = (out_sum + ext_pub + m["cf_post"]) / n_mm  # [D30, D35] iter_006 O2 (reported as O2_006; enters J_006 only)
-    # [F01, F02] iter_007 O2 = [Out + ExtPub + SU + sum PD2]/(N_h*120); O2_pub = [Out + ExtPub + sum PD2pub]/(N_h*120)
-    pdr = pd_post_death(model)
-    fb_cf = float(sum(model.d_cfsum[j] for j in pdr["fallback"]))  # [PD-FALLBACK-006] deaths keep the iter_006 cf_h,t
-    o2 = (out_sum + ext_pub + m["su"] + pdr["pd2"] + fb_cf) / n_mm
-    o2_pub = (out_sum + ext_pub + pdr["pd2pub"] + fb_cf) / n_mm
-    o2_shadow = o2 - o2_pub
-    o2_noext = (out_sum + m["su"] + pdr["pd2"] + fb_cf) / n_mm
+    o2 = (out_sum + ext_pub + m["cf_post"]) / n_mm  # [D30, D35]
+    o2_noext = (out_sum + m["cf_post"]) / n_mm
     o2_chat = (out_sum + m["pd_chat"]) / n_mm  # iter_004 accounting (chat_h, no ExtPub)
     o2_alive = out_sum / n_mm
     o3 = (m["o3_num"] + m["o3_pd"]) / max(m["o3_den"] + m["o3_pd"], 1)
@@ -3796,10 +3510,7 @@ def summarize(model: ElderCareModel) -> dict[str, Any]:
     ae_rate = [0.0] + [float(m["ae_n"][nn] / m["mm_n"][nn]) if m["mm_n"][nn] > 0 else 0.0 for nn in (1, 2)]
     dws = [1.0 + ae_rate[nl] * min(144.0 - td, 1.0 / (m0d * (1.0 + 2.0 * (nl == 2)))) for td, nl, m0d in model.deaths_c24]
     ae_alive = m["o4_events"] - m["c24_deaths"]
-    o4_006 = 1000.0 * (ae_alive + float(sum(dws))) / max(d4, 1)  # iter_006 O4 (D30 dw_h) [reported]
-    # [F02] O4 = 1000*(AE + sum dw7_h)/D4, dw7_h = 1 + sum_{t_d..143} AEbar_h,t; fallback deaths keep dw_h
-    dw7_sum = pdr["n_matched"] + pdr["aebar"] + float(sum(dws[j] for j in pdr["fallback"]))
-    o4 = 1000.0 * (ae_alive + dw7_sum) / max(d4, 1)
+    o4 = 1000.0 * (ae_alive + float(sum(dws))) / max(d4, 1)
     fund_out = m["vout"] + m["sup"] + m["credit"]
     fa = math.inf if fund_out <= 1e-9 else m["rev"] / fund_out
     acc_den = float(m["acc_den_t"][ev].sum())
@@ -3861,14 +3572,6 @@ def summarize(model: ElderCareModel) -> dict[str, Any]:
     relE = np.asarray(model.relE, dtype=np.float64)
     return {
         "O1": o1, "O1_alive": o1_alive, "O2": o2, "O2_alive": o2_alive, "O3": o3, "O4": o4, "O1_P23": o1_p23,
-        "O2_pub": o2_pub, "O2_shadow": o2_shadow, "O2_006": o2_006, "O4_006": o4_006,  # [F01, F02]
-        "UNphm": m["un_sum"] / n_mm, "SU_phm": m["su"] / n_mm,
-        "O2_pd7": (pdr["pd2"] + fb_cf) / n_mm, "O2_pd7pub": (pdr["pd2pub"] + fb_cf) / n_mm,  # [F02] post-death O2 term
-        "O4_death7": 1000.0 * dw7_sum / max(d4, 1),  # [F02] O4 death term (sum dw7_h)
-        "pd_lvl": list(pdr["lvl"]), "pd_min_S": pdr["min_S"], "pd_carry": int(pdr["carry"]),
-        "pd_fallback": len(pdr["fallback"]), "pd_bad": int(pdr["pd_bad"]), "pd_n": len(model.pd_deaths),
-        "pi_R_pm": m["pi_R"] / N_MONTHS_EVAL, "pi_cash_pm": m["pi_cash"] / N_MONTHS_EVAL,  # [F09] all agencies, per month
-        "cr_atcap_share": m["cr_atcap"] / m["cr_hours"] if m["cr_hours"] > 0 else 0.0,  # [F07]
         "c24_deaths": int(m["c24_deaths"]), "D4": int(d4), "censored_mm": int(m["censored_mm"]),
         "FA": fa, "fund_out": fund_out, "fund_out_phm": fund_out / n_mm, "fa_no_outlay": int(fund_out <= 1e-9),
         "sh_S0": float(m["sh_S0"]), "sh_S1": float(m["sh_S1"]),
@@ -4013,22 +3716,11 @@ def summarize(model: ElderCareModel) -> dict[str, Any]:
         "asset_applied": int(m.get("asset_applied", 0)),
         "price_21_23": [float(x) for x in model.vendor.price.played[7:8]],
         "c_full": float(p.c_full), "sns": float(p.sns), "gamma_ret": float(p.gamma_ret),
-        # ---- iter_006 [E02, E05, E08, E11]
-        "k": float(model.planner.combo[11]), "twin": int(model.twin), "sig_acc_lhs": float(p.sig_acc_lhs),
-        "credit_phm": m["credit"] / n_mm, "cr_hours": float(m["cr_hours"]),
-        "cr_mean_1kz": m["cr_w1kz"] / m["cr_hours"] if m["cr_hours"] > 0 else math.nan,
-        "cr_gt8_share": m["cr_gt8"] / m["cr_hours"] if m["cr_hours"] > 0 else 0.0, "cpay_max": float(m["cpay_max"]),
-        "access_ztop": m["acc_ztop_num"] / m["acc_ztop_den"] if m["acc_ztop_den"] > 0 else math.nan,
-        "O4_death": 1000.0 * float(sum(dws)) / max(d4, 1), "acc_chk": int(m["acc_chk"]),
-        "margin_chk_max": float(m["margin_chk_max"]),
     }
 
 
-
-
-
 # =====================================================================================================
-# Sweep orchestration (B.10) with a /tmp checkpoint of completed tasks
+# Sweep orchestration (spec sections 11 and 14)
 # =====================================================================================================
 _TR: TractData | None = None
 _LHS: dict[int, dict[str, float]] | None = None
@@ -4042,18 +3734,15 @@ def _init_worker() -> None:
 
 def _run_task(task: dict[str, Any]) -> list[dict[str, Any]]:
     """One (scenario, seed, raas[, tau in SC_AVOID]) burn-in shared by a chunk of combos (levers are SQ for t < 24; in SC_AVOID
-    the announced tau drives domicile exits from t = 12, so its burn-in is shared only within one tau). Combos listed in
-    task['twins'] run with the Tier T twin flag (k = 0 with c_f > 0 allowed) [E11]."""
+    the announced tau drives domicile exits from t = 12, so its burn-in is shared only within one tau)."""
     assert _TR is not None and _LHS is not None
     prm = get_params(task["seed"], task["sc"], _LHS)
     base = ElderCareModel(prm, _TR, task["combos"][0], raas_enabled=task["raas"])
     base.run_burn_in()
-    twins = {tuple(c) for c in task.get("twins", [])}
     out = []
     for combo in task["combos"]:
         mm = base.snapshot()
-        mm.set_combo(combo, float(task.get("res", {}).get(tuple(combo), 0.0)))  # [F10] Res = 2*Ohat(M04) for M16
-        mm.twin = tuple(combo) in twins
+        mm.set_combo(combo, task.get("res", {}).get(tuple(combo), 0.0))
         track = task.get("track", {}).get(combo)
         if track:
             mm.twin_track = dict(track)
@@ -4073,106 +3762,22 @@ def _chunks(lst: list[Any], n: int) -> list[list[Any]]:
     return [lst[i:i + n] for i in range(0, len(lst), n)]
 
 
-def task_key(t: dict[str, Any]) -> str:
-    """Checkpoint key of a task (tier, scenario, seed, raas, combos, twins); float64 values written with repr (exact)."""
-    return json.dumps([t["tier"], t["sc"], int(t["seed"]), bool(t["raas"]), [[repr(float(v)) for v in c] for c in t["combos"]],
-                       [[repr(float(v)) for v in c] for c in t.get("twins", [])], t.get("vname", ""),
-                       sorted([[repr(float(v)) for v in c], repr(float(r))] for c, r in t.get("res", {}).items())])
-
-
-class Checkpoint:
-    """Append-only pickle log of completed task results under a /tmp directory, so a crash loses no completed run.
-
-    A resumed sweep serves a task whose key is in the log from the log (the runs were executed by the earlier process and are
-    counted once); meta.json carries the benchmark and the wall time of earlier processes for the B.10 runtime guards."""
-
-    def __init__(self, directory: Path | None, resume: bool, spec_sha: str) -> None:
-        self.dir = directory
-        self.cache: dict[str, list[dict[str, Any]]] = {}
-        self.meta: dict[str, Any] = {"spec_sha256": spec_sha, "wall_before": 0.0, "bench_per_run": None}
-        if directory is None:
-            return
-        directory.mkdir(parents=True, exist_ok=True)
-        log = directory / "runs.pkl"
-        meta = directory / "meta.json"
-        if resume and meta.exists():
-            m = json.loads(meta.read_text())
-            if m.get("spec_sha256") != spec_sha:
-                raise RuntimeError(f"checkpoint {directory} was written for another spec; use a new --checkpoint-dir")
-            self.meta.update(m)
-            if log.exists():
-                import pickle
-                with log.open("rb") as f:
-                    while True:
-                        try:
-                            k, v = pickle.load(f)
-                        except EOFError:
-                            break
-                        except Exception:  # noqa: BLE001 - a torn last record (crash during write) is dropped
-                            break
-                        self.cache[k] = v
-        elif not resume:
-            for p_ in (log, meta):
-                if p_.exists():
-                    p_.unlink()
-        self._f = log.open("ab")
-        self.save_meta()
-
-    def save_meta(self) -> None:
-        if self.dir is not None:
-            (self.dir / "meta.json").write_text(json.dumps(self.meta, indent=1))
-
-    def put(self, key: str, val: list[dict[str, Any]]) -> None:
-        if self.dir is None:
-            return
-        import pickle
-        pickle.dump((key, val), self._f, protocol=pickle.HIGHEST_PROTOCOL)
-        self._f.flush()
-        os.fsync(self._f.fileno())
-
-    def close(self) -> None:
-        if self.dir is not None:
-            self._f.close()
-
-
 class Sweep:
-    def __init__(self, workers: int, ckpt: Checkpoint | None = None) -> None:
+    def __init__(self, workers: int) -> None:
         self.workers = workers
         self.res: dict[tuple[str, bool, Combo, int], dict[str, Any]] = {}
         self.calib: dict[tuple[str, bool, int], dict[str, Any]] = {}
         self.n_runs = 0
-        self.n_cached = 0  # runs served from the checkpoint (executed by an earlier process)
         self.by_tier: dict[str, int] = {}
-        self.ckpt = ckpt or Checkpoint(None, False, "")
         self.pool = mp.get_context("fork").Pool(workers, initializer=_init_worker)
-        self.t_exec = 0.0  # wall time spent executing (not cached) tasks in this process
-        self.n_exec = 0
-        self.res_rm: dict[float, float] = {}  # [F10] Rm -> Res (USD); set after Tier A0 (Res = 2*Ohat(M04))
 
-    def run(self, tasks: list[dict[str, Any]], keep: bool = True, tier_count: str | None = None) -> list[dict[str, Any]]:
+    def run(self, tasks: list[dict[str, Any]], keep: bool = True) -> list[dict[str, Any]]:
         tasks = sorted(tasks, key=lambda t: -len(t["combos"]))
-        for t in tasks:  # [F10] launch reserve of every Rm > 0 combo (M16) travels with its task
-            rmc = [tuple(c) for c in t["combos"] if c[10] > 0.0]
-            if rmc:
-                if any(c[10] not in self.res_rm for c in rmc):
-                    raise RuntimeError("Rm > 0 combo scheduled before Res(Rm) was computed")
-                t["res"] = {c: self.res_rm[c[10]] for c in rmc}
         out: list[dict[str, Any]] = []
-        todo, done = [], []
-        for t in tasks:
-            k = task_key(t)
-            if k in self.ckpt.cache:
-                done.append(self.ckpt.cache[k])
-            else:
-                todo.append(t)
-        t0 = time.time()
-
-        def take(lst: list[dict[str, Any]], cached: bool) -> None:
+        for lst in self.pool.imap_unordered(_run_task, tasks):
             for s in lst:
                 self.n_runs += 1
-                self.n_cached += int(cached)
-                tier = tier_count or s["tier"]
-                self.by_tier[tier] = self.by_tier.get(tier, 0) + 1
+                self.by_tier[s["tier"]] = self.by_tier.get(s["tier"], 0) + 1
                 if keep:
                     key = (s["sc"], s["raas"], s["combo"], s["seed"])
                     if key in self.res:
@@ -4180,27 +3785,16 @@ class Sweep:
                     self.res[key] = s
                     self.calib.setdefault((s["sc"], s["raas"], s["seed"]), s["calib"])
                 out.append(s)
-
-        for lst in done:
-            take(lst, True)
-        n0 = len(out)
-        for t, lst in zip(todo, self.pool.imap(_run_task, todo)):
-            self.ckpt.put(task_key(t), lst)
-            take(lst, False)
-        if todo:
-            self.t_exec += time.time() - t0
-            self.n_exec += len(out) - n0
         return out
 
     def close(self) -> None:
         self.pool.close()
         self.pool.join()
-        self.ckpt.close()
 
 
 def make_tasks(tier: str, sc: str, seeds: list[int], combos: list[Combo], raas: bool = True, chunk: int = 27,
                track: dict[tuple[Combo, int], dict[int, int]] | None = None,
-               twins: list[Combo] | None = None) -> list[dict[str, Any]]:
+               res: dict[Combo, float] | None = None) -> list[dict[str, Any]]:
     groups: dict[float, list[Combo]] = {}
     for c in combos:
         groups.setdefault(c[1] if sc == "SC_AVOID" else 0.0, []).append(c)
@@ -4208,9 +3802,9 @@ def make_tasks(tier: str, sc: str, seeds: list[int], combos: list[Combo], raas: 
     for seed in seeds:
         for grp in groups.values():
             for ch in _chunks(grp, chunk):
-                t: dict[str, Any] = {"tier": tier, "sc": sc, "seed": seed, "raas": raas, "combos": ch}
-                if twins:
-                    t["twins"] = [c for c in ch if c in twins]
+                t = {"tier": tier, "sc": sc, "seed": seed, "raas": raas, "combos": ch}
+                if res:
+                    t["res"] = {c: float(res[c]) for c in ch if c in res}
                 if track is not None:
                     t["track"] = {c: track.get((c, seed), {}) for c in ch}
                 tasks.append(t)
@@ -4230,43 +3824,56 @@ def bootstrap_ci(d: np.ndarray) -> tuple[float, float, float]:
     return float(np.median(d)), float(lo), float(hi)
 
 
-def base_of(c: Combo) -> Combo:
-    """The member (tau = 0, k = 1 restored for a twin is NOT done here): the combo with tau set to 0."""
-    return c[:1] + (0.0,) + c[2:]  # type: ignore[return-value]
-
-
-def cfg_id(c: Combo) -> str:
-    """Configuration id without tau, e.g. F30_I1_cf4_sc1_k1 (B.3)."""
-    return f"F{c[2]:g}_I{int(c[3])}_cf{c[4]:g}_sc{int(c[9])}_k{int(c[11])}" + (f"_rm{int(c[10])}" if c[10] else "")  # [F10]
-
-
-def pid_of(c: Combo, twin: bool = False) -> str:
-    """V0_tau{tau}_F{F}_I{I}_cf{c_f}_sc{sco}_k{k}_L0_cap2_sb0_rm0, tau written as format(tau, '.6g') (B.3); twins + '_twin'."""
-    s = (f"V{c[0]:g}_tau{format(float(c[1]), '.6g')}_F{c[2]:g}_I{int(c[3])}_cf{c[4]:g}_sc{int(c[9])}_k{int(c[11])}"
-         f"_L{int(c[5])}_cap{c[6]:g}_sb{int(c[7])}_rm{int(c[10])}")
-    return s + ("_twin" if twin else "")
+def pid_of(c: Combo) -> str:
+    """V{V}_tau{tau}_F{F}_I{I}_cf{c_f}_sc{sco}_L{L}_cap{cap}_sb{SB}_rm{Rm} [D23, D24] (+ _nocap for Tier G variants)."""
+    s = (f"V{c[0]:g}_tau{c[1]:g}_F{c[2]:g}_I{int(c[3])}_cf{c[4]:g}_sc{int(c[9])}_L{int(c[5])}_cap{c[6]:g}_sb{int(c[7])}"
+         f"_rm{int(c[10])}")
+    return s + ("_nocap" if c[8] else "")
 
 
 def fmt(x: Any, nd: int = 4) -> str:
     if x is None:
         return "n/a"
-    if isinstance(x, (float, np.floating)) and math.isnan(float(x)):
+    if isinstance(x, float) and math.isnan(x):
         return "undefined"
-    if isinstance(x, (float, np.floating)) and math.isinf(float(x)):
+    if isinstance(x, float) and math.isinf(x):
         return "inf"
-    return f"{float(x):.{nd}f}"
+    return f"{x:.{nd}f}"
 
 
 def with_tau(y: Combo, tau: float) -> Combo:
     return y[:1] + (float(tau),) + y[2:]  # type: ignore[return-value]
 
 
-def with_k(y: Combo, k: float) -> Combo:
-    return y[:11] + (float(k),)  # type: ignore[return-value]
+def with_lab(y: Combo, F: float | None = None, I: float | None = None, cf: float | None = None,
+             sco: float | None = None) -> Combo:
+    """Replace labour levers; c_f = 0 forces sco = 0 (sco is canonical 0 when c_f = 0) [D24, D25]."""
+    cf_ = y[4] if cf is None else float(cf)
+    sco_ = y[9] if sco is None else float(sco)
+    if cf_ == 0.0:
+        sco_ = 0.0
+    return (y[0], y[1], y[2] if F is None else float(F), y[3] if I is None else float(I), cf_, y[5], y[6], y[7], y[8],
+            sco_, y[10])
+
+
+def with_vs(y: Combo, v: tuple[float, float, float, float]) -> Combo:
+    """Replace the voucher-security block (V, L, cap, SB) [D13]."""
+    return (v[0], y[1], y[2], y[3], y[4], v[1], v[2], v[3], y[8], y[9], y[10])
+
+
+def with_rm(y: Combo, rm: float) -> Combo:
+    return y[:10] + (float(rm),)  # type: ignore[return-value]
+
+
+def with_nocap(y: Combo, nocap: float) -> Combo:
+    return y[:8] + (float(nocap),) + y[9:]  # type: ignore[return-value]
+
+
+def vs_of(y: Combo) -> tuple[float, float, float, float]:
+    return (y[0], y[5], y[6], y[7])
 
 
 def shrev(s: dict[str, Any], tau: float) -> float:
-    """iter_005 shadow revenue tau*S1 - (tau^2/0.05)*S2 (S1 = sh_S0, S2 = sh_S1) [C03, E04]."""
     return tau * s["sh_S0"] - tau * tau * s["sh_S1"] / 0.05
 
 
@@ -4280,12 +3887,11 @@ def weights_o2(w2: float) -> tuple[float, float, float, float]:
 
 def safe_num(x: float) -> float:
     """JSON-safe value: +inf (FA with no outlay) -> 1e9; undefined (nan) -> -1 (documented sentinels)."""
-    x = float(x)
-    if math.isinf(x):
+    if isinstance(x, float) and math.isinf(x):
         return 1e9 if x > 0 else -1e9
-    if math.isnan(x):
+    if isinstance(x, float) and math.isnan(x):
         return -1.0
-    return x
+    return float(x)
 
 
 def pareto_idx(pts: np.ndarray) -> list[int]:
@@ -4297,131 +3903,31 @@ def pareto_idx(pts: np.ndarray) -> list[int]:
     return keep
 
 
-def q_fa(v: Any, q: float) -> float:
-    """numpy.quantile(method='linear') with +inf replaced by the sentinel 1e9 [D29, E04]."""
-    a = np.asarray(v, dtype=np.float64)
-    a = np.where(np.isinf(a), 1e9, a)
-    return float(np.quantile(a, q, method="linear"))
+def relax(cons: dict[Combo, dict[str, Any]], keys: list[str], order: list[str]) -> tuple[list[str], list[str]]:
+    retained = list(keys)
+    dropped: list[str] = []
+    for k in order:
+        if any(all(cc[r] for r in retained) for cc in cons.values()):
+            break
+        retained.remove(k)
+        dropped.append(k)
+    return retained, dropped
 
 
-# ---------------------------------------------------------------------------------------------------
-# B.6 earmark sizing: closed-form shadow start and the deterministic realized-FA bisection point rule [E04]
-TAU_MAX = 0.05
-SH_GRID = [1e-6 * (0.05 / 1e-6) ** (i / 2000.0) for i in range(2001)]
-
-
-def shfa(tau: float, S1: np.ndarray, S2: np.ndarray, FO: np.ndarray) -> np.ndarray:
-    """ShFA_s(tau') = (tau'*S1_s - (tau'^2/0.05)*S2_s)/FundOut_s (+inf if FundOut_s <= 1e-9) (B.6)."""
-    num = tau * S1 - (tau * tau / 0.05) * S2
-    with np.errstate(divide="ignore", invalid="ignore"):
-        return np.where(FO > 1e-9, num / np.where(FO > 1e-9, FO, 1.0), math.inf)
-
-
-def tau_shadow_start(S1: np.ndarray, S2: np.ndarray, FO: np.ndarray) -> tuple[float, int]:
-    """B.6 shadow start: first grid point tau'_i with p25 ShFA >= 1, then linear bisection on (tau'_{i-1} or 0, tau'_i] to width
-    <= 1e-9, upper end; 0.05 if no grid point qualifies. Returns (tau_sh, i) with i = -1 when none qualifies."""
-    def ok(t: float) -> bool:
-        return q_fa(shfa(t, S1, S2, FO), 0.25) >= 1.0
-
-    for i, t in enumerate(SH_GRID):
-        if ok(t):
-            lo, hi = (SH_GRID[i - 1] if i > 0 else 0.0), t
-            while hi - lo > 1e-9:
-                mid = 0.5 * (lo + hi)
-                if ok(mid):
-                    hi = mid
-                else:
-                    lo = mid
-            return hi, i
-    return TAU_MAX, -1
-
-
-# [F05] C.6 interior bisection: target P* = 1.25, acceptance band [1.15, 1.40], warm starts W(y), at most 8 evaluations
-P_TARGET = 1.25
-AB_LO, AB_HI = 1.15, 1.40
-W_START: dict[str, float] = {
-    "M02": 0.00898708, "M03": 0.00967202, "M04": 0.00992907, "M05": 0.0110822, "M06": 0.0128162, "M07": 0.0135063,
-    "M08": 0.0146535, "M09": 0.00839201, "M10": 0.0083258, "M11": 0.009054, "M12": 0.00946807, "M13": 0.0101251,
-    "M14": 0.011707, "M15": 0.0137184,
-}
-
-
-def bisect_state(trace: list[tuple[float, float]]) -> tuple[float, float, float | None, float | None]:
-    """(a, Pa, b, Pb) after the C.6 update rule over the trace in order: P < 1.15 -> a; P > 1.40 -> b (a = 0, P(0) = 0 at start)."""
-    a, pa, b, pb = 0.0, 0.0, None, None
-    for tau, P in trace:
-        if P < AB_LO:
-            a, pa = tau, P
-        elif P > AB_HI:
-            b, pb = tau, P
-    return a, pa, b, pb
-
-
-def bisect_fallback(trace: list[tuple[float, float]]) -> tuple[float, str]:
-    """C.6 fallback: the evaluated tau with P in [1.0, 1.5] minimizing |P - 1.25| (ties -> lower tau) [K3-NOT-INTERIOR], else the
-    evaluated tau minimizing |P - 1.25| [K3-OUT-OF-BAND]."""
-    inb = [(abs(P - P_TARGET), t) for t, P in trace if 1.0 <= P <= 1.5]
-    if inb:
-        return min(inb)[1], "[K3-NOT-INTERIOR]"
-    return min((abs(P - P_TARGET), t) for t, P in trace)[1], "[K3-OUT-OF-BAND]"
-
-
-def bisect_next(trace: list[tuple[float, float]], tau_start: float, max_eval: int = 8) -> tuple[str, float, str]:
-    """C.6 point rule. Returns ('eval', tau_next, '') or ('stop', tau_star, flags); flags '[IN-BAND]' for an accepted point, else
-    the stop reason ([TAU-CAP], [FA-JUMP], [MAX-EVAL]) followed by the fallback flag ([K3-NOT-INTERIOR] or [K3-OUT-OF-BAND])."""
-    if not trace:
-        return ("eval", float(tau_start), "")
-    for t_, P_ in trace:
-        if AB_LO <= P_ <= AB_HI:
-            return ("stop", t_, "[IN-BAND]")
-
-    def fb(reason: str) -> tuple[str, float, str]:
-        t_, f_ = bisect_fallback(trace)
-        return ("stop", t_, f"{reason} {f_}")
-
-    if len(trace) >= max_eval:
-        return fb("[MAX-EVAL]")
-    a, pa, b, pb = bisect_state(trace)
-    tau_i, p_i = trace[-1]
-    if b is None:
-        if tau_i == TAU_MAX:
-            return fb("[TAU-CAP]")
-        nxt = min(TAU_MAX, tau_i * P_TARGET / p_i) if p_i > 0.0 else min(TAU_MAX, 4.0 * tau_i)
-    elif a == 0.0:
-        nxt = b * P_TARGET / pb
-    else:
-        if b / a <= 1.01:
-            return fb("[FA-JUMP]")
-        nxt = math.exp(math.log(a) + (P_TARGET - pa) / (pb - pa) * (math.log(b) - math.log(a)))
-        nxt = min(max(nxt, a * (b / a) ** 0.2), a * (b / a) ** 0.8)
-    if any(abs(nxt - t_) <= 1e-12 * max(abs(t_), 1e-300) for t_, _ in trace):
-        return fb("[FA-JUMP]")
-    return ("eval", float(nxt), "")
-
-
-def n_runs_formula(nA: int, nAll: int, n6: int, n7: int, n_r0: int, n_rp7: int, n_i1: int, n_cfp: int, sum_eval: int,
-                   n_twin_i1: int, n_twin_i0: int, nF: int, n_b16: int) -> int:
-    """C.12 exact count for general seed-set sizes (nA = |101..116|, nAll = |101..164|): 16|R6| + 48|R6_0| + 64*sum n_eval + 64 [B16]
-    + 288|R7| + 48|R7_I1| + 32|R7+| + 16|R7_cf+| + 16(|R7_cf+| + 1) + 16|R7| + 224 + 16 + 6 [F15]; with |R6| = 15, |R7| = 16,
-    |R7_I1| = 8, |R7_cf+| = 13 it is 6230 + 48|R6_0| + 32|R7+| + 64*sum n_eval."""
-    return (nA * n6 + (nAll - nA) * n_r0 + nAll * sum_eval + nAll * n_b16 + 18 * nA * n7 + 3 * nA * n_i1 + 2 * nA * n_rp7
-            + nA * n_cfp + nA * (n_cfp + 1) + nA * n7 + nA * (5 * n_twin_i1 + 4 * n_twin_i0) + 2 * nF + 6)
-
-
-assert n_runs_formula(16, 64, 15, 16, 1, 15, 8, 13, 14 * 8, 2, 1, 8, 1) == 13926
-assert n_runs_formula(16, 64, 15, 16, 0, 0, 8, 13, 0, 2, 1, 8, 1) == 6230 + 0  # the C.12 constant (|R6_0| = |R7+| = 0)
+def feasible(cc: dict[str, Any], retained: list[str]) -> bool:
+    return all(cc[k] for k in retained)
 
 
 class Analysis:
-    """Leader statistics over a finished set of runs (B.7)."""
+    """Leader statistics over a finished set of runs (spec section 11)."""
 
     def __init__(self, sw: Sweep) -> None:
         self.sw = sw
         self.res = sw.res
-        self.reuse = dict(REUSE_I0)  # a reuse rule whose Tier V run differs is removed [D02]
+        self.reuse = dict(REUSE_I0)  # a reuse rule whose Tier V run differs is removed and replaced by executed runs [D02]
 
     def _sc(self, sc: str, c: Combo) -> str:
-        # Reuse rules: I_idx = 0 members in SC_IDX_SUSPEND / SC_PAD30 = SC_CENTRAL, SC_IDX_SUSPEND_CUT = SC_MCD_CUT.
+        # Reuse rules (section 14): I_idx = 0 members in SC_IDX_SUSPEND / SC_PAD30 = SC_CENTRAL, SC_IDX_SUSPEND_CUT = SC_MCD_CUT.
         return self.reuse[sc] if (sc in self.reuse and c[3] == 0.0) else sc
 
     def r(self, sc: str, c: Combo, s: int, raas: bool = True) -> dict[str, Any]:
@@ -4431,7 +3937,7 @@ class Analysis:
         return (self._sc(sc, c), raas, tuple(c), s) in self.res
 
     def cal_status(self, sc: str, s: int) -> dict[str, Any] | None:
-        sc_c = "SC_CENTRAL" if sc in CAL_FROM_CENTRAL else sc
+        sc_c = "SC_CENTRAL" if sc in CAL_FROM_CENTRAL else sc  # no SQ burn-in of their own at the levers [D11]
         st = self.sw.calib.get((sc_c, True, s))
         if st is None and sc in REUSE_I0:
             st = self.sw.calib.get((REUSE_I0[sc], True, s))
@@ -4453,1737 +3959,1002 @@ class Analysis:
     def Js(self, sc: str, c: Combo, seeds: list[int], **kw: Any) -> np.ndarray:
         return np.array([self.J(sc, c, s, **kw) for s in seeds])
 
-    def Jp(self, sc: str, c: Combo, s: int, pu: float, ref_sc: str | None = None) -> float:
-        """[F01] J at shadow price p: O2(p) = O2_pub + (p/45.24)*O2_shadow (O4 unchanged); Jp(.., 45.24) == J up to rounding."""
-        x = self.r(sc, c, s)
-        q = self.r(ref_sc or sc, SQ, s)
-        o2x = x["O2_pub"] + (pu / PU0) * x["O2_shadow"]
-        o2q = q["O2_pub"] + (pu / PU0) * q["O2_shadow"]
-        return (0.40 * x["O1"] / q["O1"] + 0.20 * (o2x - o2q) / 50.0
-                + 0.20 * x["O3"] / max(q["O3"], 0.01) + 0.20 * x["O4"] / max(q["O4"], 1e-6))
-
-    def J006(self, sc: str, c: Combo, s: int, ref_sc: str | None = None) -> float:
-        """[F01] the iter_006 objective J_006 (O2_006, O4_006), reported beside J and deciding nothing."""
-        return self.J(sc, c, s, ref_sc=ref_sc, o2key="O2_006", o4key="O4_006")
-
     def vals(self, sc: str, c: Combo, seeds: list[int], key: str) -> np.ndarray:
         return np.array([float(self.r(sc, c, s)[key]) for s in seeds])
 
     def med(self, sc: str, c: Combo, seeds: list[int], key: str) -> float:
         v = self.vals(sc, c, seeds, key)
-        return float(np.nanmedian(v)) if len(v) and not np.all(np.isnan(v)) else math.nan
+        return float(np.nanmedian(v)) if not np.all(np.isnan(v)) else math.nan
+
+
+IMPL_NOTES = [
+    "[IMPL] t=0 households keep the iter_001 Gaussian-copula rank stratification of z_W so H4 holds in every run; replacements use raw draws.",
+    "[IMPL] Aide arrays are indexed by person id and grow with entrants; separated persons get sector GONE and are never reused. The aide_choice stream draws n_ids(t) uniforms per use (ids existing before month t); entrants do not re-choose in their entry month and their tenure at t+1 is 1.",
+    "[IMPL] SC_AVOID burn-ins are shared only among combos with the same tau (exits from t = 12 use the announced tau); its calibration status is SC_CENTRAL's.",
+    "[IMPL] Voucher ledger: one real slot and one ghost slot per household; a held claim's household OOP is computed as if paid (vendor fronts it). K6 vpl uses the claim amount vc of legitimate claim-months (paid or held).",
+    "[IMPL] Verification events are processed at the end of step 7 in household-slot order (real slot before ghost slot of the same household cannot both exist). A detected subscription keeps its held claims until debarment forfeits them.",
+    "[IMPL] Debarment: at the detection month every held claim is forfeited and every ghost subscription ends; no claim is paid or held from t+1.",
+    "[IMPL] chat_h uses the slot's a_h,t over its last min(3, months alive) months; cohort post-death months add omega*H_ADL_last + (1-omega)*H_oth_last to both O1 numerator and denominator, count as catastrophic need-months in O3 when n_last > 0 and y below the t=24 median, and deaths count once in the O4 numerator.",
+    "[IMPL] TU12 counts members of the t=24 base set (bottom-half income, taper > 0, n > 0) that make a voucher claim (legitimate or misreport, paid or held) on a real subscription in t = 24..35; members who die keep their count.",
+    "[IMPL] CAP_GAMING: at the t = 21 vendor decision the price arm is replaced by the smallest arm >= 1.5 x the chosen arm (<= 1000) and credited to that arm; later decisions are the bandit's own.",
+    "[IMPL] JSON sentinels: FA = +inf (no fund outlay) is written as 1e9; undefined metrics (nan) are written as -1 (undefined K1/K6 inputs still FAIL).",
+    "[IMPL] [CODE prior sampling] auxiliary 1e5 draws are stratified uniforms (one per 1/n stratum) seeded from seed 101 (iter_002 convention).",
+    "[IMPL] Robustness rank = rank by median J (J_ref where no SQ run exists) within the scenario's run set (R, R_I1, R+ or R_V+) [D15]; rank <= ceil(0.25*set size) is robust; a combo outside the set has no rank ('not in set').",
+    "[IMPL] [D03, D21] The D03 inputs are the logged per-month records of t-3..t-1 (nF, nL, claim sum and count, legitimate payments after pro-rating); nE = |N_elig_{t-1}| is recorded every month. The nL0_t count (D21) is taken in step 7 of t-1 on the same real-subscription set that is charged c_full (active or failed), with taper(y_h) at that point; PT0_t uses the price and add-on arms drawn in step 1 of t. The debarred vendor's rebate (D21) and the D04/D10 step-7 order (a)-(e) (D21) follow the spec as written.",
+    "[IMPL] [D16, D21] CH10 retention (as CH3): a base-set member whose slot is replaced (death or domicile exit) before s + 12 leaves both the numerator and the denominator of ret12.",
+    "[IMPL] [D05] fill_z,sd and r_ipb_{t-1} use t-1 = 0 at t = 0; family-IP wage w_fip uses the household's own tract Seattle flag.",
+    "[IMPL] [D30] chat_h averages only post-commit ring entries (the last min(3, t - 24, months alive) months, at least 1); iter_004 also averaged t < 24 months into a t = 24..26 death.",
+    "[IMPL] [D23, E1] when T_launch > 24 and pr_{T_launch-1} < 1 (no backstop), pr is reset to 1 at launch so no credit or index falls due from the fill phase; the reset is logged (pr_launch_fix).",
+    "[IMPL] [D23] Ohat(z) uses z's Tier A runs (tau = 0, Rm = 0, SC_CENTRAL, calibrated seeds of 101..116, all 16 if fewer than 8); R members are all in G, so these runs exist.",
+    "[IMPL] [D23] in the fill phase the Medicaid index is still computed from t = 24 with the committed F and I_idx (so its state is continuous at launch) but paid only from T_launch.",
+    "[IMPL] [D22] NE_t (taper > 0 and n > 0) is counted at the end of step 8 of month t and enters the decision at t + 1.",
+    "[IMPL] [D33] replacement households draw u_conv in creation order; their conversion indicator is evaluated against the month's wage on entry.",
+    "[IMPL] [D26] acceptance by z_h decile: deciles of z_h = sig_acc*(2u_acc - 1) are taken on u_acc (equal-width deciles of [-sig_acc, sig_acc]), weighted by the Medicaid agency hours requested and accepted (t >= 24).",
+    "[IMPL] [D27] CH11 auth = A_h,t summed over alive S59 members whatever their mode; access_ex_fip_auth = iter_004 access_auth with family-IP hours removed from numerator and denominator.",
+    "[IMPL] [D34] planning_band counts gifts made only because of the widened band; planning_g2 counts gifts made only because of g2_h.",
+    "[IMPL] [CODE prior sampling] every seed of each block is range-checked in every scenario (iter_004 checked only the block's last seed through a loop-variable slip).",
+    "[IMPL] [D25] Tier D and CH3 use the R500 image at tau* of its first preimage in R (R500_src), not the image's own Tier A tau*.",
+]
 
 
 def git_ref() -> str:
     try:
-        return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=REPO_ROOT, text=True,
-                                       stderr=subprocess.DEVNULL).strip()
+        return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=REPO_ROOT, text=True).strip()
     except Exception:  # noqa: BLE001
         return "unknown"
 
 
+BENCH_COMBO: Combo = mk_combo((35.0, 1.0, 8.0, 0.0), V0_VS)  # (V0, F35, I1, cf8, sco0) [D39]
+assert BENCH_COMBO in A1_COMBOS
 # Tier V comparator [D02]: run labels and the arrays stored only for the SC_CENTRAL SQ runs are not metrics
 REUSE_CMP_EXCLUDE = ("tier", "sc", "a_b", "a_ipw")
 PAD_DIAG_KEYS = ("pad_share", "pad_det", "pad_excess_gross_phm", "pad_excess_net_phm", "pad_net_sup_share")
-RUN_BOUND = 13926  # C.12 upper bound [F15]
-LEVER_IDX = (0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11)  # combo index of each LEVER_KEYS entry (nocap at 8 is not a lever) [E02]
-assert len(LEVER_IDX) == len(LEVER_KEYS)
+RUN_BOUND = 12484  # spec section 14 upper bound [D39]
+LEVER_IDX = (0, 1, 2, 3, 4, 5, 6, 7, 9, 10)  # combo index of each LEVER_KEYS entry (nocap at 8 is not a lever) [D23, D24]
 DIAG_KEYS = ("O2_alive", "O1_P23", "c24_deaths", "access", "acc", "gray_hour_share", "ip_hour_share", "sg_mean", "sg_late",
              "p_gray_mean", "p_gray_clip_hi_share", "formal_head_late", "formal_wage_late", "outside_wage_late", "pool_late",
              "seps_per_month", "ents_per_month", "ch7_formal_sep_annual", "price_med", "markup_med", "g_med", "c_care_clip",
-             "wh_pos_share", "pad_det", "pad_excess_gross_phm", "pad_excess_net_phm", "pooled_share",
+             "vendor_price_mean", "wh_pos_share", "pad_det", "pad_excess_gross_phm", "pad_excess_net_phm", "addon_share",
+             "leak_gross", "leak_net", "forfeit_phm", "gpg", "claw_phm", "tu12", "to_per_unit", "pooled_share",
              "pooled_saving_rate", "neighbour_rate", "split_rate", "coalitions_per_month", "rev_phm", "medrec_phm",
              "g_backstop_phm", "idle_fund_phm", "dw_phm", "exits_dom", "gifts", "pen_months_mean", "ch1_liquid12",
-             "ch1_topdecile_rev_share", "ch1_lag_months", "ch3_vendor_margin", "waived_phm", "conv_step",
-             "O1_alive", "fip_phm", "fampay_phm", "fip_share_ip", "fip_share_mcd", "access_ex_fip", "access_sd0", "access_sd1",
-             "pr_min", "rationed_phm", "rationed_ip_share", "unpaid_sup_phm", "unpaid_credit_phm", "msp_max", "ext_phm",
-             "uf_mean", "relE_mean", "a_min", "a_med", "a_max", "chat_min", "chat_med", "chat_max",
-             # iter_005 / iter_006
-             "O2_chat", "O2_noext", "O4_unw", "O2_cf", "extpub_phm", "access_auth", "auth_drift", "credit_phm", "cr_mean_1kz",
-             "cr_gt8_share", "cpay_max", "access_ztop", "O4_death",
-             # iter_007 [F01, F02, F07, F09]
-             "O2_pub", "O2_shadow", "O2_006", "O4_006", "UNphm", "SU_phm", "O2_pd7", "O4_death7", "cr_atcap_share",
-             "pi_R_pm", "pi_cash_pm", "pd_fallback", "pd_carry")
-THETAS = (0.85, 0.875, 0.90, 0.925)
+             "ch1_topdecile_rev_share", "ch1_lag_months", "ch3_retention12", "ch3_vendor_margin", "waived_phm", "conv_step",
+             # iter_004 [D20]
+             "O1_alive", "cb_phm", "cbc_phm", "cbu_phm", "fr_mean", "fr_pos_share", "fip_phm", "fampay_phm", "fip_share_ip",
+             "fip_share_mcd", "access_ex_fip", "access_sd0", "access_sd1", "pr_min", "rationed_phm", "rationed_ip_share",
+             "unpaid_sup_phm", "unpaid_credit_phm", "unpaid_v_phm", "msp_max", "ext_phm", "uf_mean", "relE_mean", "a_min",
+             "a_med", "a_max", "chat_min", "chat_med", "chat_max", "ch10_signup", "ch10_active_pm", "ch10_ret12")
 
 
-@dataclass(frozen=True)
-class Plan:
-    """Seed sets and members of one execution. FULL = B.10; SMOKE = a small structural test (never written to runs/)."""
-    seeds_a: tuple[int, ...]
-    seeds_all: tuple[int, ...]
-    members: tuple[Combo, ...]
-    max_eval: int
-    f_seeds: tuple[int, ...]
-    smoke: bool
-
-
-FULL_PLAN = Plan(tuple(SEEDS_A), tuple(SEEDS_ALL), tuple(R7), 8, tuple(SEEDS_A[:8]), False)
-SMOKE_PLAN = Plan((101, 102), (101, 102, 117, 118), (SQ, H1, M05, M09, H2, M16), 2, (101,), True)
-
-
-IMPL_NOTES = [
-    "[IMPL] [F01] O2 = [Out + ExtPub + SU + sum PD2]/(N_h*120); SU = sum over C24 alive members and t = 24..143 of "
-    "p_u,t*UN_h,t with p_u,t = 45.24*(1 + d_r)^floor(t/12) and UN_h,t = max(0, A_h,t - (D_hum + H_sub)) for needing households; "
-    "O2_pub drops SU and uses the post-death charge without the shadow part; O2_shadow = O2 - O2_pub (checked within 1e-9 per run, "
-    "[CODE objective accounting]). J at another price p uses O2(p) = O2_pub + (p/45.24)*O2_shadow, so it is linear in p.",
-    "[IMPL] [F02] post-death matching stores, for every C24 slot and t = 23..143, ALIVE, n, e (int8) and a, UN, AE (float64) in "
-    "121 x N_H arrays; deaths are grouped by (t_d, level, key) and each group's forward masked means are computed once (no random "
-    "numbers). A slot replaced after death or exit is a new household outside C24. Deaths whose pool has fewer than 5 members at "
-    "level 0 keep the iter_006 cf_h,t sum ([PD-FALLBACK-006]).",
-    "[IMPL] [F05] the interior bisection is a pure function bisect_next(trace, W(y), max_eval); [CODE bisection] recomputes every "
-    "point from the logged (tau, P) pairs. M16 is not bisected: tau*(M16) = tau*(M04) and its 64 SC_CENTRAL runs are Tier B16.",
-    "[IMPL] [F07] the cap is applied per household and month to cpay = c_f*(1 + k*z_h) before pro-rating; the acceptance threshold "
-    "uses the capped value (kz_add carries pr_{t-1}*(cpay_raw - cpay), exactly 0 where the cap is slack, so uncapped runs are "
-    "bitwise iter_006's acceptance).",
-    "[IMPL] [F09] the agency bandit reward is the flat-credit margin pi^R (iter_006 pi_k without pr*c_f*k*sum z_h*AGM); the cash "
-    "profit pi^cash is accumulated beside it and enters no rule.",
-    "[IMPL] [F10] Res = 2*Ohat(M04), Ohat(M04) = median over M04's calibrated Tier A0 seeds of FundOut/120, computed once after Tier "
-    "A0 and passed to every M16 task; the fund fills from t = 24 and launches when it reaches Res, at the latest t = 60.",
-    "[IMPL] [E12] checkpoint: every completed task's results are appended to <checkpoint-dir>/runs.pkl (default /tmp/sim_iter_007_ckpt) "
-    "and a resumed run (--resume) serves those tasks from the log; they are counted once in n_runs. The guards use the wall time "
-    "of all processes (meta.json) and the measured time per executed run.",
-    "[IMPL] [E09] calibration: statistics use the calibrated seeds of the scenario (all seeds if fewer than half are calibrated, the "
-    "UNTRUSTED rule); NO_BACKSTOP and REPEAL take SC_CENTRAL's status; J_ref in a scenario without an SQ run uses the seeds "
-    "calibrated in both SC_CENTRAL and that scenario (all 16 if none).",
-    "[IMPL] [E12] the smoke plan (--smoke) uses 2 + 2 seeds, 6 members (SQ, M04, M05, M09, M15, M16) and at most 2 bisection "
-    "evaluations, writes only under /tmp and is labelled [SMOKE]; it is a structural test, not a result.",
-]
-
-# Implementer questions (spec ambiguities; the literal reading is implemented and reported in the results) [Agent 3]
-IMPLEMENTER_QUESTIONS = [
-    "[IMPLEMENTER QUESTION 1] C.3 break-even prices: p_be is the smallest q in Q = {0} U {-alpha_s/beta_s in [0, 45.24]} meeting the "
-    "rule; at a root the seed's difference is 0 up to rounding, so d_s(q) >= 0 is tested with a 1e-12 tolerance (reported only).",
-    "[IMPLEMENTER QUESTION 2] C.4 C24 is the set of slots alive at t = 24 (h_cohort set before the deaths of t = 24); the month-23 row "
-    "is stored with ALIVE = 1 for every C24 slot so that a death at t = 24 matches on its t = 23 state.",
-    "[IMPLEMENTER QUESTION 3] CLAIM-45 (a) is evaluated on the absolute gaps abs(g(y)) <= abs(g(TW(y))) (F08); the signed gaps are "
-    "reported beside them.",
-    "[IMPLEMENTER QUESTION 4] [CODE iter_006 regression] compares the SQ aggregates printed in runs/iter_006/03_sim_results.json "
-    "(SC_CENTRAL median O2_006 169.63, O4_006 14.345, access 0.7301, access_auth 0.742, access_sd0 0.1658, access_sd1 0.9474; CLAIM-37 "
-    "SQ curve 0.6991/0.6944/0.6774) at their printed precision; the bitwise SQ comparison against pipelines/sim/sim_iter_006.py is a "
-    "unit test (tests/test_sim_iter_007.py).",
-    "[IMPLEMENTER QUESTION 5] 'no [CODE] invariant failed in any run of x' counts every executed run whose lever vector with tau set "
-    "to 0 equals x (A0, Tier B and B16 evaluations, C, H, E, F and V runs), not the k twins.",
-    "[IMPLEMENTER QUESTION 6] '[INVALID-INVARIANTS] blocks every decision' is implemented as reporting the decision rule's outcome "
-    "marked BLOCKED and CLAIM-47 FAIL.",
-]
-
-def _same(a: dict[str, Any], b: dict[str, Any], excl: tuple[str, ...] | set[str]) -> bool:
-    ja = json.dumps({k: x for k, x in a.items() if k not in excl}, sort_keys=True, default=str)
-    jb = json.dumps({k: x for k, x in b.items() if k not in excl}, sort_keys=True, default=str)
-    return ja == jb
-
-
-def claim_names() -> dict[str, str]:
-    """CLAIM-NN -> name as written in invariants_to_assert, in spec order."""
-    import re
-    out: dict[str, str] = {}
-    for inv in _SPEC["invariants_to_assert"]:
-        m = re.match(r"^\[(CLAIM-\d+) ([^\]]+)\]", inv)
-        if m:
-            out[m.group(1)] = m.group(2)
-    return out
-
-
-CLAIM_NAMES = claim_names()
-NA_CLAIMS = ("CLAIM-5", "CLAIM-6", "CLAIM-7", "CLAIM-13", "CLAIM-29", "CLAIM-30", "CLAIM-36", "CLAIM-39", "CLAIM-40", "CLAIM-41")
-assert all(c in CLAIM_NAMES for c in NA_CLAIMS) and "CLAIM-14" not in CLAIM_NAMES and len(CLAIM_NAMES) == 46  # [F12, F13]
-
-
-def run_full(workers: int, out_path: Path = OUTPUT_PATH, plan: Plan = FULL_PLAN, ckpt_dir: Path | None = None,
-             resume: bool = False) -> SimResultsContract | None:
-    if str(REPO_ROOT / "contracts") not in sys.path:  # contracts/lineage.py imports its siblings as top-level modules
-        sys.path.append(str(REPO_ROOT / "contracts"))
-    from contracts.lineage import UNVERIFIED_CLAUSE_RE
-
+def run_full(workers: int, out_path: Path = OUTPUT_PATH) -> SimResultsContract | None:
     t_start = time.time()
-    out_path = Path(out_path).resolve()
-    runs_dir = (REPO_ROOT / "runs").resolve()
-    if plan.smoke and runs_dir in out_path.parents:
-        raise SystemExit("--smoke output must not be written under runs/ (use a /tmp path)")
-    if not plan.smoke and runs_dir in out_path.parents and out_path != OUTPUT_PATH.resolve():
-        raise SystemExit(f"a full run writes only {OUTPUT_PATH} under runs/")
-    spec_sha = sha256_file(SPEC_PATH)
-    ckpt = Checkpoint(ckpt_dir, resume, spec_sha + ("|smoke" if plan.smoke else "|full"))
-    wall_prev = float(ckpt.meta.get("wall_total", 0.0))
-    exec_wall_prev = float(ckpt.meta.get("exec_wall", 0.0))
-    exec_n_prev = int(ckpt.meta.get("exec_n", 0))
     prior_errs = check_prior_sampling()
-    sw = Sweep(workers, ckpt)
+    sw = Sweep(workers)
     an = Analysis(sw)
-    sA, sAll = list(plan.seeds_a), list(plan.seeds_all)
-    sBx = [s for s in sAll if s not in sA]
-    members: list[Combo] = list(plan.members)
-    MI = {c: M_IDS[R7.index(c)] for c in members}
-    members6 = [c for c in members if c[10] == 0.0]  # [F11] R6 part (A0, bisection); M16 = R7 minus R6
-    has16 = M16 in members
-    I1 = [c for c in members if c[3] == 1.0]
-    CFP = [c for c in members if c[4] > 0.0]
-    twin_bases = [y for y in TWIN_BASES if y in members]
-    assert SQ in members and H1 in members and H2 in members
     anomalies: list[str] = []
     code_fail: dict[str, list[tuple[int, str, str]]] = {}
-    smoke_tag = "[SMOKE] " if plan.smoke else ""
 
     def cf_add(k: str, seed: int, what: str, sc: str) -> None:
         code_fail.setdefault(k, []).append((seed, what, sc))
 
-    def elapsed() -> float:
-        return wall_prev + (time.time() - t_start)
-
-    def per_run_measured() -> float:
-        n = exec_n_prev + sw.n_exec
-        return (exec_wall_prev + sw.t_exec) / n if n else math.nan
-
-    def save_meta() -> None:
-        ckpt.meta.update({"wall_total": elapsed(), "exec_wall": exec_wall_prev + sw.t_exec, "exec_n": exec_n_prev + sw.n_exec})
-        ckpt.save_meta()
-
-    def guard(stage: str) -> bool:
-        save_meta()
-        pr = per_run_measured()
-        proj = elapsed() + (RUN_BOUND - sw.n_runs) * pr
-        print(f"[guard {stage}] executed {sw.n_runs} runs ({sw.n_cached} from checkpoint); elapsed {elapsed() / 60:.1f} min; "
-              f"measured {pr:.3f} s/run; projected total {proj / 60:.1f} min (stop above 115)", flush=True)
-        if not plan.smoke and proj > 115.0 * 60.0:
-            print(f"[STOP] C.12 runtime guard after {stage}: elapsed + (13,926 - executed) x measured = {proj / 60:.1f} min > 115 min; "
-                  "nothing written (completed runs are kept in the checkpoint).", flush=True)
-            sw.close()
-            return True
-        return False
-
-    def ex_of(tau_star: dict[Combo, float]) -> Any:
-        return lambda y: with_tau(y, tau_star[y])
-
-    # =================================================================== Tier A0 (benchmark-first) [E04, E12]
-    bench_c = [SQ, H1]
-    nb0 = sw.n_runs
-    t_b = time.time()
-    sw.run(make_tasks("A0", "SC_CENTRAL", sA, bench_c, chunk=2))
-    n_bench = sw.n_runs - nb0
-    if ckpt.meta.get("bench_per_run") is None or sw.n_exec >= n_bench > 0:
-        ckpt.meta["bench_per_run"] = (time.time() - t_b) / max(n_bench, 1)
-    t_bench = float(ckpt.meta["bench_per_run"])
-    proj_bench = RUN_BOUND * t_bench * 1.15 / 60.0
-    bench_txt = (f"[RUN BUDGET benchmark] first {n_bench} Tier A0 runs (SQ and H1 {cfg_id(H1)} at seeds {sA[0]}..{sA[-1]}) took "
-                 f"{t_bench:.3f} s wall per run on {workers} workers (C.3/C.4 objective accounting included); projected 13,926 x "
-                 f"t_bench x 1.15 = {proj_bench:.1f} min (stop above 105 min) [F15].")
+    # ---- benchmark-first: the first 32 Tier A1 runs (SQ and BENCH at seeds 101..116) [D39]
+    t_runs0 = time.time()  # start of the Tier A runs (benchmark included)
+    sw.run(make_tasks("A1", "SC_CENTRAL", SEEDS_A, [SQ, BENCH_COMBO], chunk=2))
+    bench_dt = time.time() - t_start
+    per_run = bench_dt / 32.0
+    proj_min = per_run * RUN_BOUND * 1.15 / 60.0
+    bench_txt = (f"[RUN BUDGET benchmark] first 32 Tier A1 runs (SQ and {pid_of(BENCH_COMBO)}, seeds 101..116) took {bench_dt:.1f} s "
+                 f"on {workers} workers = {per_run:.3f} s wall per run (burn-in shared by 2 combos only, so conservative); "
+                 f"projected {RUN_BOUND} runs (bound) x 1.15 = {proj_min:.1f} min (limit 105 min) [D39].")
     print(bench_txt, flush=True)
-    if not plan.smoke and proj_bench > 105.0:
-        print("[STOP] C.12 benchmark projection exceeds 105 min; nothing written.", flush=True)
-        save_meta()
+    if proj_min > 105.0:
         sw.close()
-        return None
-    rest_a0 = [c for c in members6 if c not in bench_c]
-    sw.run(make_tasks("A0", "SC_CENTRAL", sA, rest_a0, chunk=15))
-    if guard("Tier A0"):
+        print("[STOP] benchmark projection exceeds 105 min; nothing written.", flush=True)
         return None
 
-    # ---- B.6 Step A0: de minimis and shadow start
-    seedsA0, _, untA0 = an.calibrated("SC_CENTRAL", sA)
+    # ---- Tier A1 (shadow revenue at tau = 0, Rm = 0) [D25]
+    restA1 = [c for c in A1_COMBOS if c not in (SQ, BENCH_COMBO)]
+    sw.run(make_tasks("A1", "SC_CENTRAL", SEEDS_A, restA1, chunk=26))
+    if sw.n_runs != 1664:
+        raise RuntimeError(f"Tier A1 executed {sw.n_runs} runs, expected 1664")
+    print(f"[tier A1] {sw.n_runs} runs, {time.time() - t_start:.0f}s", flush=True)
+    seedsA, _, untA = an.calibrated("SC_CENTRAL", SEEDS_A)
     tau_star: dict[Combo, float] = {}
-    tau_sh: dict[Combo, float] = {}
-    sh_idx: dict[Combo, int] = {}
-    demin_val: dict[Combo, float] = {}
-    sh_arrays: dict[Combo, tuple[np.ndarray, np.ndarray, np.ndarray]] = {}
-    R6_0: list[Combo] = []
-    Rp: list[Combo] = []
-    # [F10] Ohat(M04) = median over M04's calibrated Tier A0 seeds (all 16 if UNTRUSTED) of FundOut_s/120; Res = 2*Ohat(M04)
-    ohat_m04 = float(np.median([an.r("SC_CENTRAL", H1, s)["fund_out"] / N_MONTHS_EVAL for s in seedsA0]))
-    res_m16 = 2.0 * ohat_m04
-    sw.res_rm[2.0] = res_m16
-    for y in members6:
-        rr = [an.r("SC_CENTRAL", y, s) for s in seedsA0]
-        S1 = np.array([x["sh_S0"] for x in rr])
-        S2 = np.array([x["sh_S1"] for x in rr])
-        FO = np.array([x["fund_out"] for x in rr])
-        sh_arrays[y] = (S1, S2, FO)
-        demin_val[y] = float(np.median(FO / (N_H * N_MONTHS_EVAL)))
-        for s in sA:  # [CODE fund and earmark] closed form vs the run's shadow revenue at a test point (1e-9 relative)
-            x = an.r("SC_CENTRAL", y, s)
-            for tt in (0.001, 0.01, 0.05):
-                cf_ = float(shfa(tt, np.array([x["sh_S0"]]), np.array([x["sh_S1"]]), np.array([x["fund_out"]]))[0])
-                ref = shrev(x, tt) / x["fund_out"] if x["fund_out"] > 1e-9 else math.inf
-                if not (cf_ == ref or abs(cf_ - ref) <= 1e-9 * max(1.0, abs(ref))):
-                    cf_add("fund and earmark", s, f"{cfg_id(y)} ShFA closed form", "SC_CENTRAL")
-        if demin_val[y] < 0.01:
-            tau_star[y] = 0.0
-            R6_0.append(y)
+    tau_rule: dict[Combo, str] = {}
+    shadow_fa: dict[Combo, float] = {}  # p25 of shadow FA at tau* (K3, Tier A) [D29]
+    shadow_q: dict[Combo, tuple[float, float, float]] = {}  # (p10, p25, median) of shadow FA at tau*
+
+    def q_fa(v: np.ndarray | list[float], q: float) -> float:
+        """numpy.quantile(method='linear') with +inf replaced by the sentinel 1e9 [D29]."""
+        a = np.asarray(v, dtype=np.float64)
+        a = np.where(np.isinf(a), 1e9, a)
+        return float(np.quantile(a, q, method="linear"))
+
+    def size_tau(combos: list[Combo]) -> None:
+        """[C03, D29] tau*(y): de minimis 0; else the smallest nonzero TG value whose p25 shadow FA >= 1; else 0.05."""
+        for c in combos:
+            for s in SEEDS_A:
+                rr = an.r("SC_CENTRAL", c, s)
+                sh = [shrev(rr, tt) for tt in TAU_GRID]
+                if any(sh[i + 1] < sh[i] - 1e-6 for i in range(len(sh) - 1)):
+                    cf_add("fund and earmark", s, pid_of(c) + " ShRev not monotone", "SC_CENTRAL")
+            fo = np.array([an.r("SC_CENTRAL", c, s)["fund_out"] for s in seedsA])
+            if float(np.median(fo / (N_H * N_MONTHS_EVAL))) < 0.01:
+                tau_star[c], tau_rule[c], shadow_fa[c] = 0.0, "de minimis", math.inf
+                shadow_q[c] = (math.inf, math.inf, math.inf)
+                continue
+
+            def fas(tt: float, c: Combo = c, fo: np.ndarray = fo) -> np.ndarray:
+                return np.array([shrev(an.r("SC_CENTRAL", c, s), tt) / f if f > 1e-9 else math.inf for s, f in zip(seedsA, fo)])
+
+            chosen = next((tt for tt in TG_NZ if q_fa(fas(tt), 0.25) >= 1.0), None)
+            tt = 0.05 if chosen is None else chosen
+            fa = fas(tt)
+            tau_star[c] = tt
+            tau_rule[c] = "none reaches p25 FA 1.0" if chosen is None else "smallest TG value with p25 FA >= 1"
+            shadow_fa[c] = q_fa(fa, 0.25)
+            shadow_q[c] = (q_fa(fa, 0.10), q_fa(fa, 0.25), q_fa(fa, 0.50))
+
+    size_tau(A1_COMBOS)
+
+    def ex(y: Combo) -> Combo:
+        return with_tau(y, tau_star[y])
+
+    def pt_seeds(y: Combo, seeds: list[int]) -> list[float]:
+        y0 = with_vs(y, V0_VS)
+        out = []
+        for s in seeds:
+            a, b = an.r("SC_CENTRAL", y, s), an.r("SC_CENTRAL", y0, s)
+            if a["raas_units_36"] == 0 or b["raas_units_36"] == 0 or math.isnan(a["vpl"]) or a["vpl"] <= 0:
+                continue
+            out.append((b["raas_oop_per_unit"] - a["raas_oop_per_unit"]) / a["vpl"])
+        return out
+
+    def k6(y: Combo, seeds: list[int]) -> tuple[bool, float]:
+        if y[0] == 0.0:
+            return True, math.nan
+        pts = pt_seeds(y, seeds)
+        if not pts:
+            return False, math.nan
+        m_ = float(np.median(pts))
+        return m_ >= 0.5, m_
+
+    def k7(y: Combo, seeds: list[int]) -> tuple[bool, float]:
+        """K7 reach [D13, D21]: median TU12 >= 0.05 (TU12-undefined seeds left out); V = 0 passes by definition."""
+        if y[0] == 0.0:
+            return True, math.nan
+        v = np.array([float(an.r("SC_CENTRAL", y, s)["tu12"]) for s in seeds])
+        if np.all(np.isnan(v)):
+            return False, math.nan
+        m_ = float(np.nanmedian(v))
+        return m_ >= 0.05, m_
+
+    K6: dict[Combo, tuple[bool, float]] = {}
+    K7: dict[Combo, tuple[bool, float]] = {}
+    K6all: dict[Combo, tuple[bool, float]] = {}
+    K7all: dict[Combo, tuple[bool, float]] = {}
+
+    def k67(combos: list[Combo]) -> None:
+        for c in combos:
+            K6[c], K7[c] = k6(c, seedsA), k7(c, seedsA)
+            K6all[c], K7all[c] = k6(c, SEEDS_A), k7(c, SEEDS_A)
+
+    k67(A1_COMBOS)
+
+    def k4_rule(xc: Combo, seeds: list[int], key: str) -> tuple[bool, float, float]:
+        """K4 [D12]: ratio key(x, s)/key(SQ, s) <= 0.95 in >= 80% of the seeds; returns (pass, seed share, median ratio)."""
+        ratio = an.vals("SC_CENTRAL", xc, seeds, key) / an.vals("SC_CENTRAL", SQ, seeds, key)
+        share = float(np.mean(ratio <= 0.95)) if len(ratio) else 0.0
+        return share >= 0.80, share, float(np.median(ratio)) if len(ratio) else math.nan
+
+    def cons(y: Combo, xc: Combo, seeds: list[int], tierA: bool, all_seed: bool = False, sc_k: str = "SC_CENTRAL",
+             k67y: Combo | None = None) -> dict[str, Any]:
+        """K1-K7 of combo y run as xc over the seeds (K3 on p25 FA [D29]; K6/K7 from Tier A of k67y or y)."""
+        k6d, k7d = (K6all, K7all) if all_seed else (K6, K7)
+        yk = k67y if k67y is not None else y
+        acc = an.vals(sc_k, xc, seeds, "access")
+        k1a = bool(not np.any(np.isnan(acc)) and np.median(acc) >= 0.90)
+        _, lo1, _ = bootstrap_ci(an.vals(sc_k, xc, seeds, "O1_P23") - an.vals(sc_k, SQ, seeds, "O1_P23"))
+        k1b = bool(not math.isnan(lo1) and lo1 <= 0.0)
+        _, lo4, _ = bootstrap_ci(an.vals(sc_k, xc, seeds, "O4") - an.vals(sc_k, SQ, seeds, "O4"))
+        _, lo5, _ = bootstrap_ci(an.vals(sc_k, xc, seeds, "c24_deaths") - an.vals(sc_k, SQ, seeds, "c24_deaths"))
+        if tau_star[y] == 0.0:
+            fa_q, k3 = math.inf, True
+        elif tierA:
+            fa_q = shadow_fa[y]
+            k3 = 1.0 <= fa_q <= 1.5
         else:
-            tau_sh[y], sh_idx[y] = tau_shadow_start(S1, S2, FO)
-            Rp.append(y)
-    if SQ not in R6_0:
-        raise RuntimeError("SQ is not de minimis: SQ's Tier B seeds 117..164 and every J would be undefined")
+            fa_q = q_fa(an.vals(sc_k, xc, seeds, "FA"), 0.25)
+            k3 = 1.0 <= fa_q <= 1.5
+        k4p, k4s, k4r = k4_rule(xc, seeds, "O1_alive")
+        _, k4s_o1, k4r_o1 = k4_rule(xc, seeds, "O1")
+        return {"K1": k1a and k1b, "K1_access": float(np.median(acc)) if not np.any(np.isnan(acc)) else math.nan,
+                "K1_p23_lo": lo1, "K2": bool(lo4 <= 0.0), "K2_lo": lo4, "K3": bool(k3), "K3_FA": fa_q,
+                "K4": bool(k4p), "K4_ratio": k4r, "K4_share": k4s, "K4_ratio_O1": k4r_o1, "K4_share_O1": k4s_o1,
+                "K5": bool(lo5 <= 0.0), "K5_lo": lo5, "K6": k6d[yk][0], "K6_PT": k6d[yk][1], "K7": k7d[yk][0],
+                "K7_TU12": k7d[yk][1]}
 
-    # =================================================================== Tier B: interior realized-FA bisection rounds [F05]
-    traces: dict[Combo, list[tuple[float, float]]] = {y: [] for y in Rp}
-    tr_info: dict[Combo, list[dict[str, Any]]] = {y: [] for y in Rp}
-    flags: dict[Combo, list[str]] = {y: [] for y in Rp}
-    active = list(Rp)
-    S_B: list[int] | None = None
-    untB = False
-    round_no = 0
-    while active or round_no == 0:
-        round_no += 1
-        pts: dict[Combo, float] = {}
-        for y in list(active):
-            st, tt, fl = bisect_next(traces[y], W_START[MI[y]], plan.max_eval)  # [F05] warm start W(y)
-            if st == "stop":
-                tau_star[y] = tt
-                flags[y].extend(fl.split())
-                active.remove(y)
-            else:
-                pts[y] = tt
-        if not pts and round_no > 1:
-            break
-        tasks = []
-        for s in sAll:
-            cs = [with_tau(y, pts[y]) for y in Rp if y in pts]
-            if round_no == 1 and s in sBx:
-                cs += list(R6_0)
-            if cs:
-                tasks.append({"tier": "B", "sc": "SC_CENTRAL", "seed": s, "raas": True, "combos": cs})
-        sw.run(tasks)
-        if S_B is None:
-            S_B, _, untB = an.calibrated("SC_CENTRAL", sAll)
-        for y, tt in pts.items():
-            fa = an.vals("SC_CENTRAL", with_tau(y, tt), S_B, "FA")
-            P = q_fa(fa, 0.25)
-            traces[y].append((tt, P))
-            jj = np.array([an.J("SC_CENTRAL", with_tau(y, tt), s) for s in S_B])
-            tr_info[y].append({"tau": tt, "P": P, "p10": q_fa(fa, 0.10), "med": q_fa(fa, 0.50), "J": float(np.median(jj))})
-        if pts:
-            print(f"[tier B round {round_no}] " + "; ".join(f"{cfg_id(y)} tau {format(t_, '.6g')} P {traces[y][-1][1]:.4f}"
-                                                         for y, t_ in pts.items()), flush=True)
-        if guard(f"bisection round {round_no}"):
-            return None
-    assert S_B is not None
-    seeds64 = S_B
-    ex = ex_of(tau_star)
-    n_eval = {y: len(traces.get(y, [])) for y in members}
-    sum_eval = sum(n_eval[y] for y in Rp)
-    # [CODE bisection] recompute the points from the logged (tau, P) pairs
-    for y in Rp:
-        tr = traces[y]
-        for i in range(len(tr)):
-            st, tt, _ = bisect_next(tr[:i], W_START[MI[y]], plan.max_eval)
-            if st != "eval" or abs(tt - tr[i][0]) > 1e-12 * max(abs(tt), 1e-300):
-                cf_add("bisection", -1, f"{cfg_id(y)} point {i + 1} not the C.6 rule's", "SC_CENTRAL")
-        st, tt, _ = bisect_next(tr, W_START[MI[y]], plan.max_eval)
-        if st != "stop" or tt != tau_star[y]:
-            cf_add("bisection", -1, f"{cfg_id(y)} tau* not the rule's accepted point", "SC_CENTRAL")
-        if tau_star[y] not in [t_ for t_, _ in tr] or not (0.0 < tau_star[y] <= TAU_MAX) or not (1 <= len(tr) <= plan.max_eval):
-            cf_add("bisection", -1, f"{cfg_id(y)} tau* {tau_star[y]!r} / n_eval {len(tr)}", "SC_CENTRAL")
-        for t_, _ in tr:
-            if sum(1 for s in sAll if an.has("SC_CENTRAL", with_tau(y, t_), s)) != len(sAll):
-                cf_add("bisection", -1, f"{cfg_id(y)} evaluation at {t_!r} without {len(sAll)} runs", "SC_CENTRAL")
-        if any(tr[i][0] < tr[j][0] and tr[i][1] > tr[j][1] for i in range(len(tr)) for j in range(len(tr))):
-            flags[y].append("[FA-NONMONOTONE]")
-    P_star = {y: (dict(traces[y])[tau_star[y]] if y in Rp else math.inf) for y in members6}
-    if has16:
-        flags[M16] = []
-    # =================================================================== Tier B16: M16 at tau*(M04), Rm = 2, seeds 101..164 [F10]
-    Rp7: list[Combo] = list(Rp)
-    if has16:
-        tau_star[M16] = tau_star[H1]
-        sw.run([{"tier": "B16", "sc": "SC_CENTRAL", "seed": s, "raas": True, "combos": [with_tau(M16, tau_star[M16])]}
-                for s in sAll])
-        P_star[M16] = (q_fa(an.vals("SC_CENTRAL", with_tau(M16, tau_star[M16]), S_B, "FA"), 0.25) if tau_star[M16] > 0.0
-                       else math.inf)
-        if tau_star[M16] > 0.0:
-            Rp7.append(M16)  # R7+ = R6+ plus M16 iff tau*(M04) > 0
-        n_eval[M16] = 0
-        if guard("Tier B16"):
-            return None
+    KA = ["K1", "K2", "K3", "K4", "K5", "K6", "K7"]
+    ORDER_A = ["K4", "K7", "K6", "K3", "K1", "K5", "K2"]  # [D12, D13]
+    consA = {c: cons(c, c, seedsA, True) for c in A1_COMBOS}
+    medJA = {c: float(np.median(an.Js("SC_CENTRAL", c, seedsA))) for c in A1_COMBOS}
 
-    # =================================================================== Tiers C, H, E, T at tau* [E12]
+    def rank_by(combos: list[Combo], cc_: dict[Combo, dict[str, Any]], ret_: list[str]) -> list[Combo]:
+        """Section 11 step (2): feasible ascending by median J; others by (violations, median J); ties by lexkey [D24]."""
+        def key(c: Combo) -> tuple:
+            cc = cc_[c]
+            if feasible(cc, ret_):
+                return (0, 0, medJA[c], lexkey(c))
+            return (1, sum(not cc[k] for k in ret_), medJA[c], lexkey(c))
+        return sorted(combos, key=key)
+
+    # (1a) rank A1 alone with the Tier A relaxation applied to A1 alone; LA2 [D25, D38]
+    retA1, dropA1 = relax({c: consA[c] for c in A1_COMBOS}, KA, ORDER_A)
+    rankedA1 = rank_by(A1_COMBOS, consA, retA1)
+    LA2: list[Lab] = []
+    for lab in [lab_of(c) for c in rankedA1[:4]] + [LAB_SQ]:
+        if lab not in LA2:
+            LA2.append(lab)
+    A2_COMBOS = [mk_combo(lab, v) for lab in LA2 for v in VS_PLUS]
+    print(f"[tier A1] retained {retA1}; LA2 = {LA2}", flush=True)
+    # (1b) Tier A2
+    sw.run(make_tasks("A2", "SC_CENTRAL", SEEDS_A, A2_COMBOS, chunk=11))
+    n_tierA = 1664 + 176 * len(LA2)
+    tierA_wall = time.time() - t_runs0
+    if sw.n_runs != n_tierA:
+        raise RuntimeError(f"Tier A executed {sw.n_runs} runs, expected {n_tierA}")
+    per_run_A = tierA_wall / n_tierA  # measured time per run (Tier A wall incl. benchmark) [D39]
+    print(f"[tier A2] {sw.n_runs} runs, {time.time() - t_start:.0f}s; Tier A {per_run_A:.3f} s wall per run", flush=True)
+    G_COMBOS = A1_COMBOS + A2_COMBOS
+    size_tau(A2_COMBOS)
+    k67(A2_COMBOS)
+    for c in A2_COMBOS:
+        consA[c] = cons(c, c, seedsA, True)
+        medJA[c] = float(np.median(an.Js("SC_CENTRAL", c, seedsA)))
+    # (2) rank G with the Tier A relaxation recomputed on G
+    retA, dropA = relax(consA, KA, ORDER_A)
+    tierA1_txt = (f"[LEADER Tier A1] 104 combos x 16 seeds: retained {retA1}, dropped {dropA1 or 'none'}; first 4 ranked "
+                  f"{[pid_of(c) for c in rankedA1[:4]]}; LA2 = {LA2}")
+    k67_changed = [f"{pid_of(c)} {k} {'ok' if d1[c][0] else 'FAIL'}->{'ok' if d2[c][0] else 'FAIL'}"
+                   for c in G_COMBOS for k, d1, d2 in (("K6", K6, K6all), ("K7", K7, K7all)) if d1[c][0] != d2[c][0]]
+    consA_k67 = {c: {**consA[c], "K6": K6all[c][0], "K7": K7all[c][0]} for c in G_COMBOS}
+    retA_k67, _ = relax(consA_k67, KA, ORDER_A)
+    rankedA = rank_by(G_COMBOS, consA, retA)
+    T10 = rankedA[:10]  # [D15]
+    x16 = rankedA[0]
+    T10_k67 = rank_by(G_COMBOS, consA_k67, retA_k67)[:10]
+    x16L = mk_combo(lab_of(x16), V0_VS)  # x16L(x16) [D25]
+    labV = lab_of(x16) if lab_of(x16) in LA2 else lab_of(rankedA1[0])  # [D25]
+    # (3) R [D25, D38]
+    variants = [with_lab(x16L, F=20.0), with_lab(x16L, F=35.0), with_lab(x16L, cf=0.0, sco=0.0),
+                with_lab(x16L, cf=8.0, sco=x16L[9] if x16L[4] > 0 else 0.0), with_lab(x16L, I=1.0 - x16L[3])]
+    if x16L[4] > 0.0:
+        variants.append(with_lab(x16L, sco=1.0 - x16L[9]))
+    if x16[0] > 0.0:  # x16 with SB flipped, if that combo is in G [D15]
+        x16_sb = with_vs(x16, (x16[0], x16[5], x16[6], 1.0 - x16[7]))
+        if x16_sb in G_COMBOS:
+            variants.append(x16_sb)
+    R: list[Combo] = []
+    for c in T10 + [SQ, x16L] + variants:
+        if c not in R:
+            R.append(c)
+    if any(c not in G_COMBOS for c in R):
+        raise RuntimeError("R member outside G")
+
+    def to500(c: Combo) -> Combo:
+        """R500 image [D15, D25]: V = 500 kept; V = 250 keeps (L, cap, SB); V = 0 takes (L, cap, SB) = (0, 2.0, 0)."""
+        if c[0] == 500.0:
+            return c
+        if c[0] == 250.0:
+            return with_vs(c, (500.0, c[5], c[6], c[7]))
+        return with_vs(c, (500.0, 0.0, 2.0, 0.0))
+
+    R500: list[Combo] = []
+    R500_src: dict[Combo, Combo] = {}
+    for c in R:
+        c5 = to500(c)
+        if c5 not in R500:
+            R500.append(c5)
+            R500_src[c5] = c  # runs at tau* of the first preimage in R order [D25]
+    R_I1 = [c for c in R if c[3] == 1.0]
+    R_Vp = [c for c in R if c[0] > 0.0]
+    R_p = [c for c in R if tau_star[c] > 0.0]
+    R_cfp = [c for c in R if c[4] > 0.0]  # R_cf+ [D31]
+    R_cfP = [c for c in R if c[4] > 0.0 and c[9] == 0.0]  # [D32]
+    z_cap = mk_combo(labV, (500.0, 1.0, 1.0, 1.0))  # (V500, L1, cap1.0, SB1) at labV [D13, D25]
+    G_nc_src = list(R_Vp) + ([z_cap] if z_cap not in R_Vp else [])
+    G_nc = [with_nocap(c, 1.0) for c in G_nc_src]
+    n_RS = 3 if R_p else 0
+    n_formula = (1684 + 176 * len(LA2) + 336 * len(R) + 48 * len(R_p) + 48 * len(R_I1)
+                 + 16 * (len(R_Vp) + len(R_cfp) + len(R_cfP) + len(R500) + len(G_nc)) + 112 * n_RS)  # [D39]
+    sizes_txt = (f"|LA2|={len(LA2)} |R|={len(R)} |R+|={len(R_p)} |R_I1|={len(R_I1)} |R_V+|={len(R_Vp)} |R_cf+|={len(R_cfp)} "
+                 f"|R_cfP|={len(R_cfP)} |R500|={len(R500)} |G_nc|={len(G_nc)} n_RS={n_RS}")
+    print(f"[R] {sizes_txt} -> n_runs {n_formula}", flush=True)
+    proj_rest = (time.time() - t_start) + (n_formula - sw.n_runs) * per_run_A  # [D39]
+    if n_formula > 15000 or proj_rest > 115.0 * 60.0:
+        sw.close()
+        print(f"[STOP] after Tier A2: n_runs {n_formula} (limit 15000); projected total {proj_rest / 60.0:.1f} min (limit 115 min) "
+              f"at Tier A's {per_run_A:.3f} s wall per run (benchmark {per_run:.3f}); nothing written.", flush=True)
+        return None
+
+    # ---- Tier B
+    tB = make_tasks("B", "SC_CENTRAL", SEEDS_B, [ex(c) for c in R], chunk=7)
+    tB += make_tasks("B", "SC_CENTRAL", SEEDS_A, [ex(c) for c in R_p], chunk=7)
+    sw.run(tB)
+    print(f"[tier B] {sw.n_runs} runs, {time.time() - t_start:.0f}s", flush=True)
+    # ---- Tier C and D
     tC = []
     for sc in TIER_C_R:
-        tC += make_tasks("C", sc, sA, [ex(c) for c in members], chunk=15)
+        tC += make_tasks("C", sc, SEEDS_A, [ex(c) for c in R], chunk=11)
     for sc in TIER_C_I1:
-        tC += make_tasks("C", sc, sA, [ex(c) for c in I1], chunk=15)
-    for sc in TIER_C_RP:
-        tC += make_tasks("C", sc, sA, [ex(c) for c in Rp7], chunk=15)  # [F11] R7+
-    tC += make_tasks("C", "SC_COLLUSION", sA, [ex(c) for c in CFP], chunk=15)
+        tC += make_tasks("C", sc, SEEDS_A, [ex(c) for c in R_I1], chunk=11)
+    for sc in TIER_C_RP:  # [D10, D11] R+ only (tau* = 0 members excluded, not reused)
+        tC += make_tasks("C", sc, SEEDS_A, [ex(c) for c in R_p], chunk=11)
+    tC += make_tasks("C", "SC_CAP_GAMING", SEEDS_A, [ex(c) for c in R_Vp], chunk=11)
+    tC += make_tasks("C", "SC_COLLUSION", SEEDS_A, [ex(c) for c in R_cfp], chunk=11)  # [D31]
+    tC += make_tasks("C", "SC_BILL_INFLATE", SEEDS_A, [ex(c) for c in R_cfP], chunk=11)  # [D32]
+    tC += make_tasks("D", "SC_CH3_COPAY0", SEEDS_A, [with_tau(c5, tau_star[R500_src[c5]]) for c5 in R500], chunk=11)
     sw.run(tC)
-    sw.run(make_tasks("H", "SC_MCD_CUT_SIG20", sA, [ex(c) for c in CFP] + [SQ], chunk=15))
+    print(f"[tier C+D] {sw.n_runs} runs, {time.time() - t_start:.0f}s", flush=True)
+    # ---- Tier E twins in SC_CENTRAL only (paired with the main runs' cohort adopters) [D15]
     track = {}
-    for c in members:
-        for s in sA:
+    for c in R:
+        for s in SEEDS_A:
             track[(ex(c), s)] = {a[0]: a[1] for a in an.r("SC_CENTRAL", ex(c), s)["adopters"]}
-    sw.run(make_tasks("E", "SC_CENTRAL", sA, [ex(c) for c in members], raas=False, chunk=15, track=track))
-    TW = {y: with_k(ex(y), 0.0) for y in twin_bases}
-    TW_SC = {y: ["SC_CENTRAL", "SC_MCD_CUT", "SC_MCD_CUT20", "SC_MCD_CUT_SIG20"] + (["SC_IDX_SUSPEND_CUT"] if y[3] == 1.0 else [])
-             for y in twin_bases}
-    tT = []
-    for sc in ["SC_CENTRAL", "SC_MCD_CUT", "SC_MCD_CUT20", "SC_MCD_CUT_SIG20", "SC_IDX_SUSPEND_CUT"]:
-        cs = [TW[y] for y in twin_bases if sc in TW_SC[y]]
-        if cs:
-            tT += make_tasks("T", sc, sA, cs, chunk=15, twins=cs)
-    sw.run(tT)
-    print(f"[tiers C/H/E/T] {sw.n_runs} runs, {elapsed():.0f}s", flush=True)
-    save_meta()
-    # ---- Tier F reproducibility (full re-runs, burn-in included)
-    nF0 = sw.n_runs
-    tF = (make_tasks("F", "SC_CENTRAL", list(plan.f_seeds), [ex(H1)], chunk=1)
-          + make_tasks("F", "SC_GRAY_SHOCK", list(plan.f_seeds), [SQ], chunk=1))
+    sw.run(make_tasks("E", "SC_CENTRAL", SEEDS_A, [ex(c) for c in R], raas=False, chunk=11, track=track))
+    print(f"[tier E] {sw.n_runs} runs, {time.time() - t_start:.0f}s", flush=True)
+    # ---- Tier G no-cap comparators
+    sw.run(make_tasks("G", "SC_CENTRAL", SEEDS_A, G_nc, chunk=11))
+    print(f"[tier G] {sw.n_runs} runs, {time.time() - t_start:.0f}s", flush=True)
+
+    # ---- (5) final selection (needed by the reserve step (8) before Tier RS runs) [D23, D38]
+    seeds64, _, _ = an.calibrated("SC_CENTRAL", SEEDS_ALL)
+    KF = ["K1", "K2", "K3", "K4", "K5", "K6", "K7", "K1s"]
+    ORDER_F = ["K4", "K1s", "K7", "K6", "K3", "K1", "K5", "K2"]  # [D12, D13]
+
+    def k1s_of(c: Combo, cx: Combo, sc_s: str = "SC_IDX_SUSPEND_CUT") -> tuple[bool, float]:
+        acc_s = an.vals(sc_s, cx, an.calibrated(sc_s, SEEDS_A)[0], "access")
+        ok_ = bool(not np.any(np.isnan(acc_s)) and np.median(acc_s) >= 0.90)
+        return ok_, (float(np.median(acc_s)) if not np.any(np.isnan(acc_s)) else math.nan)
+
+    def final_select(seeds: list[int], all_seed: bool = False) -> dict[str, Any]:
+        cc_: dict[Combo, dict[str, Any]] = {}
+        for c in R:
+            cc = cons(c, ex(c), seeds, False, all_seed=all_seed)
+            cc["K1s"], cc["K1s_access"] = k1s_of(c, ex(c))
+            cc_[c] = cc
+        ret_, drop_ = relax(cc_, KF, ORDER_F)
+        Jd = {c: an.Js("SC_CENTRAL", ex(c), seeds) for c in R}
+        mJ = {c: float(np.median(Jd[c])) for c in R}
+        feas_ = [c for c in R if feasible(cc_[c], ret_)]
+        xs_ = min(feas_, key=lambda c: (mJ[c], lexkey(c)))
+        I_ = []
+        for c in feas_:
+            _, lo_, hi_ = bootstrap_ci(Jd[c] - Jd[xs_])
+            if lo_ <= 0.0 <= hi_:
+                I_.append(c)
+        mO2 = {c: an.med("SC_CENTRAL", ex(c), seeds, "O2") for c in R}
+        xr_ = min(I_, key=lambda c: (c[0], tau_star[c], mO2[c], lexkey(c)))
+        order_ = sorted(R, key=lambda c: (0 if feasible(cc_[c], ret_) else 1, mJ[c], lexkey(c)))
+        return {"cons": cc_, "ret": ret_, "drop": drop_, "J": Jd, "medJ": mJ, "feas": feas_, "x_star": xs_, "I": I_,
+                "x_rec": xr_, "medO2": mO2, "order": order_}
+
+    fs64 = final_select(seeds64)
+    # ---- (8) Tier RS: launch reserve variants [D23, D38]
+    z_rs: Combo | None = None
+    rs_variants: list[Combo] = []
+    ohat_z = math.nan
+    ohat_untrusted = False
+    stress_sc = ""
+    if R_p:
+        z_rs = fs64["x_rec"] if tau_star[fs64["x_rec"]] > 0.0 else next(c for c in fs64["order"] if tau_star[c] > 0.0)
+        calz = [s for s in SEEDS_A if (an.cal_status("SC_CENTRAL", s) or {}).get("calibrated", False)]
+        ohat_untrusted = len(calz) < 8
+        seeds_oh = SEEDS_A if ohat_untrusted else calz
+        ohat_z = float(np.median([an.r("SC_CENTRAL", z_rs, s)["fund_out"] / float(N_MONTHS_EVAL) for s in seeds_oh]))
+        rs_variants = [with_rm(ex(z_rs), rm) for rm in (3.0, 6.0, 12.0)]
+        res_map = {v: v[10] * ohat_z for v in rs_variants}
+        stress_sc = "SC_IDX_SUSPEND_CUT" if z_rs[3] == 1.0 else "SC_MCD_CUT"
+        tRS = make_tasks("RS", "SC_CENTRAL", SEEDS_ALL, rs_variants, chunk=3, res=res_map)
+        for sc in ("SC_NO_BACKSTOP", "SC_REPEAL", stress_sc):
+            tRS += make_tasks("RS", sc, SEEDS_A, rs_variants, chunk=3, res=res_map)
+        sw.run(tRS)
+        print(f"[tier RS] {sw.n_runs} runs, {time.time() - t_start:.0f}s", flush=True)
+    # ---- Tier F reproducibility (full re-runs including burn-in)
+    n_before_F = sw.n_runs
+    tF = make_tasks("F", "SC_CENTRAL", SEEDS_A[:8], [x16], chunk=1) + make_tasks("F", "SC_GRAY_SHOCK", SEEDS_A[:8], [SQ], chunk=1)
     reruns = sw.run(tF, keep=False)
-    n_F = sw.n_runs - nF0
+    n_F = sw.n_runs - n_before_F
+    strip = ("tier",)
     repro_fail = []
     for s in reruns:
         o = an.r(s["sc"], s["combo"], s["seed"])
-        if not _same(s, o, ("tier",)):
+        a = json.dumps({k: v for k, v in s.items() if k not in strip}, sort_keys=True, default=str)
+        b = json.dumps({k: v for k, v in o.items() if k not in strip}, sort_keys=True, default=str)
+        if a != b:
             repro_fail.append((s["seed"], pid_of(s["combo"]), s["sc"]))
-    # ---- Tier V: 6 counted runs at the first seed, compared bitwise [E12, E14]
-    s0 = sA[0]
-    tw_h2 = with_k(ex(H2), 0.0)
-    v_specs = [("V1", "SC_IDX_SUSPEND", "V", SQ, False), ("V2", "SC_IDX_SUSPEND_CUT", "V", SQ, False),
-               ("V3", "SC_PAD30", "V", SQ, False), ("V4", "SC_CENTRAL", "B", SQ, False),
-               ("V5", "SC_SIG0_CHECK", "V", ex(H2), False), ("V6", "SC_SIG0_CHECK", "V", tw_h2, True)]
-    tV = []
-    for nm, sc_v, tier, c, tw in v_specs:
-        t_: dict[str, Any] = {"tier": tier, "sc": sc_v, "seed": s0, "raas": True, "combos": [c], "vname": nm}
-        if tw:
-            t_["twins"] = [c]
-        tV.append(t_)
-    nV0 = sw.n_runs
-    vruns = sw.run(tV, keep=False, tier_count="V")
-    n_V = sw.n_runs - nV0
-    vmap = {}
-    for t_, nm in zip(tV, [v[0] for v in v_specs]):
-        vmap[nm] = next(x for x in vruns if x["sc"] == t_["sc"] and x["tier"] == t_["tier"] and x["combo"] == tuple(t_["combos"][0]))
-    reuse_txt, v_fail = [], []
-    v_refs = {"V1": (("SC_CENTRAL", True, SQ, s0), "I_idx = 0 members reuse SC_CENTRAL", ()),
-              "V2": (("SC_MCD_CUT", True, SQ, s0), "I_idx = 0 members reuse SC_MCD_CUT", ()),
-              "V3": (("SC_CENTRAL", True, SQ, s0), "I_idx = 0 members reuse SC_CENTRAL (padding diagnostics excluded)", PAD_DIAG_KEYS),
-              "V4": (("SC_CENTRAL", True, SQ, s0), "tau* = 0 members reuse Tier A0 for seeds 101..116 (Tier B label)", ())}
-    for nm, (key, rule, extra) in v_refs.items():
-        same = _same(vmap[nm], sw.res[key], set(REUSE_CMP_EXCLUDE) | set(extra))
-        reuse_txt.append(f"{nm} SQ {vmap[nm]['sc']} vs {key[0]} (seed {s0}; {rule}): {'bitwise identical' if same else 'DIFFERENT'}")
+    # ---- Tier V: exactly 4 counted reuse-verification runs at seed 101 [D02]
+    s0 = SEEDS_A[0]
+    v_specs = [("V1", "SC_IDX_SUSPEND", "V", ("SC_CENTRAL", True, SQ, s0), "I_idx = 0 members reuse SC_CENTRAL", ()),
+               ("V2", "SC_IDX_SUSPEND_CUT", "V", ("SC_MCD_CUT", True, SQ, s0), "I_idx = 0 members reuse SC_MCD_CUT", ()),
+               ("V3", "SC_PAD30", "V", ("SC_CENTRAL", True, SQ, s0), "I_idx = 0 members reuse SC_CENTRAL (padding moves no payment)",
+                PAD_DIAG_KEYS),
+               ("V4", "SC_CENTRAL", "B", ("SC_CENTRAL", True, SQ, s0), "tau* = 0 members reuse Tier A for 101..116", ())]
+    tV = [{"tier": tier, "sc": sc_v, "seed": s0, "raas": True, "combos": [SQ], "vname": nm} for nm, sc_v, tier, _, _, _ in v_specs]
+    n_before_V = sw.n_runs
+    vruns = sw.run(tV, keep=False)
+    n_V = sw.n_runs - n_before_V
+    # V4 runs under the Tier B label; it is counted as a Tier V run [D02]
+    nb4 = sum(1 for v in vruns if v["tier"] == "B")
+    sw.by_tier["B"] = sw.by_tier.get("B", 0) - nb4
+    sw.by_tier["V"] = sw.by_tier.get("V", 0) + nb4
+    reuse_txt = []
+    v_fail: list[str] = []
+    for nm, sc_v, tier, ref_key, rule, extra in v_specs:
+        v = next(x for x in vruns if x["sc"] == sc_v and x["tier"] == tier)
+        o = sw.res[ref_key]
+        excl = set(REUSE_CMP_EXCLUDE) | set(extra)
+        a = json.dumps({k: x for k, x in v.items() if k not in excl}, sort_keys=True, default=str)
+        b = json.dumps({k: x for k, x in o.items() if k not in excl}, sort_keys=True, default=str)
+        same = a == b
+        reuse_txt.append(f"{nm} SQ {sc_v} (tier {tier} label) vs {ref_key[0]} (seed {s0}; rule: {rule}"
+                         + ("; padding diagnostics excluded" if extra else "") + f"): {'bitwise identical' if same else 'DIFFERENT'}")
         if not same:
             v_fail.append(nm)
-            cf_add("choice twin reuse", s0, f"{nm} reuse rule", vmap[nm]["sc"])
-    same56 = _same(vmap["V5"], vmap["V6"], set(REUSE_CMP_EXCLUDE) | {"combo", "k", "twin"})
-    reuse_txt.append(f"V5 {pid_of(ex(H2))} vs V6 {pid_of(tw_h2, True)} in SC_SIG0_CHECK (seed {s0}; k inert at z_h = 0; lever labels "
-                     f"excluded): {'bitwise identical' if same56 else 'DIFFERENT'}")
-    if not same56:
-        v_fail.append("V5/V6")
-        cf_add("choice twin reuse", s0, "V5 vs V6 (k not inert at sig_acc = 0)", "SC_SIG0_CHECK")
+            cf_add("choice twin reuse", s0, f"{nm} reuse rule {sc_v} = {ref_key[0]}", sc_v)
+    # a failed V run replaces the affected reuse by executed runs (reported separately, outside the formula) [D02]
+    n_repl = 0
+    repl_txt = []
     for nm, sc_v in (("V1", "SC_IDX_SUSPEND"), ("V2", "SC_IDX_SUSPEND_CUT"), ("V3", "SC_PAD30")):
         if nm in v_fail:
-            an.reuse.pop(sc_v, None)  # statistics for I_idx = 0 members in sc_v then raise KeyError (no replacement in budget)
-    save_meta()
+            an.reuse.pop(sc_v, None)
+            r0 = [ex(c) for c in R if c[3] == 0.0]
+            nb = sw.n_runs
+            sw.run(make_tasks("V-REPL", sc_v, SEEDS_A, r0, chunk=11))
+            n_repl += sw.n_runs - nb
+            repl_txt.append(f"{sc_v}: {sw.n_runs - nb} replacement runs for the I_idx = 0 members of R")
+    if "V4" in v_fail:
+        repl_txt.append("V4: the tau* = 0 Tier B reuse cannot be replaced by a distinct run (same scenario, combo and seed as the "
+                        "Tier A run); the Tier F and V4 differences are reported and every leader output carries [INVALID-INVARIANTS]")
     sw.close()
-    t_elapsed = elapsed()
-    print(f"[done] {sw.n_runs} runs, {t_elapsed:.0f}s", flush=True)
+    elapsed = time.time() - t_start
+    print(f"[done] {sw.n_runs} runs (formula {n_formula}; replacement runs {n_repl}), {elapsed:.0f}s", flush=True)
 
-    # =================================================================== per-run [CODE] invariants
+    # =================================================================== CODE invariants per run
     all_runs = list(sw.res.values())
-    code_by_member: dict[Combo, int] = {c: 0 for c in members}
-    eval_taus = {y: {t_ for t_, _ in traces.get(y, [])} | {tau_star[y]} for y in members}
-    pd_tot = {"lvl": [0, 0, 0, 0, 0], "min_S": None, "carry": 0, "fallback": 0, "n": 0}  # [F02] [PD MATCH] over all runs
-
-    def member_of(c: Combo) -> tuple[Combo, bool]:
-        b = base_of(c)
-        if b[4] > 0.0 and b[11] == 0.0:
-            return with_k(b, 1.0), True
-        return b, False
-
-    for s in all_runs + reruns + vruns:
-        mem, is_tw = member_of(s["combo"])
-        lab = pid_of(s["combo"], is_tw) + ("" if s["raas"] else "_raas_off")
-        nfail = 0
+    for s in all_runs:
         for k in s["code_fail"]:
-            cf_add(k, s["seed"], lab, s["sc"])
-            nfail += 1
-
-        def bad(k: str, why: str) -> None:
-            nonlocal nfail
-            cf_add(k, s["seed"], f"{lab} {why}", s["sc"])
-            nfail += 1
-
+            cf_add(k, s["seed"], pid_of(s["combo"]) + ("" if s["raas"] else "_twin"), s["sc"])
         if s["sc"] == "SC_ASSET" and s["asset_applied"] != 1:
-            bad("scenario shocks", "asset shock")
+            cf_add("scenario shocks", s["seed"], pid_of(s["combo"]), s["sc"])
         if not s["cb_ok"]:
-            bad("voucher and fraud", "clawback")
+            cf_add("voucher and fraud", s["seed"], pid_of(s["combo"]) + " clawback", s["sc"])
         if s["chat_neg"] > 0:
-            bad("cohort accounting", f"chat<0 x{s['chat_neg']}")
-        tier = s["tier"]
-        if mem not in tau_star:
-            bad("lever discipline", "lever vector not in R7")
-        elif tier == "A0" and s["combo"][1] != 0.0:
-            bad("lever discipline", "tau != 0 in Tier A0")
-        elif tier == "B" and (s["combo"][1] not in eval_taus[mem] or mem == M16):
-            bad("lever discipline", "tau not an evaluation point")
-        elif tier == "B16" and (mem != M16 or s["combo"][1] != tau_star[mem]):
-            bad("lever discipline", "Tier B16 run not M16 at tau*(M04)")
-        elif tier in ("C", "H", "E", "T", "F", "V") and s["combo"][1] != tau_star[mem]:
-            bad("lever discipline", f"tau {s['combo'][1]!r} != tau* {tau_star[mem]!r}")
-        if is_tw != (tier in ("T",) or (tier == "V" and s["sc"] == "SC_SIG0_CHECK" and s["combo"][11] == 0.0 and s["combo"][4] > 0)):
-            bad("lever discipline", "k = 0 with c_f > 0 outside a twin")
-        if s["combo"][10] == 0.0 and s["t_launch"] != 24:
-            bad("lever discipline", f"T_launch {s['t_launch']}")
-        if s["combo"][10] == 2.0 and (mem != M16 or not (24 <= s["t_launch"] <= 60) or abs(s["res"] - res_m16) > 1e-9
-                                      or res_m16 <= 0.0 or (s["t_launch"] == 24)):
-            bad("lever discipline", f"M16 T_launch {s['t_launch']} / Res {s['res']!r}")  # [F10] Fund_24 = 0 < Res
-        if mem == M16 and s["combo"][1] != tau_star[H1]:
-            bad("lever discipline", "tau*(M16) != tau*(M04)")
+            cf_add("cohort accounting", s["seed"], pid_of(s["combo"]) + f" chat<0 x{s['chat_neg']}", s["sc"])
+        base0 = with_rm(with_tau(s["combo"], 0.0), 0.0)
+        if s["tier"] == "D":
+            base0 = R500_src.get(base0, base0)
+        exp_tau = 0.0 if s["tier"] in ("A1", "A2", "G") else tau_star.get(base0, -1.0)
+        if s["tier"] in ("B", "C", "D", "E", "A1", "A2", "G", "RS", "V-REPL") and abs(s["combo"][1] - exp_tau) > 1e-15:
+            cf_add("lever discipline", s["seed"], pid_of(s["combo"]) + f" tau {s['combo'][1]} expected {exp_tau}", s["sc"])
+        if s["access_undefined"] and s["raas"]:
+            pass  # reported through K1 (undefined access fails K1)
+        # [CODE billing inflation] stream 23: 2 draws per agency (zone) per decision month t = 0..141 (48 months);
+        # stream 24: 1 per agency per audit month (t mod 3 == 0, 27 <= t <= 141: 39 months) [D32]
         n23 = 48 * (5 if s["sc"] == "SC_COLLUSION" else 10)
         if s["n_draw23"] != n23 or s["n_draw24"] != 390:
-            bad("billing inflation", f"draws {s['n_draw23']}/{s['n_draw24']}")
-        if s["bi_act_km"] != 0 or s["ph_phm"] != 0.0 or s["infl_det"] != 0:
-            bad("billing inflation", "inflation active (sco = 1 or c_f = 0 in every R7 run)")
-        if s["cr_gt8_share"] != 0.0 or s["cpay_max"] > CREDIT_CAP:
-            bad("credit cap", f"paid credit above 8 USD/h (max {s['cpay_max']!r})")  # [F07]
-        if (s["k"] == 0.0 or s["combo"][4] * (1.0 + s["sig_acc"]) <= CREDIT_CAP) and s["cr_atcap_share"] != 0.0:
-            bad("credit cap", "share at the cap > 0 with k = 0 or c_f(1 + sig) <= 8")
-        # [F01, F02] objective accounting and post-death matching
-        if (s["O2_shadow"] < -1e-12 or s["SU_phm"] < 0.0 or s["UNphm"] < 0.0
-                or abs(s["O2"] - (s["O2_pub"] + s["O2_shadow"])) > 1e-9 * max(1.0, abs(s["O2"]))):
-            bad("objective accounting", "O2 decomposition")
-        if s["pd_bad"] > 0 or sum(s["pd_lvl"]) + s["pd_fallback"] != s["pd_n"] or s["pd_n"] != s["c24_deaths"]:
-            bad("cohort accounting", f"post-death matching ({s['pd_bad']} bad groups)")
-        if s["tier"] != "V":
-            pd_tot["n"] += s["pd_n"]
-            pd_tot["carry"] += s["pd_carry"]
-            pd_tot["fallback"] += s["pd_fallback"]
-            for j_ in range(5):
-                pd_tot["lvl"][j_] += s["pd_lvl"][j_]
-            if s["pd_min_S"] >= 0:
-                pd_tot["min_S"] = s["pd_min_S"] if pd_tot["min_S"] is None else min(pd_tot["min_S"], s["pd_min_S"])
-        want_sig = 0.20 if s["sc"] == "SC_MCD_CUT_SIG20" else (0.0 if s["sc"] == "SC_SIG0_CHECK" else s["sig_acc_lhs"])
-        if s["sig_acc"] != want_sig:
-            bad("scenario shocks", f"sig_acc {s['sig_acc']}")
-        if s["margin_chk_max"] > 1e-9:
-            bad("case-cost credit", f"margin deviation {s['margin_chk_max']:.3g}")
-        if not is_tw and mem in code_by_member:
-            code_by_member[mem] += nfail
+            cf_add("billing inflation", s["seed"], pid_of(s["combo"]) + f" draws {s['n_draw23']}/{s['n_draw24']}", s["sc"])
+        if s["infl_det"] > 10 or any(not (27 <= mm <= 141) for mm in s["infl_det_months"]):
+            cf_add("billing inflation", s["seed"], pid_of(s["combo"]) + " detections", s["sc"])
+        if s["tier"] in ("A1", "A2", "B", "C", "D", "E", "G") and s["t_launch"] != 24:
+            cf_add("lever discipline", s["seed"], pid_of(s["combo"]) + f" T_launch {s['t_launch']} with Rm = 0", s["sc"])
+    # [D34, E6] SQ's SC_PLANNING runs equal its SC_CENTRAL runs bitwise (labels and the stored H3 arrays excluded)
     plan_same = 0
-    for s_ in sA:
-        if _same(an.r("SC_PLANNING", SQ, s_), an.r("SC_CENTRAL", SQ, s_), REUSE_CMP_EXCLUDE):
+    for s_ in SEEDS_A:
+        a_ = json.dumps({k: x for k, x in an.r("SC_PLANNING", SQ, s_).items() if k not in REUSE_CMP_EXCLUDE}, sort_keys=True, default=str)
+        b_ = json.dumps({k: x for k, x in an.r("SC_CENTRAL", SQ, s_).items() if k not in REUSE_CMP_EXCLUDE}, sort_keys=True, default=str)
+        if a_ == b_:
             plan_same += 1
         else:
-            cf_add("choice twin reuse", s_, "SQ SC_PLANNING differs from SC_CENTRAL", "SC_PLANNING")
-            code_by_member[SQ] += 1
+            cf_add("scenario shocks", s_, "SQ SC_PLANNING differs from SC_CENTRAL", "SC_PLANNING")
     if repro_fail:
         code_fail["choice twin reuse (Tier F reproducibility)"] = repro_fail
-    n_formula = n_runs_formula(len(sA), len(sAll), len(members6), len(members), len(R6_0), len(Rp7), len(I1), len(CFP), sum_eval,
-                               sum(1 for y in twin_bases if y[3] == 1.0), sum(1 for y in twin_bases if y[3] == 0.0),
-                               len(plan.f_seeds), int(has16))
-    if (sw.n_runs != n_formula or n_V != 6 or sw.n_runs > 15000 or any(not (1 <= n_eval[y] <= plan.max_eval) for y in Rp)
-            or (not plan.smoke and (sw.n_runs > RUN_BOUND or t_elapsed > 7200.0))):
-        code_fail["run budget"] = [(-1, f"executed {sw.n_runs} vs formula {n_formula}; Tier V {n_V}; elapsed {t_elapsed:.0f} s", "-")]
+    if sw.n_runs - n_repl != n_formula or n_V != 4 or sw.n_runs > 15000 or elapsed > 7200:
+        code_fail["run budget"] = [(-1, (f"executed {sw.n_runs} (of which {n_repl} replacement runs) vs formula {n_formula}; "
+                                         f"Tier V {n_V}; elapsed {elapsed:.0f} s"), "-")]
     if prior_errs:
         code_fail["prior sampling"] = [(-1, e, "-") for e in prior_errs]
-    blocks = [sA] + ([[s for s in sAll if s not in sA]] if sBx else [])
-    for b, block in enumerate(blocks, start=1):
+    for b, block in enumerate(SEED_BLOCKS, start=1):
         bb = np.concatenate([np.array(an.r("SC_CENTRAL", SQ, s)["a_b"]) for s in block])
         ii = np.concatenate([np.array(an.r("SC_CENTRAL", SQ, s)["a_ipw"]) for s in block])
         ok = bb.min() >= 19.32 and bb.max() <= 25.82 and 23.08 <= np.median(bb) <= 23.28 and ii.min() >= 22.63 and ii.max() <= 27.44
-        if not ok and not plan.smoke:
-            cf_add("H3 P4 fidelity", -1, f"seed set {b}", "SC_CENTRAL")
-        anomalies_h3 = (f"[CODE H3 and P4 fidelity] seed set {b} ({len(block)} seeds; SQ SC_CENTRAL aides and entrants): b_j min "
-                        f"{bb.min():.3f} max {bb.max():.3f} median {np.median(bb):.3f}; ipw in [{ii.min():.2f}, {ii.max():.2f}] -> "
-                        f"{'PASS' if ok else ('FAIL' if not plan.smoke else 'outside band on the smoke subset (blocks pool 16 seeds)')}.")
-        code_fail.setdefault("_h3_lines", []).append((0, anomalies_h3, ""))
-    h3_lines = [x[1] for x in code_fail.pop("_h3_lines", [])]
-    # [CODE iter_006 regression] SQ aggregates against runs/iter_006/03_sim_results.json (C.13 E-RNG7: SQ paths unchanged)
-    cal_cut = {sc: an.calibrated(sc, sA)[0] for sc in ("SC_CENTRAL", "SC_MCD_CUT", "SC_MCD_CUT20")}
-    sq_curve = [an.med(sc, SQ, cal_cut[sc], "access") for sc in ("SC_CENTRAL", "SC_MCD_CUT", "SC_MCD_CUT20")]
-    reg_obs = {"O2_006": fmt(an.med("SC_CENTRAL", SQ, seeds64, "O2_006"), 2),
-               "O4_006": fmt(an.med("SC_CENTRAL", SQ, seeds64, "O4_006"), 3),
-               "medicaid_access_rate": fmt(an.med("SC_CENTRAL", SQ, seeds64, "access"), 4),
-               "access_auth": fmt(an.med("SC_CENTRAL", SQ, seeds64, "access_auth"), 3),
-               "access_sd0": fmt(an.med("SC_CENTRAL", SQ, seeds64, "access_sd0"), 4),
-               "access_sd1": fmt(an.med("SC_CENTRAL", SQ, seeds64, "access_sd1"), 4),
-               "CLAIM-37 SQ curve": "/".join(fmt(v, 4) for v in sq_curve)}
-    reg_ref = {"O2_006": "169.63", "O4_006": "14.345", "medicaid_access_rate": "0.7301", "access_auth": "0.742",
-               "access_sd0": "0.1658", "access_sd1": "0.9474",
-               "CLAIM-37 SQ curve": "0.6991/0.6944/0.6774"}
-    reg_diff = [k for k in reg_ref if reg_obs[k] != reg_ref[k]]
-    if plan.smoke:
-        reg_txt = (f"[CODE iter_006 regression] smoke seed sets differ from iter_006's, so the aggregate comparison does not apply "
-                   f"to this run (observed {reg_obs}); the bitwise SQ comparison is in tests/test_sim_iter_007.py.")
-    else:
-        if reg_diff:
-            cf_add("iter_006 regression", -1, f"SQ aggregates differ: {reg_diff}", "SC_CENTRAL")
-            code_by_member[SQ] += 1
-        reg_txt = (f"[CODE iter_006 regression] SQ aggregates vs runs/iter_006/03_sim_results.json at its printed precision (O2_006 and "
-                   f"O4_006 are iter_006's O2 and O4): observed {reg_obs}, iter_006 {reg_ref} -> "
-                   f"{'PASS' if not reg_diff else 'FAIL ' + str(reg_diff)} (bitwise per-run comparison against "
-                   f"pipelines/sim/sim_iter_006.py in tests/test_sim_iter_007.py).")
+        anomalies.append(f"[CODE H3 and P4 fidelity] block {b} (all aides and entrants of the SQ SC_CENTRAL runs): b_j min "
+                         f"{bb.min():.3f} max {bb.max():.3f} median {np.median(bb):.3f} (n={len(bb)}); ipw in [{ii.min():.2f}, "
+                         f"{ii.max():.2f}] -> {'PASS' if ok else 'FAIL'}.")
+        if not ok:
+            cf_add("H3 P4 fidelity", -1, f"block {b}", "SC_CENTRAL")
+    code_names = ["H1 fidelity (asserted at load)", "H3 P4 fidelity", "hard constants", "H4 calibration", "prior sampling",
+                  "lever discipline", "hours conservation", "capacity and floors", "aide pool", "medicaid rate rule", "cost reports",
+                  "fund and earmark", "voucher and fraud", "assets medicaid lookback", "pooling rule", "cohort accounting",
+                  "choice twin reuse", "scenario shocks", "calibration sanity", "billing inflation", "run budget"]
     invariants_passed = not code_fail
-    inv = "" if invariants_passed else "[INVALID-INVARIANTS] "
+    for k, lst in sorted(code_fail.items()):
+        anomalies.append(f"[CODE {k}] FAIL in {len(lst)} runs: " + ", ".join(f"({a}, {b}, {c})" for a, b, c in lst[:60])
+                         + (" ..." if len(lst) > 60 else ""))
+    n_chat = sum(1 for s in all_runs if s["chat_neg"] > 0)
+    a_lo = min(s["a_min"] for s in all_runs)
+    a_hi = max(s["a_max"] for s in all_runs)
+    a_md = float(np.nanmedian([s["a_med"] for s in all_runs]))
+    ch_lo = float(np.nanmin([s["chat_min"] for s in all_runs]))
+    ch_md = float(np.nanmedian([s["chat_med"] for s in all_runs]))
+    ch_hi = float(np.nanmax([s["chat_max"] for s in all_runs]))
+    id_max = max(s["a_identity_max"] for s in all_runs)
+    anomalies.append(f"[CODE cohort accounting] [D01] a_h,t over all stored runs (t = 24..143): min {a_lo:.6g}, median of run medians "
+                     f"{a_md:.4f}, max {a_hi:.4f}; chat_h over C24 deaths: min {fmt(ch_lo, 6)}, median {fmt(ch_md)}, max {fmt(ch_hi)}; "
+                     f"runs with chat_h < -1e-9: {n_chat} -> {'PASS' if n_chat == 0 else 'FAIL'}; max |sum a - (Out + CBc + PadCB)| "
+                     f"{id_max:.3g} (tolerance 1e-6).")
+    passed_names = [n for n in code_names if not any(n.split(" ")[0] in k for k in code_fail)]
+    head = (f"[CODE] ALL CODE INVARIANTS PASSED in every run ({len(all_runs)} stored + {n_F} Tier F re-runs bitwise identical + "
+            f"{n_V} Tier V runs): " if invariants_passed else "[CODE] Some CODE invariants FAILED (listed per run below); passed: ")
+    anomalies.insert(0, head + "; ".join(passed_names) + ".")
+    anomalies.append("[CODE choice twin reuse] [D02] Tier V (4 counted runs, compared bitwise; run labels and the H3 wage arrays stored "
+                     "only for SC_CENTRAL SQ are excluded): " + "; ".join(reuse_txt)
+                     + (f"; replacements: {'; '.join(repl_txt)}" if repl_txt else "")
+                     + f". Tier F: {len(reruns) - len(repro_fail)}/{len(reruns)} re-runs bitwise identical.")
+    anomalies.append(bench_txt)
 
-    # =================================================================== gates per member [E05, E06, E08]
-    cal: dict[str, list[int]] = {}
-    for sc in ALL_SCENARIOS:
-        if sc in ("SC_CENTRAL", "SC_SIG0_CHECK"):
+    # =================================================================== calibration lists
+    cal_scen = ["SC_CENTRAL"] + TIER_C_R + ["SC_CAP_GAMING"] + TIER_C_I1 + TIER_C_RP + ["SC_CH3_COPAY0"]
+    for sc in cal_scen:
+        seeds_sc = SEEDS_ALL if sc == "SC_CENTRAL" else SEEDS_A
+        if all(an.cal_status(sc, s) is None for s in seeds_sc):
             continue
-        cal[sc] = an.calibrated(sc, sA)[0]
-    calA = an.calibrated("SC_CENTRAL", sA)[0]
+        _, _, unt = an.calibrated(sc, seeds_sc)
+        fails = [f"{s}:{'/'.join((an.cal_status(sc, s) or {}).get('failed', ['missing']))}" for s in seeds_sc
+                 if not (an.cal_status(sc, s) or {}).get("calibrated", False)]
+        sts = [an.cal_status(sc, s) for s in seeds_sc if an.cal_status(sc, s)]
+        anomalies.append(f"[CALIBRATION {sc}] calibrated {len(seeds_sc) - len(fails)}/{len(seeds_sc)}; excluded seeds with failing "
+                         f"criterion {fails or 'none'}{' -> UNTRUSTED, statistics over all seeds' if unt else ''}; kappa_G* median "
+                         f"{np.median([x['kappa_star'] for x in sts]):.2f}; O1 burn-in median {np.median([x['o1_burn'] for x in sts]):.4f}; "
+                         f"MCD share t=12..23 median {np.median([x['mcd_share_burn'] for x in sts]):.4f}; pool drift median "
+                         f"{np.median([x['pool_drift'] for x in sts]):.4f}.")
 
-    def both(sc: str, all_seed: bool = False) -> tuple[list[int], bool]:
-        if all_seed:
-            return list(sA), True
-        c1 = set(an.calibrated("SC_CENTRAL", sA)[0] if not an.calibrated("SC_CENTRAL", sA)[2] else
-                 [s for s in sA if (an.cal_status("SC_CENTRAL", s) or {}).get("calibrated", False)])
-        c2 = set(s for s in sA if (an.cal_status(sc, s) or {}).get("calibrated", False))
-        common = [s for s in sA if s in c1 and s in c2]
-        if len(common) < 0.5 * len(sA):
-            return list(sA), True
-        return common, False
-
-    def k4_rule(xc: Combo, seeds: list[int], key: str) -> tuple[bool, float, float]:
-        ratio = an.vals("SC_CENTRAL", xc, seeds, key) / an.vals("SC_CENTRAL", SQ, seeds, key)
-        share = float(np.mean(ratio <= 0.95)) if len(ratio) else 0.0
-        return (len(ratio) > 0 and share >= 0.80), share, (float(np.median(ratio)) if len(ratio) else math.nan)
-
-    def gates_of(y: Combo, all_seed: bool = False) -> dict[str, Any]:
-        x = ex(y)
-        SB = list(sAll) if all_seed else seeds64
-
-        def scs(sc: str) -> list[int]:
-            return list(sA) if all_seed else cal[sc]
-
-        g: dict[str, Any] = {}
-        acc = an.vals("SC_CENTRAL", x, SB, "access")
-        g["K1a_val"] = math.nan if np.any(np.isnan(acc)) else float(np.median(acc))
-        _, lo1, _ = bootstrap_ci(an.vals("SC_CENTRAL", x, SB, "O1_P23") - an.vals("SC_CENTRAL", SQ, SB, "O1_P23"))
-        g["K1b_lo"], g["K1b"] = lo1, bool(not math.isnan(lo1) and lo1 <= 0.0)
-        for th in THETAS:
-            g[f"K1a_{th}"] = bool(not math.isnan(g["K1a_val"]) and g["K1a_val"] >= th)
-            g[f"K1_{th}"] = g[f"K1a_{th}"] and g["K1b"]
-        a1s = an.vals("SC_IDX_SUSPEND_CUT", x, scs("SC_IDX_SUSPEND_CUT"), "access")
-        g["K1s_val"] = math.nan if np.any(np.isnan(a1s)) else float(np.median(a1s))
-        g["K1s"] = bool(not math.isnan(g["K1s_val"]) and g["K1s_val"] >= 0.90)
-        _, lo4, _ = bootstrap_ci(an.vals("SC_CENTRAL", x, SB, "O4") - an.vals("SC_CENTRAL", SQ, SB, "O4"))
-        g["K2_lo"], g["K2"] = lo4, bool(not math.isnan(lo4) and lo4 <= 0.0)
-        if tau_star[y] == 0.0:
-            g["K3_P"], g["K3"], g["K3_m"] = math.inf, True, math.inf
-        else:
-            Pv = q_fa(an.vals("SC_CENTRAL", x, SB, "FA"), 0.25)
-            g["K3_P"] = Pv
-            g["K3"] = bool(1.0 <= Pv <= 1.5)  # [F05] K3 unchanged: 1.0 <= P(tau*) <= 1.5 (fallback tau* in [1.0, 1.5] passes)
-            g["K3_m"] = min(Pv - 1.0, 1.5 - Pv)
-        g["K4"], g["K4_share"], g["K4_ratio"] = k4_rule(x, SB, "O1_alive")
-        _, g["K4_share_O1"], g["K4_ratio_O1"] = k4_rule(x, SB, "O1")
-        _, lo5, _ = bootstrap_ci(an.vals("SC_CENTRAL", x, SB, "c24_deaths") - an.vals("SC_CENTRAL", SQ, SB, "c24_deaths"))
-        g["K5_lo"], g["K5"] = lo5, bool(not math.isnan(lo5) and lo5 <= 0.0)
-        g["K6"], g["K7"] = True, True  # V = 0 (B.5): pass by their iter_005 definitions
-        for nm, sc in (("K8a", "SC_MCD_CUT"), ("K8b", "SC_MCD_CUT20"), ("K8c", "SC_IDX_SUSPEND_CUT")):
-            v = an.vals(sc, x, scs(sc), "access_sd0")
-            g[nm + "_val"] = math.nan if (len(v) == 0 or np.any(np.isnan(v))) else float(np.median(v))
-            g[nm] = bool(not math.isnan(g[nm + "_val"]) and g[nm + "_val"] >= K8_FLOOR[nm])  # [F06] tiered floors
-        g["K8"] = g["K8a"] and g["K8b"] and g["K8c"]
-        S12, u12 = both("SC_PANDEMIC", all_seed)
-        d12 = np.array([an.J("SC_PANDEMIC", x, s, ref_sc="SC_CENTRAL") - an.J("SC_CENTRAL", x, s) for s in S12])
-        viol = [(s, float(d)) for s, d in zip(S12, d12) if an.J("SC_PANDEMIC", x, s, ref_sc="SC_CENTRAL") < an.J("SC_CENTRAL", x, s)]
-        g.update({"G12": not viol, "G12_viol": viol, "G12_n": len(S12), "G12_min": float(d12.min()), "S12": S12, "S12_unt": u12})
-        # [F03] G38 = K1 clause and J clause in SC_AUTH_CUT AND in SC_AUTH_CUT95 (four clauses)
-        g["G38_sc"] = {}
-        for sc38 in AUTH_SCS:
-            S38, u38 = both(sc38, all_seed)
-            ma, mc = an.med(sc38, x, S38, "access"), an.med("SC_CENTRAL", x, S38, "access")
-            jd = [an.J(sc38, x, s, ref_sc="SC_CENTRAL") >= an.J("SC_CENTRAL", x, s) for s in S38]
-            cnt = int(sum(jd))
-            g["G38_sc"][sc38] = {
-                "K1": bool(not (math.isnan(ma) or math.isnan(mc)) and ma <= mc + 0.005), "K1_m": 0.005 - (ma - mc), "acc": (mc, ma),
-                "c": cnt, "n": len(S38), "J": cnt >= len(S38) // 2 + 1, "J_m": cnt - (len(S38) // 2 + 1),
-                "Jmed": float(np.median([an.J(sc38, x, s, ref_sc="SC_CENTRAL") - an.J("SC_CENTRAL", x, s) for s in S38])),
-                "S": S38, "unt": u38}
-        g0 = g["G38_sc"]["SC_AUTH_CUT"]
-        g["G38_K1"] = all(v["K1"] for v in g["G38_sc"].values())
-        g["G38_J"] = all(v["J"] for v in g["G38_sc"].values())
-        g["G38_K1_m"], g["G38_acc"], g["G38_c"], g["G38_n"] = g0["K1_m"], g0["acc"], g0["c"], g0["n"]
-        g["G38_J_m"], g["G38_Jmed"] = g0["J_m"], g0["Jmed"]
-        g["G38"] = g["G38_K1"] and g["G38_J"]
-        g["S38"], g["S38_unt"] = g0["S"], g0["unt"]
-        g["CODE_n"] = code_by_member[y]
-        g["CODE"] = code_by_member[y] == 0
-        return g
-
-    G = {y: gates_of(y) for y in members}
-    Gall = {y: gates_of(y, all_seed=True) for y in members}
-    for y in Rp7:  # K3 statistic equals the accepted evaluation's P (B.6); M16: its Tier B16 P
-        if G[y]["K3_P"] != P_star[y]:
-            cf_add("bisection", -1, f"{cfg_id(y)} K3 P {G[y]['K3_P']} != accepted P {P_star[y]}", "SC_CENTRAL")
-    GATE_NAMES = ["K1", "K1s", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "G12", "G38", "CODE"]
-
-    def gate_pass(g: dict[str, Any], name: str, th: float) -> bool:
-        return g[f"K1_{th}"] if name == "K1" else bool(g[name])
-
-    def failing(g: dict[str, Any], th: float) -> list[str]:
-        return [n for n in GATE_NAMES if not gate_pass(g, n, th)]
-
-    def feas(Gd: dict[Combo, dict[str, Any]], th: float, drop: str | None = None) -> list[Combo]:
-        return [y for y in members if all(gate_pass(Gd[y], n, th) for n in GATE_NAMES if n != drop)]
-
-    def margin(g: dict[str, Any], name: str, th: float) -> str:
-        if name == "K1":
-            return (f"K1({th:.3f}) {'PASS' if g[f'K1_{th}'] else 'FAIL'} [a: {fmt(g['K1a_val'] - th if not math.isnan(g['K1a_val']) else math.nan)}"
-                    f" (access {fmt(g['K1a_val'])}); b: {fmt(-g['K1b_lo'] if not math.isnan(g['K1b_lo']) else math.nan)}]")
-        if name == "K1s":
-            return f"K1s {'PASS' if g['K1s'] else 'FAIL'} {fmt(g['K1s_val'] - 0.90 if not math.isnan(g['K1s_val']) else math.nan)}"
-        if name == "K2":
-            return f"K2 {'PASS' if g['K2'] else 'FAIL'} {fmt(-g['K2_lo'] if not math.isnan(g['K2_lo']) else math.nan, 3)}"
-        if name == "K3":
-            m_ = "de minimis (tau* = 0)" if math.isinf(g["K3_m"]) else f"{fmt(g['K3_m'])} (P {fmt(g['K3_P'])})"
-            return f"K3 {'PASS' if g['K3'] else 'FAIL'} {m_}"
-        if name == "K4":
-            return (f"K4 {'PASS' if g['K4'] else 'FAIL'} {fmt(g['K4_share'] - 0.80, 3)} (median O1_alive ratio - 0.95 "
-                    f"{fmt(g['K4_ratio'] - 0.95)})")
-        if name == "K5":
-            return f"K5 {'PASS' if g['K5'] else 'FAIL'} {fmt(-g['K5_lo'] if not math.isnan(g['K5_lo']) else math.nan, 2)}"
-        if name in ("K6", "K7"):
-            return f"{name} PASS pass (V = 0)"
-        if name == "K8":
-            k8c_80 = fmt(g["K8c_val"] - 0.80) if not math.isnan(g["K8c_val"]) else "undefined"
-            return ("K8 " + ("PASS" if g["K8"] else "FAIL") + " [" + ", ".join(
-                f"{s_} {fmt(g[s_ + '_val'] - K8_FLOOR[s_]) if not math.isnan(g[s_ + '_val']) else 'undefined'}"
-                for s_ in ("K8a", "K8b", "K8c")) + f"; K8c vs 0.80 {k8c_80}]")
-        if name == "G12":
-            return (f"G12 {'PASS' if g['G12'] else 'FAIL'} {fmt(g['G12_min'])} (violations {len(g['G12_viol'])}/{g['G12_n']}"
-                    f"{', UNTRUSTED S12' if g['S12_unt'] else ''})")
-        if name == "G38":
-            return (f"G38 {'PASS' if g['G38'] else 'FAIL'} [" + "; ".join(
-                f"{sc38}: K1 clause {fmt(v['K1_m'])} ({'PASS' if v['K1'] else 'FAIL'}), J clause {v['J_m']} ({v['c']}/{v['n']}, "
-                f"median J_ref difference {fmt(v['Jmed'])}; {'PASS' if v['J'] else 'FAIL'})" for sc38, v in g["G38_sc"].items()) + "]")
-        return f"CODE {'PASS' if g['CODE'] else 'FAIL'} {g['CODE_n']} failed checks"
-
-    # =================================================================== leader per theta [E06, E07]
-    Jd = {y: an.Js("SC_CENTRAL", ex(y), seeds64) for y in members}
-    mJ = {y: float(np.median(Jd[y])) for y in members}
-    mO = {y: {o: an.med("SC_CENTRAL", ex(y), seeds64, o) for o in ("O1", "O2", "O3", "O4")} for y in members}
+    # =================================================================== final leader selection over R (64 seeds)
+    calsc = {sc: an.calibrated(sc, SEEDS_A)[0] for sc in TIER_C_R + TIER_C_I1 + TIER_C_RP
+             + ["SC_CAP_GAMING", "SC_CH3_COPAY0", "SC_COLLUSION", "SC_BILL_INFLATE"]}
+    cons64 = fs64["cons"]
+    ret64, drop64 = fs64["ret"], fs64["drop"]
+    J64 = fs64["J"]
+    medJ64 = fs64["medJ"]
+    feasR = fs64["feas"]
+    x_star = fs64["x_star"]
+    I_set = fs64["I"]
+    x_rec = fs64["x_rec"]
+    xr = ex(x_rec)
+    xs = ex(x_star)
+    d_rec, lo_rec, hi_rec = bootstrap_ci(J64[x_rec] - J64[SQ])
 
     def verdict_of(lo: float, hi: float) -> str:
+        """[D12] 90% CI of J(x_rec) - J(SQ): below 0 -> IMPROVEMENT; above 0 -> [SQ-PREFERRED]; else [NO-SIGNIFICANT-GAIN]."""
         if hi < 0.0:
             return "IMPROVEMENT"
         if lo > 0.0:
             return "[SQ-PREFERRED]"
         return "[NO-SIGNIFICANT-GAIN]"
 
-    def argmin(cands: list[Combo], score: dict[Combo, float]) -> Combo:
-        return min(cands, key=lambda c: (score[c], lexkey(ex(c))))
+    verdict = verdict_of(lo_rec, hi_rec)
+    improvement = verdict == "IMPROVEMENT"
+    decision = xr if improvement else SQ
+    sq_feas = feasible(cons64[SQ], ret64)
+    sq_viol = [k for k in ret64 if not cons64[SQ][k]]
+    k4_sole = not [k for k in sq_viol if k != "K4"]
+    # all-seed recomputation [C02]
+    fs_all = final_select(SEEDS_ALL, all_seed=True)  # K6/K7 on all 16 Tier A seeds [D21]
+    ret_all, Jall = fs_all["ret"], fs_all["J"]
+    x_star_all, x_rec_all = fs_all["x_star"], fs_all["x_rec"]
+    _, lo_all, hi_all = bootstrap_ci(Jall[x_rec_all] - Jall[SQ])
+    verdict_all = verdict_of(lo_all, hi_all)
+    # weight sensitivity and mortality accounting
+    w_argmin = {w2: min(feasR, key=lambda c: (float(np.median(an.Js("SC_CENTRAL", ex(c), seeds64, w=weights_o2(w2)))), lexkey(c)))
+                for w2 in (0.10, 0.30)}
+    x_alive = min(feasR, key=lambda c: (float(np.median(an.Js("SC_CENTRAL", ex(c), seeds64, o2key="O2_alive"))), lexkey(c)))
+    # [D30, D35] iter_004 accounting (O2_chat and O4_unw) and J without ExtPub
+    x_old = min(feasR, key=lambda c: (float(np.median([an.J("SC_CENTRAL", ex(c), s_, o2key="O2_chat", o4key="O4_unw")
+                                                        for s_ in seeds64])), lexkey(c)))
+    x_noext = min(feasR, key=lambda c: (float(np.median(an.Js("SC_CENTRAL", ex(c), seeds64, o2key="O2_noext"))), lexkey(c)))
 
-    def leader(Gd: dict[Combo, dict[str, Any]], th: float, Jv: dict[Combo, np.ndarray]) -> dict[str, Any]:
-        mj = {y: float(np.median(Jv[y])) for y in members}
-        F_ = feas(Gd, th)
-        out: dict[str, Any] = {"feas": F_}
-        if not F_:
-            out.update({"decision": "NO FEASIBLE POLICY", "x_star": None, "x_rec": None, "I": [], "verdict": None, "ci": None})
-            return out
-        xs_ = argmin(F_, mj)
-        I_ = []
-        for c in F_:
-            _, lo_, hi_ = bootstrap_ci(Jv[c] - Jv[xs_])
-            if lo_ <= 0.0 <= hi_:
-                I_.append(c)
-        mo2 = {c: an.med("SC_CENTRAL", ex(c), seeds64 if Jv is Jd else list(sAll), "O2") for c in I_}
-        xr_ = min(I_, key=lambda c: (c[0], tau_star[c], mo2[c], lexkey(ex(c))))
-        d_, lo_, hi_ = bootstrap_ci(Jv[xr_] - Jv[SQ])
-        vd = verdict_of(lo_, hi_)
-        out.update({"x_star": xs_, "I": I_, "x_rec": xr_, "verdict": vd, "ci": (d_, lo_, hi_),
-                    "decision": pid_of(ex(xr_)) if vd == "IMPROVEMENT" else pid_of(SQ)})
-        return out
+    def jref_med(sc: str, c: Combo, seeds: list[int] = SEEDS_A) -> float:
+        calc = an.calibrated("SC_CENTRAL", seeds)[0]
+        cals = an.calibrated(sc, seeds)[0]
+        common = [s for s in seeds if s in calc and s in cals] or list(seeds)
+        return float(np.median(an.Js(sc, ex(c), common, ref_sc="SC_CENTRAL")))
 
-    L = {th: leader(G, th, Jd) for th in THETAS}
-    Jall = {y: an.Js("SC_CENTRAL", ex(y), list(sAll)) for y in members}
-    Lall = {th: leader(Gall, th, Jall) for th in THETAS}
+    Jw = {c: 0.60 * jref_med("SC_CENTRAL", c) + 0.10 * jref_med("SC_GRAY_SHOCK", c) + 0.10 * jref_med("SC_ASSET", c)
+          + 0.10 * jref_med("SC_MCD_CUT", c) + 0.10 * jref_med("SC_IDX_SUSPEND_CUT", c) for c in R}
+    x_w = min(feasR, key=lambda c: (Jw[c], lexkey(c)))
 
-    def front_of(cands: list[Combo]) -> list[Combo]:
-        if not cands:
-            return []
-        pts = np.array([[mO[c][o] for o in ("O1", "O2", "O3", "O4")] for c in cands])
-        return [cands[i] for i in pareto_idx(pts)]
+    def kstat(c: Combo, cc: dict[str, Any]) -> str:
+        return ", ".join(f"{k} {'ok' if cc[k] else 'FAIL'}" for k in KF if k in cc)
 
-    PF = {th: front_of(L[th]["feas"]) for th in THETAS}
-    PF_K1 = {th: front_of([y for y in members if G[y][f"K1_{th}"]]) for th in THETAS}
-    PF_all = front_of(members)
-    # ---- (7) K1 shadow prices
-    Feas_mK1 = feas(G, 0.90, drop="K1")  # independent of theta
-    sp: dict[float, dict[str, Any]] = {}
-    for th in THETAS:
-        F_ = L[th]["feas"]
-        d: dict[str, Any] = {}
-        if F_ and Feas_mK1:
-            xs_, xm = argmin(F_, mJ), argmin(Feas_mK1, mJ)
-            _, lo_, hi_ = bootstrap_ci(Jd[xm] - Jd[xs_])
-            d["lam"] = (mJ[xs_] - mJ[xm], xs_, xm, lo_, hi_, xs_ != xm)
-        else:
-            d["lam"] = None
-            d["lam_why"] = "Feas(theta) is empty" if not F_ else "Feas_-K1 is empty"
-        k1set = [y for y in members if G[y][f"K1_{th}"]]
-        if k1set:
-            xa, xb = argmin(k1set, mJ), argmin(members, mJ)
-            _, lo_, hi_ = bootstrap_ci(Jd[xb] - Jd[xa])
-            d["lam0"] = (mJ[xa] - mJ[xb], xa, xb, lo_, hi_)
-        else:
-            d["lam0"] = None
-        d["Jstar"] = mJ[argmin(F_, mJ)] if F_ else math.nan
-        d["J0"] = mJ[argmin(k1set, mJ)] if k1set else math.nan
-        sp[th] = d
+    inv = "" if invariants_passed else "[INVALID-INVARIANTS] "
+    anomalies.append(inv + "[LEADER tau*] tau*(y) per member of R (rule; shadow FA at tau*; realized median FA over 64 seeds): "
+                     + "; ".join(f"{pid_of(c)}: tau* {tau_star[c]:g} ({tau_rule[c]}; shadow {fmt(shadow_fa[c], 3)}; realized "
+                                 f"{fmt(an.med('SC_CENTRAL', ex(c), seeds64, 'FA'), 3)})" for c in R) + ".")
+    anomalies.append(inv + tierA1_txt + ".")
+    anomalies.append(inv + f"[LEADER Tier A] {len(G_COMBOS)} combos x 16 seeds ({len(seedsA)} calibrated); retained {retA}, dropped "
+                     f"{dropA or 'none'} (order K4, K7, K6, K3, K1, K5, K2); feasible {sum(feasible(consA[c], retA) for c in G_COMBOS)}; "
+                     f"x16 = {pid_of(x16)} (median J {medJA[x16]:.4f}); T10 = {[pid_of(c) for c in T10]}.")
+    k67_cs = []
+    if k67_changed:
+        k67_cs.append(f"{len(k67_changed)} K6/K7 combo decisions change ({'; '.join(k67_changed[:20])}"
+                      f"{'; ...' if len(k67_changed) > 20 else ''})")
+    if retA_k67 != retA:
+        k67_cs.append(f"Tier A retained constraints change to {retA_k67}")
+    if T10_k67[0] != x16:
+        k67_cs.append(f"x16 changes to {pid_of(T10_k67[0])}")
+    if T10_k67 != T10:
+        k67_cs.append("T10 changes to " + str([pid_of(c) for c in T10_k67]))
+    anomalies.append(inv + f"[LEADER K6/K7 seeds] [D21] K6 and K7 use the {len(seedsA)} calibrated SC_CENTRAL seeds among 101..116"
+                     f"{' (UNTRUSTED: all 16)' if untA else ''} for every combo (TU12-undefined seeds left "
+                     "out; V = 0 combos pass K7); all-16-seed recomputation"
+                     + (f" -> [CALIBRATION-SENSITIVE] {'; '.join(k67_cs)}." if k67_cs else " -> no decision changes."))
+    anomalies.append(inv + f"[LEADER R] |R| = {len(R)}, |R+| = {len(R_p)}, |R_V+| = {len(R_Vp)}, |R_I1| = {len(R_I1)}, |R500| = "
+                     f"{len(R500)}, |G_nc| = {len(G_nc)}; R = {[pid_of(c) for c in R]}; R500 = {[pid_of(c) for c in R500]}; "
+                     f"z_cap = {pid_of(z_cap)}.")
+    anomalies.append(inv + f"[LEADER final] 64 seeds ({len(seeds64)} calibrated); retained {ret64}, dropped {drop64 or 'none'} (order "
+                     f"{', '.join(ORDER_F)}); feasible {len(feasR)}/{len(R)}. x* = {pid_of(xs)} (median J {medJ64[x_star]:.4f}); I = "
+                     f"{[pid_of(ex(c)) for c in I_set]}; x_rec = {pid_of(xr)} (median J {medJ64[x_rec]:.4f}); J(x_rec) - J(SQ) paired "
+                     f"median {fmt(d_rec)}, 90% CI [{fmt(lo_rec)}, {fmt(hi_rec)}] -> verdict {verdict}; decision "
+                     f"{pid_of(decision)}{' (x_rec)' if improvement else ' (SQ)'}; SQ itself is {'feasible' if sq_feas else 'infeasible'} "
+                     f"({kstat(SQ, cons64[SQ])}); SQ violates retained constraints {sq_viol or 'none'}"
+                     f"{' -> [K4-SOLE-DRIVER]' if k4_sole else ''}.")
+    anomalies.append(inv + "[LEADER constraints] per member of R over 64 seeds: " + "; ".join(
+        f"{pid_of(ex(c))}: {kstat(c, cons64[c])} (access {fmt(cons64[c]['K1_access'], 3)}, P23 CI lo {fmt(cons64[c]['K1_p23_lo'], 4)}, "
+        f"O4 CI lo {fmt(cons64[c]['K2_lo'], 3)}, FA {fmt(cons64[c]['K3_FA'], 3)}, K4 O1_alive share {fmt(cons64[c]['K4_share'], 3)} "
+        f"median ratio {fmt(cons64[c]['K4_ratio'], 4)}, on O1 share {fmt(cons64[c]['K4_share_O1'], 3)} median ratio "
+        f"{fmt(cons64[c]['K4_ratio_O1'], 4)}, deaths CI lo {fmt(cons64[c]['K5_lo'], 2)}, PT {fmt(cons64[c]['K6_PT'], 3)}, TU12 "
+        f"{fmt(cons64[c]['K7_TU12'], 3)}, K1s access {fmt(cons64[c]['K1s_access'], 3)})" for c in R) + ".")
+    cs_flag = []
+    if x_star_all != x_star:
+        cs_flag.append(f"x* changes to {pid_of(ex(x_star_all))}")
+    if x_rec_all != x_rec:
+        cs_flag.append(f"x_rec changes to {pid_of(ex(x_rec_all))}")
+    if verdict_all != verdict:
+        cs_flag.append(f"verdict changes to {verdict_all}")
+    if ret_all != ret64:
+        cs_flag.append(f"retained constraints change to {ret_all}")
+    anomalies.append(inv + f"[LEADER all seeds] recomputed on all 64 seeds: x* {pid_of(ex(x_star_all))}, x_rec {pid_of(ex(x_rec_all))}, "
+                     f"verdict {verdict_all}, retained {ret_all}"
+                     + (f" -> [CALIBRATION-SENSITIVE] {'; '.join(cs_flag)}." if cs_flag else " -> no decision changes."))
+    anomalies.append(inv + f"[LEADER weight sensitivity] argmin J with O2 weight 0.10: {pid_of(ex(w_argmin[0.10]))}; with 0.30: "
+                     f"{pid_of(ex(w_argmin[0.30]))}.")
+    anomalies.append(inv + f"[LEADER mortality accounting] argmin J with O2_alive in place of O2 = {pid_of(ex(x_alive))} vs x* = "
+                     f"{pid_of(xs)}{' [MORTALITY-ACCOUNTING-SENSITIVE]' if x_alive != x_star else ' (same)'}.")
+    anomalies.append(inv + f"[LEADER accounting D30/D35] argmin J with the iter_004 accounting (O2_chat, O4_unw) = {pid_of(ex(x_old))}"
+                     f"{' [MORTALITY-ACCOUNTING-SENSITIVE]' if x_old != x_star else ' (same as x*)'}; argmin J without ExtPub "
+                     f"(O2_noext) = {pid_of(ex(x_noext))}{' [SPILLOVER-SENSITIVE]' if x_noext != x_star else ' (same as x*)'}.")
+    anomalies.append(inv + f"[LEADER scenario-weighted] x*_w = {pid_of(ex(x_w))} (J_w {Jw[x_w]:.4f}); J_w(x*) = {Jw[x_star]:.4f}; "
+                     f"J_w(x_rec) = {Jw[x_rec]:.4f}.")
 
-    # =================================================================== robustness ranks [E07 (10)]
+    # robustness ranks
     def run_set(sc: str) -> list[Combo]:
-        if sc in TIER_C_I1:
-            return I1
-        if sc in TIER_C_RP:
-            return Rp7  # [F11] R7+
+        """Scenarios run on R_I1, R+ or R_V+ rank within that set [D15]."""
+        if sc == "SC_CAP_GAMING":
+            return R_Vp
         if sc == "SC_COLLUSION":
-            return CFP
-        if sc == "SC_MCD_CUT_SIG20":
-            return CFP + [SQ]
-        return members
+            return R_cfp
+        if sc == "SC_BILL_INFLATE":
+            return R_cfP
+        if sc in TIER_C_I1:
+            return R_I1
+        if sc in TIER_C_RP:
+            return R_p
+        return R
 
-    RUNSET_NAME = {"SC_COLLUSION": "R7_cf+", "SC_MCD_CUT_SIG20": "H-set (R7_cf+ and SQ)"}
-
-    def jref_seeds(sc: str) -> list[int]:
-        return both(sc)[0]
-
-    def scen_J(sc: str, y: Combo) -> np.ndarray:
-        if sc in NO_SQ_SCENARIOS:
-            return an.Js(sc, ex(y), jref_seeds(sc), ref_sc="SC_CENTRAL")
-        return an.Js(sc, ex(y), cal[sc] if sc != "SC_CENTRAL" else seeds64)
-
-    rank_cache: dict[str, dict[Combo, int]] = {}
-
-    def rank(sc: str, y: Combo) -> tuple[int, int]:
+    def scen_rank(sc: str, c: Combo) -> tuple[int, int, dict[Combo, float]]:
         rs = run_set(sc)
-        if sc not in rank_cache:
-            mj_ = {c: float(np.median(scen_J(sc, c))) for c in rs}
-            order = sorted(rs, key=lambda c: (mj_[c], lexkey(ex(c))))
-            rank_cache[sc] = {c: i + 1 for i, c in enumerate(order)}
-        return rank_cache[sc].get(y, -1), len(rs)
+        cal_sc = calsc[sc]
+        if sc in NO_SQ_SCENARIOS:
+            mj = {y: jref_med(sc, y) for y in rs}
+        else:
+            mj = {y: float(np.median(an.Js(sc, ex(y), cal_sc))) for y in rs}
+        order = sorted(rs, key=lambda y: (mj[y], y))
+        return (order.index(c) + 1 if c in order else -1), len(rs), mj
 
-    def robust(sc: str, y: Combo) -> bool:
-        rk, n = rank(sc, y)
+    rank_txt = []
+    RUNSET_NAME = {"SC_CAP_GAMING": "R_V+", "SC_COLLUSION": "R_cf+", "SC_BILL_INFLATE": "R_cfP"}
+    ranks: dict[str, tuple[int, int]] = {}
+    for sc in TIER_C_R + TIER_C_I1 + TIER_C_RP + ["SC_CAP_GAMING", "SC_COLLUSION", "SC_BILL_INFLATE"]:
+        if not run_set(sc):
+            rank_txt.append(f"{sc} run set empty (not run)")
+            continue
+        rk, n, _ = scen_rank(sc, x_rec)
+        rk2, _, _ = scen_rank(sc, x_star)
+        top = math.ceil(0.25 * n)
+        ranks[sc] = (rk, n)
+        rank_txt.append(f"{sc} x_rec {rk}/{n}{' robust' if 0 < rk <= top else (' not in set' if rk < 0 else ' NOT robust')}, "
+                        f"x* {rk2}/{n} (run set {RUNSET_NAME.get(sc, 'R_I1' if sc in TIER_C_I1 else ('R+' if sc in TIER_C_RP else 'R'))})")
+    anomalies.append("[DECISION ROBUSTNESS] ranks by median J within each scenario's run set (J_ref for SC_CAP_GAMING, SC_NO_BACKSTOP "
+                     "and SC_REPEAL; top 25% = rank <= ceil(0.25 x set size); 'not in set' = rank undefined): "
+                     + "; ".join(rank_txt) + ".")
+
+    def robust(sc: str) -> bool:
+        rk, n = ranks.get(sc, (-1, 0))
         return 0 < rk <= math.ceil(0.25 * n)
 
-    RANK_SC = TIER_C_R + TIER_C_I1 + TIER_C_RP + ["SC_COLLUSION", "SC_MCD_CUT_SIG20"]
-
-    # =================================================================== [DECISION], [K1 SWEEP], [K1 SHADOW PRICE]
-    d90 = L[0.90]
-    x_ref: list[Combo] = [d90["x_rec"]] if d90["feas"] else [H1, H2]
-    sq_fail90 = failing(G[SQ], 0.90)
-    if d90["feas"]:
-        dtxt = (f"decision(0.90) = {d90['decision']} (x_rec(0.90) = {pid_of(ex(d90['x_rec']))}, verdict {d90['verdict']}, paired median "
-                f"J(x_rec) - J(SQ) {fmt(d90['ci'][0])}, 90% CI [{fmt(d90['ci'][1])}, {fmt(d90['ci'][2])}])")
-    else:
-        dtxt = "decision(0.90) = NO FEASIBLE POLICY (Feas(0.90) is empty)"
-    k4_sole = sq_fail90 == ["K4"]
-    anomalies.append(smoke_tag + inv + f"[DECISION] {dtxt}{'; BLOCKED by [INVALID-INVARIANTS] (a [CODE] invariant failed)' if inv else ''}; "
-                     f"SQ is {'feasible' if not sq_fail90 else 'not feasible (fails ' + ', '.join(sq_fail90) + ')'}"
-                     f"{' [K4-SOLE-DRIVER]' if k4_sole else ''}; [CORNER-F35] cannot arise (no F = 35 member); "
-                     + ("the pareto_frontier entries are PF(0.90), the feasible non-dominated members."
-                        if PF[0.90] else
-                        "PF(0.90) is empty, so the pareto_frontier entries (PF_all plus H1 and H2) are NOT feasible policies and NOT "
-                        "recommended policies; they carry feasible_k1_0900 = 0.") + " No constraint or gate was dropped or relaxed."
-                     + (" CLAIM-47 (release blocker) PASSES: Feas(0.90) is non-empty." if (d90["feas"] and not inv) else
-                        " CLAIM-47 (release blocker) FAILS: Feas(0.90) is empty or [INVALID-INVARIANTS] is set, so iter_007 is left "
-                        "UNSEALED (project owner's rule); the [INFEASIBILITY BOUNDARY] line is the diagnostic summary."))
-    for th in THETAS:
-        l_ = L[th]
-        if l_["feas"]:
-            body = (f"Feas = {[cfg_id(c) for c in l_['feas']]}; x* = {cfg_id(l_['x_star'])} (J~ {mJ[l_['x_star']]:.4f}); I = "
-                    f"{[cfg_id(c) + ' ' + format(mJ[c], '.4f') for c in l_['I']]}; x_rec = {cfg_id(l_['x_rec'])} (J~ {mJ[l_['x_rec']]:.4f}); "
-                    f"J(x_rec) - J(SQ) median {fmt(l_['ci'][0])} CI [{fmt(l_['ci'][1])}, {fmt(l_['ci'][2])}] -> {l_['verdict']}; "
-                    f"decision {l_['decision']}{' (BLOCKED by [INVALID-INVARIANTS])' if inv else ''}")
-        else:
-            body = "Feas = empty; x*, I and x_rec undefined; decision NO FEASIBLE POLICY"
-        anomalies.append(inv + f"[K1 SWEEP theta={th:.3f}] {body}; PF = {[cfg_id(c) for c in PF[th]] or 'empty'}; PF_K1 (NOT a "
-                         f"feasible-policy frontier) = " + ("; ".join(f"{cfg_id(c)} (J~ {mJ[c]:.4f}; failing {failing(G[c], th)})"
-                                                                     for c in PF_K1[th]) or "empty")
-                         + f"; members passing K1(theta): {sum(G[y][f'K1_{th}'] for y in members)}/{len(members)}.")
-    sp_parts = []
-    for th in THETAS:
-        d = sp[th]
-        if d["lam"] is None:
-            s1 = f"lambda_K1({th:.3f}) undefined ({d['lam_why']})"
-        else:
-            v_, xs_, xm, lo_, hi_, bnd = d["lam"]
-            s1 = (f"lambda_K1({th:.3f}) = {v_:.4f} (USD {250 * v_:.1f}/hh-month; x* {cfg_id(xs_)}, x*_-K1 {cfg_id(xm)}, CI of "
-                  f"J(x*_-K1) - J(x*) [{fmt(lo_)}, {fmt(hi_)}], {'BINDING' if bnd else 'not binding'})")
-        if d["lam0"] is None:
-            s2 = f"lambda0_K1({th:.3f}) undefined (no member passes K1({th:.3f}))"
-        else:
-            v_, xa, xb, lo_, hi_ = d["lam0"]
-            s2 = (f"lambda0_K1({th:.3f}) = {v_:.4f} (USD {250 * v_:.1f}; argmin over K1 set {cfg_id(xa)}, over R6 {cfg_id(xb)}, CI of "
-                  f"J({cfg_id(xb)}) - J({cfg_id(xa)}) [{fmt(lo_)}, {fmt(hi_)}])")
-        sp_parts.append(s1 + "; " + s2)
-    mu_parts = []
-    for a_, b_ in zip(THETAS[:-1], THETAS[1:]):
-        mu = (sp[b_]["Jstar"] - sp[a_]["Jstar"]) / (100.0 * (b_ - a_))
-        mu0 = (sp[b_]["J0"] - sp[a_]["J0"]) / (100.0 * (b_ - a_))
-        mu_parts.append(f"mu({a_:.3f}, {b_:.3f}) {fmt(mu) if not math.isnan(mu) else 'undefined (a J* is undefined)'}"
-                        f"{'' if math.isnan(mu) else f' (USD {250 * mu:.2f})'}; mu0 {fmt(mu0) if not math.isnan(mu0) else 'undefined'}"
-                        f"{'' if math.isnan(mu0) else f' (USD {250 * mu0:.2f})'} J per access point")
-    anomalies.append(inv + "[K1 SHADOW PRICE] Feas_-K1 = " + str([cfg_id(c) for c in Feas_mK1] or "empty") + "; " + " | ".join(sp_parts)
-                     + " | " + "; ".join(mu_parts) + "; iter_005 value for comparison: 0.4081 (K1 at 0.90, after relaxation, x*_-K1 = SQ).")
-
-    # =================================================================== [INFEASIBILITY BOUNDARY]
-    fails90 = {y: failing(G[y], 0.90) for y in members}
-    mincnt = min(len(v) for v in fails90.values())
-    single = {n: [cfg_id(y) for y in members if fails90[y] == [n]] for n in GATE_NAMES}
-    per_gate = {n: sum(1 for y in members if n in fails90[y]) for n in GATE_NAMES}
-    only_k1 = {th: [cfg_id(y) for y in members if failing(G[y], th) == ["K1"]] for th in THETAS}
-    blockers = [n for n in GATE_NAMES if per_gate[n] == len(members)]
-    summary = (f"every member fails {', '.join(blockers)}" if blockers else
-               "no single gate blocks every member; each member fails the gates listed in (i)")
-    anomalies.append(inv + "[INFEASIBILITY BOUNDARY] (i) per member at theta 0.90: " + " | ".join(
-        f"{cfg_id(y)}: {len(fails90[y])} failing [" + "; ".join(margin(G[y], n, 0.90) for n in fails90[y]) + "]" for y in members)
-        + f" (ii) minimum count of failing gates {mincnt}, attained by {[cfg_id(y) for y in members if len(fails90[y]) == mincnt]}"
-        + " (iii) single-gate blockers: " + ("; ".join(f"{n}: {v} ({'; '.join(margin(G[y], n, 0.90) for y in members if cfg_id(y) in v)})"
-                                                     for n, v in single.items() if v) or "none")
-        + " (iv) members failing each gate: " + ", ".join(f"{n} {per_gate[n]}/{len(members)}" for n in GATE_NAMES)
-        + " (v) members failing only K1(theta): " + "; ".join(f"{th:.3f}: {only_k1[th] or 'none'}" for th in THETAS)
-        + f" (vi) summary: {summary}" + ("; Feas(theta) is empty at every theta" if all(not L[th]["feas"] for th in THETAS) else "")
-        + " (vii) per member, gates failing at theta 0.90 apart from G12 and G38: " + "; ".join(
-            f"{cfg_id(y)} {[n for n in fails90[y] if n not in ('G12', 'G38')] or 'none'}" for y in members)
-        + f"; members failing only G12 and/or G38: {[cfg_id(y) for y in members if fails90[y] and set(fails90[y]) <= {'G12', 'G38'}] or 'none'}.")
-    for y in members:
-        anomalies.append(inv + f"[MEMBER-GATES {cfg_id(y)}] {MI[y]} tau* {format(tau_star[y], '.6g')}: "
-                         + "; ".join(margin(G[y], n, 0.90) for n in GATE_NAMES)
-                         + "; K1 by theta " + ", ".join(f"{th:.3f} {'PASS' if G[y][f'K1_{th}'] else 'FAIL'}" for th in THETAS)
-                         + "; passes every gate: " + ", ".join(f"{th:.3f} {'yes' if not failing(G[y], th) else 'no'}" for th in THETAS)
-                         + f"; access_sd0 SC_CENTRAL {fmt(an.med('SC_CENTRAL', ex(y), seeds64, 'access_sd0'))} (CLAIM-35, not part of K8); "
-                         f"top z_h quintile access SC_MCD_CUT {fmt(an.med('SC_MCD_CUT', ex(y), cal['SC_MCD_CUT'], 'access_ztop'))} "
-                         f"(reported, not enforced).")
-
-    # =================================================================== [TAU BISECTION] [F05]
-    sh_p25_at = {}
-
-    def p25_ci(fa: np.ndarray) -> tuple[float, float]:
-        """Bootstrap 90% CI of the p25 FA over S_B (B = 2000, numpy.random.default_rng(7))."""
-        a_ = np.where(np.isinf(np.asarray(fa, dtype=np.float64)), 1e9, np.asarray(fa, dtype=np.float64))
-        rng = np.random.default_rng(7)
-        idx = rng.integers(0, len(a_), size=(2000, len(a_)))
-        st_ = np.quantile(a_[idx], 0.25, axis=1, method="linear")
-        lo_, hi_ = np.percentile(st_, [5, 95])
-        return float(lo_), float(hi_)
-
-    p_all: dict[Combo, float] = {}
-    p_ci: dict[Combo, tuple[float, float]] = {}
-    for y in Rp7:
-        xs = with_tau(y, tau_star[y])
-        p_ci[y] = p25_ci(an.vals("SC_CENTRAL", xs, seeds64, "FA"))
-        p_all[y] = q_fa(an.vals("SC_CENTRAL", xs, list(sAll), "FA"), 0.25)
-        if not (1.0 <= p_all[y] <= 1.5):
-            flags[y].append("[K3-CALIBRATION-SENSITIVE]")
-    for y in members:
-        if y in Rp:
-            S1, S2, FO = sh_arrays[y]
-            sh_p25_at[y] = q_fa(shfa(tau_star[y], S1, S2, FO), 0.25)
-            tr = tr_info[y]
-            pst = P_star[y]
-            info = next(e for e in tr if e["tau"] == tau_star[y])
-            k3s = "PASS" if G[y]["K3"] else "FAIL"
-            stop = "IN-BAND" if "[IN-BAND]" in flags[y] else "fallback"
-            anomalies.append(f"[TAU BISECTION {cfg_id(y)}] W(y) {format(W_START[MI[y]], '.6g')}; tau_sh {format(tau_sh[y], '.6g')} (shadow "
-                             f"grid index {sh_idx[y]}, reported only); trace "
-                             + "; ".join(f"{i + 1}: tau {format(e['tau'], '.6g')} P {e['P']:.4f} (p10 {fmt(e['p10'], 3)}, median "
-                                         f"{fmt(e['med'], 3)}, median J {e['J']:.4f})" for i, e in enumerate(tr))
-                             + f"; n_eval {len(tr)}; stop status {stop}; tau* {format(tau_star[y], '.6g')}, P(tau*) {pst:.4f} "
-                             f"(bootstrap 90% CI [{p_ci[y][0]:.4f}, {p_ci[y][1]:.4f}]; p10 {fmt(info['p10'], 3)}, median "
-                             f"{fmt(info['med'], 3)}); all-seed P (101..164) {fmt(p_all[y])}; interior band [1.15, 1.40] "
-                             f"{'yes' if AB_LO <= pst <= AB_HI else 'no'}; K3 {k3s}, margin {fmt(G[y]['K3_m'])}; shadow p25 at tau* "
-                             f"{fmt(sh_p25_at[y], 3)}, shadow/realized {fmt(sh_p25_at[y] / pst if pst > 0 else math.nan, 3)}; flags "
-                             f"{' '.join(flags[y]) or 'none'}; S_B {len(seeds64)} seeds{' (UNTRUSTED: all)' if untB else ''}.")
-        elif y == M16:
-            if y in Rp7:
-                anomalies.append(f"[TAU BISECTION {cfg_id(y)}] not bisected (model_type C.9): tau* = tau*(M04) "
-                                 f"{format(tau_star[y], '.6g')}, Rm = 2, Res {fmt(res_m16, 2)} USD (2 x Ohat(M04) {fmt(ohat_m04, 2)}); "
-                                 f"Tier B16 P(tau*) {P_star[y]:.4f} (bootstrap 90% CI [{p_ci[y][0]:.4f}, {p_ci[y][1]:.4f}]); all-seed "
-                                 f"P {fmt(p_all[y])}; K3 {'PASS' if G[y]['K3'] else 'FAIL'}, margin {fmt(G[y]['K3_m'])}; flags "
-                                 f"{' '.join(flags[y]) or 'none'}; S_B {len(seeds64)} seeds.")
-            else:
-                anomalies.append(f"[TAU BISECTION {cfg_id(y)}] tau*(M04) = 0, so M16 is not in R7+ (no exercising run).")
-        else:
-            anomalies.append(f"[TAU BISECTION {cfg_id(y)}] de minimis: median FundOut/(N_h x 120) over the {len(seedsA0)} calibrated A0 "
-                             f"seeds = {demin_val[y]:.6g} < 0.01 USD per household-month -> tau* = 0, n_eval = 0 (R6_0; seeds 101..116 "
-                             f"reuse Tier A0).")
-
-    # =================================================================== iter_007 objective and comparison reports [F01-F04, F07, F10-F14]
-    new7: list[str] = []
-    PU_GRID = (0.0, 23.18, 39.64)
-
-    def jfun(pu: float | None) -> Any:
-        """J at shadow price pu (None = J_006; PU0 = the deciding J)."""
-        if pu is None:
-            return lambda sc, c, s, ref_sc=None: an.J006(sc, c, s, ref_sc=ref_sc)
-        if pu == PU0:
-            return lambda sc, c, s, ref_sc=None: an.J(sc, c, s, ref_sc=ref_sc)
-        return lambda sc, c, s, ref_sc=None, pu=pu: an.Jp(sc, c, s, pu, ref_sc=ref_sc)
-
-    nonp_ok = {y: all(gate_pass(G[y], n, 0.90) for n in GATE_NAMES if n not in ("G12", "G38")) for y in members}
-
-    def sens_of(pu: float | None) -> dict[str, Any]:
-        jf = jfun(pu)
-        v12 = {y: sum(1 for s in G[y]["S12"] if jf("SC_PANDEMIC", ex(y), s, "SC_CENTRAL") < jf("SC_CENTRAL", ex(y), s))
-               for y in members}
-        j38ok = {sc38: {y: sum(1 for s in G[y]["G38_sc"][sc38]["S"] if jf(sc38, ex(y), s, "SC_CENTRAL") >= jf("SC_CENTRAL", ex(y), s))
-                        >= G[y]["G38_sc"][sc38]["n"] // 2 + 1 for y in members} for sc38 in AUTH_SCS}
-        g12 = {y: v12[y] == 0 for y in members}
-        g38 = {y: G[y]["G38_K1"] and all(j38ok[sc38][y] for sc38 in AUTH_SCS) for y in members}
-        fz = [y for y in members if nonp_ok[y] and g12[y] and g38[y]]
-        mj_ = {y: float(np.median([jf("SC_CENTRAL", ex(y), s) for s in seeds64])) for y in members}
-        order = sorted(members, key=lambda c: (mj_[c], lexkey(ex(c))))
-        return {"v12": v12, "j38": {sc38: sum(j38ok[sc38].values()) for sc38 in AUTH_SCS}, "g12": sum(g12.values()),
-                "g38": sum(g38.values()), "feas": fz, "mj": mj_, "order": order,
-                "argmin": order[0], "argmin_feas": min(fz, key=lambda c: (mj_[c], lexkey(ex(c)))) if fz else None}
-
-    SENS = {pu: sens_of(pu) for pu in PU_GRID + (PU0,)}
-    sens006 = sens_of(None)
-
-    def ab_of(sc: str, y: Combo, s: int) -> tuple[float, float]:
-        d0 = an.Jp(sc, ex(y), s, 0.0, ref_sc="SC_CENTRAL") - an.Jp("SC_CENTRAL", ex(y), s, 0.0)
-        d1 = an.J(sc, ex(y), s, ref_sc="SC_CENTRAL") - an.J("SC_CENTRAL", ex(y), s)
-        return d0, (d1 - d0) / PU0
-
-    def p_be(abl: list[tuple[float, float]], need: int) -> str:
-        Q = {0.0} | {-a_ / b_ for a_, b_ in abl if b_ != 0.0 and 0.0 <= -a_ / b_ <= PU0}
-        for q_ in sorted(Q):
-            if sum(1 for a_, b_ in abl if a_ + b_ * q_ >= -1e-12) >= need:
-                return f"{q_:.2f}"
-        return "none in [0, 45.24]"
-
-    pbe12 = {y: p_be([ab_of("SC_PANDEMIC", y, s) for s in G[y]["S12"]], len(G[y]["S12"])) for y in members}
-    pbe38 = {sc38: {y: p_be([ab_of(sc38, y, s) for s in G[y]["G38_sc"][sc38]["S"]], G[y]["G38_sc"][sc38]["n"] // 2 + 1)
-                    for y in members} for sc38 in AUTH_SCS}
-    # ---- [J COMPONENTS]
-    JC_KEYS = ("O1", "O2", "O2_pub", "O2_shadow", "UNphm", "O2_alive", "O2_006", "O3", "O4", "O4_006")
-    for y in members:
-        x = ex(y)
-        jj, j6 = an.Js("SC_CENTRAL", x, seeds64), np.array([an.J006("SC_CENTRAL", x, s) for s in seeds64])
-        new7.append(f"[J COMPONENTS {cfg_id(y)}] SC_CENTRAL ({len(seeds64)} seeds) median|p90: "
-                    + ", ".join(f"{k_} {fmt(an.med('SC_CENTRAL', x, seeds64, k_))}|"
-                                f"{fmt(float(np.nanpercentile(an.vals('SC_CENTRAL', x, seeds64, k_), 90)))}" for k_ in JC_KEYS)
-                    + f", J {np.median(jj):.4f}|{np.percentile(jj, 90):.4f}, J_006 {np.median(j6):.4f}|{np.percentile(j6, 90):.4f}.")
-    # ---- [PD MATCH] (all runs; per run set the same rule)
-    nd_ = max(pd_tot["n"], 1)
-    new7.append(f"[PD MATCH] all counted runs: {pd_tot['n']} cohort deaths; share matched at level j=4..0 "
-                + ", ".join(f"{j_}: {pd_tot['lvl'][j_] / nd_:.4f}" for j_ in (4, 3, 2, 1, 0))
-                + f"; minimum |S_h| {pd_tot['min_S']}; carry-forward months {pd_tot['carry']}; [PD-FALLBACK-006] count {pd_tot['fallback']}.")
-    # ---- [SHADOW PRICE SENSITIVITY]
-    rk45 = {c: i for i, c in enumerate(SENS[PU0]["order"])}
-    for pu in PU_GRID + (PU0,):
-        d_ = SENS[pu]
-        rkp = [d_["order"].index(c) for c in members]
-        rho = float(spearmanr(rkp, [rk45[c] for c in members]).correlation) if len(members) > 2 else math.nan
-        new7.append(f"[SHADOW PRICE SENSITIVITY p={pu:g}] CLAIM-12 violations {sum(d_['v12'].values())} (members passing "
-                    f"{d_['g12']}/{len(members)}); CLAIM-38 J clause members passing "
-                    + ", ".join(f"{sc38} {d_['j38'][sc38]}/{len(members)}" for sc38 in AUTH_SCS)
-                    + f"; G12 {d_['g12']}, G38 {d_['g38']}, Feas(0.90) {len(d_['feas'])} {[cfg_id(c) for c in d_['feas']] or ''}; argmin "
-                    f"median J over R7 {cfg_id(d_['argmin'])} ({d_['mj'][d_['argmin']]:.4f}); argmin over Feas "
-                    f"{cfg_id(d_['argmin_feas']) if d_['argmin_feas'] else 'undefined (Feas empty)'}; rank order "
-                    f"{[cfg_id(c) for c in d_['order']]}; Spearman vs 45.24 {fmt(rho)}.")
-    new7.append("[SHADOW PRICE SENSITIVITY break-even] p_be12 / p_be38(SC_AUTH_CUT) / p_be38(SC_AUTH_CUT95) per member: "
-                + "; ".join(f"{cfg_id(y)} {pbe12[y]} / {pbe38['SC_AUTH_CUT'][y]} / {pbe38['SC_AUTH_CUT95'][y]}" for y in members)
-                + f"; J_006 (iter_006 objective): CLAIM-12 violations {sum(sens006['v12'].values())}, CLAIM-38 J clause "
-                + ", ".join(f"{sc38} {sens006['j38'][sc38]}/{len(members)}" for sc38 in AUTH_SCS) + ".")
-    # ---- [AUTH CUT <scenario>]
-    for sc38 in AUTH_SCS:
-        parts = []
-        for y in members:
-            x = ex(y)
-            S_ = G[y]["G38_sc"][sc38]["S"]
-            dj = np.array([an.J(sc38, x, s, ref_sc="SC_CENTRAL") - an.J("SC_CENTRAL", x, s) for s in S_])
-            comp = []
-            for s in S_:
-                a_, b_, q_ = an.r(sc38, x, s), an.r("SC_CENTRAL", x, s), an.r("SC_CENTRAL", SQ, s)
-                comp.append((0.40 * (a_["O1"] - b_["O1"]) / q_["O1"], 0.20 * (a_["O2_pub"] - b_["O2_pub"]) / 50.0,
-                             0.20 * (a_["O2_shadow"] - b_["O2_shadow"]) / 50.0, 0.20 * (a_["O3"] - b_["O3"]) / max(q_["O3"], 0.01),
-                             0.20 * (a_["O4"] - b_["O4"]) / max(q_["O4"], 1e-6)))
-            cm = np.median(np.array(comp), axis=0)
-            parts.append(f"{cfg_id(y)}: access {fmt(an.med(sc38, x, S_, 'access'))} (CENTRAL {fmt(an.med('SC_CENTRAL', x, S_, 'access'))}), "
-                         f"access_auth {fmt(an.med(sc38, x, S_, 'access_auth'))} ({fmt(an.med('SC_CENTRAL', x, S_, 'access_auth'))}), "
-                         f"drift {fmt(an.med(sc38, x, S_, 'auth_drift'), 3)}; median J_ref diff {fmt(float(np.median(dj)))} = dO1 "
-                         f"{cm[0]:+.4f}, dO2_pub {cm[1]:+.4f}, dO2_shadow {cm[2]:+.4f}, dO3 {cm[3]:+.4f}, dO4 {cm[4]:+.4f} (component "
-                         f"medians); UNphm {fmt(an.med(sc38, x, S_, 'UNphm'), 3)} vs {fmt(an.med('SC_CENTRAL', x, S_, 'UNphm'), 3)}")
-        new7.append(f"[AUTH CUT {sc38}] M_auth {'0.85' if sc38 == 'SC_AUTH_CUT' else '0.95'} from t = 60; seeds S38 "
-                    f"({G[SQ]['G38_sc'][sc38]['n']}): " + " | ".join(parts) + ".")
-    # ---- [COMPARISON C5 <scenario>]
-    C5m = [c for c in C5 if c in members]
-    c5_sc = ["SC_CENTRAL"] + TIER_C_R + TIER_C_I1 + TIER_C_RP + ["SC_COLLUSION", "SC_MCD_CUT_SIG20"]
-    c5_rank: dict[str, dict[Combo, str]] = {}
-    for sc in c5_sc:
-        rs = run_set(sc)
-        cs5 = [c for c in C5m if c in rs or (sc in TIER_C_I1 and c[3] == 0.0)]
-        if not cs5:
-            continue
-        nosq = sc in NO_SQ_SCENARIOS or SQ not in cs5
-        ss = jref_seeds(sc) if sc in NO_SQ_SCENARIOS else (seeds64 if sc == "SC_CENTRAL" else cal[sc])
-        jv = {c: (an.Js(sc, ex(c), ss, ref_sc="SC_CENTRAL") if sc in NO_SQ_SCENARIOS else an.Js(sc, ex(c), ss)) for c in cs5}
-        jl = "J_ref" if sc in NO_SQ_SCENARIOS else "J"
-        st5 = []
-        for c in cs5:
-            x = ex(c)
-            o = ", ".join(f"{k_} {fmt(an.med(sc, x, ss, k_))}|{fmt(float(np.nanpercentile(an.vals(sc, x, ss, k_), 90)))}"
-                          for k_ in ("O1", "O2", "O2_pub", "O3", "O4"))
-            st5.append(f"{cfg_id(c)}: {o}, {jl} {np.median(jv[c]):.4f}|{np.percentile(jv[c], 90):.4f}, access "
-                       f"{fmt(an.med(sc, x, ss, 'access'))}, access_sd0 {fmt(an.med(sc, x, ss, 'access_sd0'))}, FA "
-                       f"{fmt(q_fa(an.vals(sc, x, ss, 'FA'), 0.5), 3)}, Credit {fmt(an.med(sc, x, ss, 'credit_phm'), 3)}, minpr "
-                       f"{fmt(an.med(sc, x, ss, 'pr_min'))}")
-        pairs = []
-        base_ = H1 if (nosq and H1 in cs5) else (SQ if SQ in cs5 else None)
-        if base_ is not None:
-            for c in cs5:
-                if c != base_:
-                    d_, lo_, hi_ = bootstrap_ci(jv[c] - jv[base_])
-                    pairs.append(f"{jl}({cfg_id(c)}) - {jl}({cfg_id(base_)}) {fmt(d_)} [{fmt(lo_)}, {fmt(hi_)}]")
-        for a5, b5, lab in ((H1, H2, "H1 - H2"), (M16, H1, "H1R - H1")):
-            if a5 in cs5 and b5 in cs5 and base_ != b5:
-                d_, lo_, hi_ = bootstrap_ci(jv[a5] - jv[b5])
-                pairs.append(f"{lab} {fmt(d_)} [{fmt(lo_)}, {fmt(hi_)}]")
-            elif a5 in cs5 and b5 in cs5 and lab == "H1R - H1":
-                pass  # already listed against the base
-        c5_rank[sc] = {c: f"{rank(sc, c)[0]}/{rank(sc, c)[1]}" for c in cs5 if c in rs}
-        new7.append(f"[COMPARISON C5 {sc}] ({len(ss)} seeds{'; I_idx = 0 members use their reuse runs' if sc in TIER_C_I1 else ''}"
-                    f"{'; SQ not run, J_ref with SC_CENTRAL SQ normalizers' if sc in NO_SQ_SCENARIOS else ''}) medians|p90: "
-                    + " | ".join(st5) + "; paired medians with 90% CI: " + ("; ".join(pairs) or "none") + ".")
-    new7.append("[COMPARISON C5 SUMMARY] " + " | ".join(
-        f"{cfg_id(c)} ({pid_of(ex(c))}): failing gates at 0.90 {failing(G[c], 0.90) or 'none'} ({len(failing(G[c], 0.90))}); ranks "
-        + ", ".join(f"{sc} {v[c]}" for sc, v in c5_rank.items() if c in v) for c in C5m)
-        + " | iter_006 reference (SC_CENTRAL, iter_006 objective, 49 seeds): H1 F30_I1_cf4_sc1_k1 J median 1.1557, access 0.9279, "
-          "access_sd0 0.7643; H2 F30_I0_cf8_sc1_k1 J median 1.2063, access 0.9489, access_sd0 0.8058; J(H1) - J(H2) -0.0679 "
-          "[-0.0805, -0.0554].")
-
-    # ---- [LAUNCH RESERVE M16 vs M04] and CLAIM-44 [F10, F12]
-    def claim44() -> tuple[bool, str]:
-        if not has16 or M16 not in Rp7:
-            return False, "M16 is not in R7+ (tau*(M04) = 0): no exercising run, so B.11 allows no PASS."
-        S_NB = list(calA)  # seeds of 101..116 calibrated in SC_CENTRAL (all 16 if UNTRUSTED)
-        m16, m04 = ex(M16), ex(H1)
-        mp16 = an.vals("SC_NO_BACKSTOP", m16, S_NB, "pr_min")
-        mp04 = an.vals("SC_NO_BACKSTOP", m04, S_NB, "pr_min")
-        ok_i = bool(np.all(mp16 > 0.0))
-        ok_ii = float(np.median(mp16)) >= float(np.median(mp04))
-        rows = []
-        for s in S_NB:
-            r16, r04 = an.r("SC_NO_BACKSTOP", m16, s), an.r("SC_NO_BACKSTOP", m04, s)
-            p16, p04 = np.array(r16["pr_path"]), np.array(r04["pr_path"])
-            rows.append(f"{s}: T_launch {r16['t_launch']} (FT {r16['FT']}), minpr {r16['pr_min']:.4f} vs {r04['pr_min']:.4f}, months pr<1 "
-                        f"24..143 {int((p16 < 1 - 1e-12).sum())} vs {int((p04 < 1 - 1e-12).sum())}, 24..60 "
-                        f"{int((p16[:37] < 1 - 1e-12).sum())} vs {int((p04[:37] < 1 - 1e-12).sum())}")
-        mn60 = [float(np.median([min(an.r("SC_NO_BACKSTOP", c_, s)["pr_path"][:37]) for s in S_NB])) for c_ in (m16, m04)]
-        a59 = [fmt(an.med("SC_NO_BACKSTOP", c_, S_NB, "acc36")) for c_ in (m16, m04)]
-        a143 = [fmt(an.med("SC_NO_BACKSTOP", c_, S_NB, "access")) for c_ in (m16, m04)]
-        dnb = bootstrap_ci(an.Js("SC_NO_BACKSTOP", m16, S_NB, ref_sc="SC_CENTRAL") - an.Js("SC_NO_BACKSTOP", m04, S_NB, ref_sc="SC_CENTRAL"))
-        dce = bootstrap_ci(an.Js("SC_CENTRAL", m16, S_NB) - an.Js("SC_CENTRAL", m04, S_NB))
-        new7.append(f"[LAUNCH RESERVE M16 vs M04] SC_NO_BACKSTOP, S_NB {len(S_NB)} seeds; Ohat(M04) {fmt(ohat_m04, 2)} USD/month, Res "
-                    f"{fmt(res_m16, 2)} USD; per seed (M16 vs M04): " + "; ".join(rows)
-                    + f"; median min pr over 24..60 {mn60[0]:.4f} vs {mn60[1]:.4f}; access 24..59 {a59[0]} vs {a59[1]}, 24..143 "
-                    f"{a143[0]} vs {a143[1]}; paired J_ref(M16) - J_ref(M04) SC_NO_BACKSTOP {fmt(dnb[0])} [{fmt(dnb[1])}, "
-                    f"{fmt(dnb[2])}], SC_CENTRAL {fmt(dce[0])} [{fmt(dce[1])}, {fmt(dce[2])}].")
-        return ok_i and ok_ii, (f"(i) minpr(M16) > 0 in {int(np.sum(mp16 > 0.0))}/{len(S_NB)} seeds of S_NB: {'yes' if ok_i else 'no'}; "
-                                f"(ii) median minpr M16 {np.median(mp16):.4f} >= M04 {np.median(mp04):.4f}: {'yes' if ok_ii else 'no'}; "
-                                f"median min pr over 24..60 M16 {mn60[0]:.4f} vs M04 {mn60[1]:.4f}; detail on [LAUNCH RESERVE M16 vs M04].")
-
-    c44 = claim44()
-    if not (has16 and M16 in Rp7):
-        new7.append("[LAUNCH RESERVE M16 vs M04] no exercising run (M16 not in R7+).")
-    # ---- [CREDIT CAP] per member with c_f > 0 [F07]
-    for y in members:
-        if y[4] <= 0.0:
-            continue
-        x = ex(y)
-        rr_ = [s for s in all_runs if s["combo"] == x and not s.get("twin")]
-        new7.append(f"[CREDIT CAP {cfg_id(y)}] over its {len(rr_)} runs: max paid credit per agency hour "
-                    f"{max(s['cpay_max'] for s in rr_):.3f} USD (<= 8.00), share of credited agency hours at the cap (SC_CENTRAL median) "
-                    f"{fmt(an.med('SC_CENTRAL', x, seeds64, 'cr_atcap_share'))}, credited-hour weighted mean cpay/c_f "
-                    f"{fmt(an.med('SC_CENTRAL', x, seeds64, 'cr_mean_1kz'))}, Credit {fmt(an.med('SC_CENTRAL', x, seeds64, 'credit_phm'), 3)} "
-                    f"USD/hh-month; agency cash profit minus bandit reward per month (median) "
-                    f"{fmt(an.med('SC_CENTRAL', x, seeds64, 'pi_cash_pm') - an.med('SC_CENTRAL', x, seeds64, 'pi_R_pm'), 2)}.")
-
-    # =================================================================== claims (per member) [E08, E09]
-    def most75(flags_: list[bool]) -> tuple[bool, int, int]:
-        n = len(flags_)
-        k = int(sum(flags_))
+    # =================================================================== claims
+    def most(flags: list[bool]) -> tuple[bool, int, int]:
+        n = len(flags)
+        k = int(sum(flags))
         return (n > 0 and k >= 0.75 * n, k, n)
 
-    def best_cfp() -> Combo | None:
-        return argmin(CFP, mJ) if CFP else None
+    x16V = mk_combo(labV, V0_VS)  # labV at V0: CH8, CH10 and CLAIM-36 vary the voucher block here [D25]
+
+    def claim(name: str, ok: bool | None, txt: str) -> None:
+        tag = "N/A" if ok is None else ("PASS" if ok else "FAIL")
+        anomalies.append(f"[{name}] {tag}: {txt}")
+
+    s64 = seeds64
+    k4x = k4_rule(xr, s64, "O1_alive")
+    k4x_o1 = k4_rule(xr, s64, "O1")
+    o1x, o1q = an.vals("SC_CENTRAL", xr, s64, "O1_alive"), an.vals("SC_CENTRAL", SQ, s64, "O1_alive")
+    txt1 = (f"O1_alive(x_rec)/O1_alive(SQ) <= 0.95 in {k4x[1]:.3f} of {len(s64)} calibrated seeds (median ratio {fmt(k4x[2])}; median "
+            f"O1_alive x_rec {np.median(o1x):.4f}, SQ {np.median(o1q):.4f}); on O1 (post-death months included): share {k4x_o1[1]:.3f}, "
+            f"median ratio {fmt(k4x_o1[2])}.")
+    if "K4" in drop64:
+        claim("CLAIM-1 coverage gain", False, "K4 was dropped, so the claim fails by construction; " + txt1)
+    else:
+        claim("CLAIM-1 coverage gain", k4x[0], txt1)
+    o3x, o3q = an.vals("SC_CENTRAL", xr, s64, "O3"), an.vals("SC_CENTRAL", SQ, s64, "O3")
+    ok, k, n = most(list(o3x <= o3q + 0.005))
+    claim("CLAIM-2 no burden shift", ok, f"O3(x_rec) <= O3(SQ)+0.005 in {k}/{n} seeds (median O3 x_rec {np.median(o3x):.4f}, SQ "
+          f"{np.median(o3q):.4f}).")
+    d2 = an.vals("SC_CENTRAL", xr, s64, "O2") - an.vals("SC_CENTRAL", SQ, s64, "O2")
+    ok, k, n = most(list(d2 <= 150.0))
+    claim("CLAIM-3 fiscal ceiling", ok, f"O2(x_rec)-O2(SQ) <= 150 in {k}/{n} seeds (median difference {np.median(d2):.2f} USD per "
+          f"household-month, mortality-neutral).")
+    c4, ok4 = [], True
+    for sc in ("SC_CH2", "SC_CH3"):
+        jj = an.Js(sc, xr, calsc[sc])
+        okm, k, n = most(list(jj <= 0.80))
+        ok4 = ok4 and okm and robust(sc)
+        c4.append(f"{sc}: J(x_rec) <= 0.80 in {k}/{n} seeds (median {np.median(jj):.4f}), rank {ranks[sc][0]}/{ranks[sc][1]}")
+    claim("CLAIM-4 robustness to CH2 and CH3", ok4, "; ".join(c4) + ".")
+    ch10_pairs = [((V_, L_, cap_, 1.0), (V_, L_, cap_, 0.0)) for V_, L_, cap_ in ((250.0, 0.0, 2.0), (500.0, 0.0, 2.0), (500.0, 1.0, 1.0))]
+    pt_txt = "; ".join(f"{pid_of(ex(c))} PT {fmt(K6[c][1], 3)}" for c in R_Vp) or "no V > 0 member"
+    pt10 = "; ".join(f"{pid_of(with_vs(x16V, v1))} PT {fmt(K6[with_vs(x16V, v1)][1], 3)} vs SB=0 {fmt(K6[with_vs(x16V, v0)][1], 3)}"
+                     for v1, v0 in ch10_pairs)
+    if x_rec[0] > 0:
+        okp = None if math.isnan(K6[x_rec][1]) else K6[x_rec][1] >= 0.5
+        claim("CLAIM-5 voucher incidence", okp, f"x_rec PT median {fmt(K6[x_rec][1], 3)}; all V > 0 members of R: {pt_txt}; CH10 pairs "
+              f"(SB=1 vs SB=0): {pt10}.")
+    else:
+        claim("CLAIM-5 voucher incidence", None, f"V(x_rec) = 0, not applicable; V > 0 members of R: {pt_txt}; CH10 pairs (SB=1 vs SB=0): "
+              f"{pt10}.")
+    xF35, xF20 = ex(with_lab(x16L, F=35.0)), ex(with_lab(x16L, F=20.0))
+    g6c = float(np.median(an.vals("SC_CENTRAL", xF35, SEEDS_A, "gray_hour_share") - an.vals("SC_CENTRAL", xF20, SEEDS_A, "gray_hour_share")))
+    g6h = float(np.median(an.vals("SC_GRAY_HIGH", xF35, calsc["SC_GRAY_HIGH"], "gray_hour_share")
+                          - an.vals("SC_GRAY_HIGH", xF20, calsc["SC_GRAY_HIGH"], "gray_hour_share")))
+    claim("CLAIM-6 gray leakage", g6c <= 0.10, f"median gray hour share difference F=35 - F=20 at x16L: SC_CENTRAL {g6c:.4f}; "
+          f"SC_GRAY_HIGH {g6h:.4f}.")
+    c7 = with_lab(with_lab(x16L, F=35.0), I=1.0)  # A1 combo with x16L's c_f and sco, F = 35, I = 1 [D25]
+    a7 = an.vals("SC_CENTRAL", c7, seedsA, "access")
+    claim("CLAIM-7 Medicaid access at the top floor", bool(not np.any(np.isnan(a7)) and np.median(a7) >= 0.90),
+          f"{pid_of(c7)} (Tier A) median medicaid_access_rate {fmt(float(np.median(a7)), 4)}.")
+    ps, psr = an.med("SC_CENTRAL", xr, s64, "pooled_share"), an.med("SC_CENTRAL", xr, s64, "pooled_saving_rate")
+    claim("CLAIM-8 pooling is material", ps >= 0.15 and psr >= 0.05, f"x_rec median pooled_share {ps:.4f}, pooled_saving_rate {psr:.4f}.")
+    cen = [s for s in all_runs if s["sc"] == "SC_CENTRAL" and s["raas"]]
+    bad9 = [(s["seed"], pid_of(s["combo"])) for s in cen if s["split_rate"] > 0.10]
+    claim("CLAIM-9 split frequency", not bad9, f"{len(bad9)} of {len(cen)} SC_CENTRAL runs exceed 0.10; max split_rate "
+          f"{max(s['split_rate'] for s in cen):.4f}" + (f"; violations {bad9[:20]}" if bad9 else "") + ".")
+    c10, ok10 = [], True
+    for sc in ("SC_ASSET", "SC_AVOID"):
+        fa = an.vals(sc, xr, calsc[sc], "FA")
+        mfa = float(np.median(fa))
+        if tau_star[x_rec] == 0.0:
+            c10.append(f"{sc}: tau*(x_rec) = 0 by de minimis (median FA {fmt(mfa, 3)})")
+        else:
+            ok10 = ok10 and mfa >= 1.0
+            c10.append(f"{sc}: median FA {fmt(mfa, 3)} ({'inside' if 1.0 <= mfa <= 1.5 else 'outside'} [1.0, 1.5]), backstop G "
+                       f"{an.med(sc, xr, calsc[sc], 'g_backstop_phm'):.3f} USD/hh-month")
+    if tau_star[x_rec] > 0.0:
+        c10.append(f"SC_NO_BACKSTOP: median min_t pr_t {fmt(an.med('SC_NO_BACKSTOP', xr, calsc['SC_NO_BACKSTOP'], 'pr_min'))}, "
+                   f"rationed IP-hour share {fmt(an.med('SC_NO_BACKSTOP', xr, calsc['SC_NO_BACKSTOP'], 'rationed_ip_share'))}")
+    claim("CLAIM-10 earmark adequacy under estate shocks", None if tau_star[x_rec] == 0.0 else ok10, "; ".join(c10) + ".")
 
     def o1win(sc: str, c: Combo, s: int, a: int, b: int) -> float:
         return float(np.mean(an.r(sc, c, s)["o1_month"][a - 24:b - 24 + 1]))
 
-    NOEX = "no exercising run, so B.11 allows no PASS"
+    p11g = float(np.percentile([o1win("SC_GRAY_SHOCK", xr, s, 48, 60) for s in SEEDS_A], 90))
+    p11c = float(np.percentile([o1win("SC_CENTRAL", xr, s, 48, 60) for s in SEEDS_A], 90))
+    claim("CLAIM-11 gray-shock resilience", p11g <= 1.10 * p11c, f"p90 mean O1 months 48..60: SC_GRAY_SHOCK {p11g:.4f}, SC_CENTRAL "
+          f"{p11c:.4f} (ratio {p11g / max(p11c, 1e-12):.4f}).")
+    viol12 = []
+    common12 = [s for s in SEEDS_A if s in calsc["SC_PANDEMIC"] and s in an.calibrated("SC_CENTRAL", SEEDS_A)[0]]
+    for c in R:
+        for s in common12:
+            jp, jc = an.J("SC_PANDEMIC", ex(c), s, ref_sc="SC_CENTRAL"), an.J("SC_CENTRAL", ex(c), s)
+            if jp < jc - 1e-12:
+                a, b = an.r("SC_PANDEMIC", ex(c), s), an.r("SC_CENTRAL", ex(c), s)
+                viol12.append(f"[PERVERSE-MORTALITY] ({s}, {pid_of(ex(c))}) J_ref {jp:.4f} < {jc:.4f}; O1 {a['O1']:.4f}/{b['O1']:.4f} "
+                              f"O2 {a['O2']:.2f}/{b['O2']:.2f} (post-death term {a['O2_pd']:.2f}/{b['O2_pd']:.2f}) O3 "
+                              f"{a['O3']:.4f}/{b['O3']:.4f} O4 {a['O4']:.3f}/{b['O4']:.3f}")
+    claim("CLAIM-12 no perverse mortality", not viol12, f"{len(viol12)} violations over {len(R)} members x {len(common12)} seeds "
+          "(capped contributions, D01)" + (": " + "; ".join(viol12[:25]) if viol12 else "."))
+    v5 = [c for c in G_COMBOS if c[0] == 500.0]
+    leak5 = {c: an.med("SC_CENTRAL", c, seedsA, "leak_net") for c in v5}
+    bad13 = [pid_of(c) for c in v5 if leak5[c] > 1.0]
+    okx = True if x_rec[0] == 0 else an.med("SC_CENTRAL", xr, s64, "leak_net") <= 0.5
+    frp = np.sum([np.array(an.r("SC_CENTRAL", c, s)["fr_play"]) for c in v5 for s in SEEDS_A], axis=0)
+    deb5 = float(np.mean([an.r("SC_CENTRAL", c, s)["debar_month"] >= 0 for c in v5 for s in SEEDS_A]))
+    byL = {(int(L), int(sb)): float(np.median([leak5[c] for c in v5 if c[5] == L and c[7] == sb]))
+           for L in (0.0, 1.0, 2.0) for sb in (0.0, 1.0) if any(c[5] == L and c[7] == sb for c in v5)}
+    claim("CLAIM-13 fraud containment", not bad13 and okx, f"V=500 combos with median leak_net > 1.0 (net of collected CBc): "
+          f"{len(bad13)} {bad13[:10]}; x_rec leak_net {fmt(an.med('SC_CENTRAL', xr, s64, 'leak_net'))}; median leak by (L, SB) at V=500: "
+          f"{ {f'L{k[0]}_SB{k[1]}': round(v, 4) for k, v in byL.items()} }; D03 fr arm shares (0, 0.25, 0.5, 1.0) "
+          f"{np.round(frp / max(frp.sum(), 1), 3).tolist()}; debarment rate at V=500 {deb5:.3f}.")
+    c15, n_exit, ok15 = [], 0, True
+    for s in s64:
+        rr = an.r("SC_CENTRAL", xr, s)
+        e = rr["exit_month"]
+        if e >= 0:
+            n_exit += 1
+            om = rr["o1_month"]
+            bef = om[max(0, e - 12 - 24):e - 24]
+            aft = om[e + 1 - 24:e + 13 - 24]
+            if len(bef) and len(aft):
+                dd = float(np.mean(aft) - np.mean(bef))
+                if dd > 0.02:
+                    ok15 = False
+                c15.append(f"seed {s} exit t={e}: {dd:+.4f}")
+    claim("CLAIM-15 vendor-exit resilience", ok15 if n_exit else None,
+          f"SC_CENTRAL x_rec exit rate {n_exit}/{len(s64)}; " + ("; ".join(c15) if c15 else "not exercised (no vendor exit)") + ".")
+    a16 = an.med("SC_MCD_CUT", xr, calsc["SC_MCD_CUT"], "access")
+    claim("CLAIM-16 Medicaid cut", a16 >= 0.90, f"x_rec median medicaid_access_rate under SC_MCD_CUT {fmt(a16)}.")
+    rat17 = [an.r("SC_OUTSIDE", xr, s)["formal_head_60"] / max(an.r("SC_CENTRAL", xr, s)["formal_head_60"], 1e-9) for s in SEEDS_A]
+    claim("CLAIM-17 outside-option shock", float(np.median(rat17)) >= 0.90, f"median formal headcount ratio at t=60 OUTSIDE/CENTRAL "
+          f"{np.median(rat17):.4f}.")
+    pairs = []
+    for sc in ("SC_ASSET", "SC_AVOID"):
+        for s in SEEDS_A:
+            pairs.append(an.J(sc, xr, s, ref_sc="SC_CENTRAL") > an.J(sc, SQ, s, ref_sc="SC_CENTRAL"))
+    sh18 = float(np.mean(pairs))
+    claim("CLAIM-18 estate-shock robustness", sh18 <= 0.10, f"share of (seed, scenario) pairs with J_ref(x_rec) > J_ref(SQ) = {sh18:.4f} "
+          f"({sum(pairs)}/{len(pairs)}).")
+    a19 = an.med("SC_IDX_SUSPEND_CUT", xr, calsc["SC_IDX_SUSPEND_CUT"], "access")
+    j19 = [an.J("SC_IDX_SUSPEND", xr, s, ref_sc="SC_CENTRAL") <= an.J("SC_IDX_SUSPEND", SQ, s, ref_sc="SC_CENTRAL")
+           for s in calsc["SC_IDX_SUSPEND"]]
+    ok19m, k19, n19 = most(j19)
+    path = {lab: (an.med("SC_IDX_SUSPEND_CUT", c, calsc["SC_IDX_SUSPEND_CUT"], "access_pre60"),
+                  an.med("SC_IDX_SUSPEND_CUT", c, calsc["SC_IDX_SUSPEND_CUT"], "access_post60")) for lab, c in (("x_rec", xr), ("SQ", SQ))}
+    claim("CLAIM-19 index suspension", a19 >= 0.90 and ok19m, f"SC_IDX_SUSPEND_CUT median access {fmt(a19)}; SC_IDX_SUSPEND "
+          f"J_ref(x_rec) <= J_ref(SQ) in {k19}/{n19} seeds; access before/after t=60 (SC_IDX_SUSPEND_CUT): x_rec "
+          f"{fmt(path['x_rec'][0])}/{fmt(path['x_rec'][1])}, SQ {fmt(path['SQ'][0])}/{fmt(path['SQ'][1])}.")
+    padc = np.sum([np.array(an.r("SC_CENTRAL", ex(c), s)["pad_share"]) for c in R for s in SEEDS_A], axis=0)
+    detc = int(sum(an.r("SC_CENTRAL", ex(c), s)["pad_det"] for c in R for s in SEEDS_A))
+    if x_rec[3] == 1.0:
+        pn = an.med("SC_PAD30", xr, calsc["SC_PAD30"], "pad_excess_net_phm")
+        psh = an.med("SC_PAD30", xr, calsc["SC_PAD30"], "pad_net_sup_share")
+        claim("CLAIM-20 padding containment", pn <= 0.5 and psh <= 0.10, f"SC_PAD30 x_rec median padded excess net {pn:.4f} USD/hh-month, "
+              f"{psh:.4f} of Sup; SC_CENTRAL pad arm shares over R {np.round(padc / max(padc.sum(), 1e-9), 3).tolist()}, detections {detc}.")
+    else:
+        claim("CLAIM-20 padding containment", None, f"I_idx(x_rec) = 0, not applicable; SC_CENTRAL pad arm shares over R "
+              f"{np.round(padc / max(padc.sum(), 1e-9), 3).tolist()}, detections {detc}.")
+    g21 = {lab: an.med("SC_CENTRAL", c, s64, "g_med") for lab, c in (("x_rec", xr), ("SQ", SQ))}
+    w21 = {lab: an.med("SC_CENTRAL", c, s64, "wh_pos_share") for lab, c in (("x_rec", xr), ("SQ", SQ))}
+    claim("CLAIM-21 withholding", g21["x_rec"] - g21["SQ"] <= 0.05, f"SC_CENTRAL (64 seeds) median g_t x_rec {g21['x_rec']:.4f}, SQ "
+          f"{g21['SQ']:.4f} (difference {g21['x_rec'] - g21['SQ']:+.4f}); share of agency-quarters with wh > 0: x_rec "
+          f"{w21['x_rec']:.4f}, SQ {w21['SQ']:.4f}.")
+    sns = [an.r("SC_CENTRAL", SQ, s)["sns"] for s in s64]
+    rho22 = float(spearmanr(sns, an.vals("SC_CENTRAL", SQ, s64, "O1")).correlation)
+    claim("CLAIM-22 supply responds", rho22 < 0, f"Spearman(sns, O1(SQ)) = {rho22:.4f} over {len(s64)} seeds.")
+    a23 = an.med("SC_CHURN_HIGH", xr, calsc["SC_CHURN_HIGH"], "access")
+    claim("CLAIM-23 churn stress", a23 >= 0.90 and robust("SC_CHURN_HIGH"), f"x_rec median access {fmt(a23)}; rank "
+          f"{ranks['SC_CHURN_HIGH'][0]}/{ranks['SC_CHURN_HIGH'][1]}.")
+    c24, ok24 = [], True
+    for c in R_p:
+        rfa = an.med("SC_CENTRAL", ex(c), seeds64, "FA")
+        ok24 = ok24 and 1.0 <= rfa <= 1.5
+        c24.append(f"{pid_of(ex(c))} realized {fmt(rfa, 3)}, shadow {fmt(shadow_fa[c], 3)}, ratio {fmt(rfa / shadow_fa[c], 3)}")
+    claim("CLAIM-24 earmark sizing", ok24 if R_p else None, ("; ".join(c24) if c24 else "no member of R has tau* > 0") + ".")
+    clip = an.med("SC_CENTRAL", xr, s64, "p_gray_clip_hi_share")
+    sgl = an.med("SC_CENTRAL", SQ, s64, "sg_late")
+    claim("CLAIM-25 gray clearing", clip <= 0.10 and 0.2187 - 0.05 <= sgl <= 0.40 + 0.05, f"x_rec median share of post-commit months "
+          f"at the p_gray upper clip {clip:.4f}; SQ median gray worker share t=120..143 {sgl:.4f} (band [0.1687, 0.45]).")
+    claim("CLAIM-26 gray platform", robust("SC_GRAY_PLATFORM"), f"x_rec rank under SC_GRAY_PLATFORM {ranks['SC_GRAY_PLATFORM'][0]}/"
+          f"{ranks['SC_GRAY_PLATFORM'][1]}.")
+    # ---- iter_004 claims
+    cal27 = calsc["SC_IP_OUTAGE"]
+    a27 = an.med("SC_IP_OUTAGE", xr, cal27, "access")
+    a27w = an.med("SC_IP_OUTAGE", xr, cal27, "access_48_56")
 
-    def per_member(cid: str, y: Combo) -> tuple[bool, str]:
-        x = ex(y)
-        if cid == "CLAIM-1":
-            ok, sh, rt = k4_rule(x, seeds64, "O1_alive")
-            _, sh1, rt1 = k4_rule(x, seeds64, "O1")
-            return ok, (f"O1_alive ratio <= 0.95 in share {sh:.3f} of {len(seeds64)} seeds (median ratio {fmt(rt)}); on O1 share "
-                        f"{sh1:.3f}, median ratio {fmt(rt1)}")
-        if cid == "CLAIM-2":
-            ok, k, n = most75(list(an.vals("SC_CENTRAL", x, seeds64, "O3") <= an.vals("SC_CENTRAL", SQ, seeds64, "O3") + 0.005))
-            return ok, f"O3 <= O3(SQ) + 0.005 in {k}/{n} seeds (75% rule)"
-        if cid == "CLAIM-3":
-            d2 = an.vals("SC_CENTRAL", x, seeds64, "O2_pub") - an.vals("SC_CENTRAL", SQ, seeds64, "O2_pub")  # [F01] fiscal reading
-            ok, k, n = most75(list(d2 <= 150.0))
-            return ok, f"O2_pub - O2_pub(SQ) <= 150 in {k}/{n} seeds (median {np.median(d2):.2f})"
-        if cid == "CLAIM-4":
-            parts, ok = [], True
-            for sc in ("SC_CH2", "SC_CH3"):
-                jj = an.Js(sc, x, cal[sc])
-                okm, k, n = most75(list(jj <= 0.80))
-                rk, nn = rank(sc, y)
-                ok = ok and okm and robust(sc, y)
-                parts.append(f"{sc} J <= 0.80 in {k}/{n} seeds (median {np.median(jj):.4f}), rank {rk}/{nn}")
-            return ok, "; ".join(parts)
-        if cid == "CLAIM-8":
-            ps, psr = an.med("SC_CENTRAL", x, seeds64, "pooled_share"), an.med("SC_CENTRAL", x, seeds64, "pooled_saving_rate")
-            return ps >= 0.15 and psr >= 0.05, f"pooled_share {ps:.4f}, pooled_saving_rate {psr:.4f}"
-        if cid == "CLAIM-9":
-            rr = [s for s in all_runs if s["sc"] == "SC_CENTRAL" and s["raas"] and member_of(s["combo"]) == (y, False)]
-            bad_ = [s["seed"] for s in rr if s["split_rate"] > 0.10]
-            return (not bad_ and len(rr) > 0), (f"{len(bad_)}/{len(rr)} SC_CENTRAL runs above 0.10 (max "
-                                                f"{max(s['split_rate'] for s in rr):.4f})")
-        if cid == "CLAIM-10":
-            parts, ok = [], True
-            for sc in ("SC_ASSET", "SC_AVOID"):
-                fa = an.vals(sc, x, cal[sc], "FA")
-                p25 = q_fa(fa, 0.25)
-                ok = ok and p25 >= 1.0
-                parts.append(f"{sc} FA p10/p25/median {fmt(q_fa(fa, 0.10), 3)}/{fmt(p25, 3)}/{fmt(q_fa(fa, 0.5), 3)} (band [1.0, 1.5]), "
-                             f"G_t {an.med(sc, x, cal[sc], 'g_backstop_phm'):.3f}")
-            if tau_star[y] > 0.0:
-                cs_ = jref_seeds("SC_NO_BACKSTOP")
-                parts.append(f"SC_NO_BACKSTOP median min pr_t {fmt(an.med('SC_NO_BACKSTOP', x, cs_, 'pr_min'))}, rationed IP share "
-                             f"{fmt(an.med('SC_NO_BACKSTOP', x, cs_, 'rationed_ip_share'))}")
-            return ok, "; ".join(parts)
-        if cid == "CLAIM-11":
-            g_ = float(np.percentile([o1win("SC_GRAY_SHOCK", x, s, 48, 60) for s in sA], 90))
-            c_ = float(np.percentile([o1win("SC_CENTRAL", x, s, 48, 60) for s in sA], 90))
-            return g_ <= 1.10 * c_, f"p90 mean O1 48..60 SC_GRAY_SHOCK {g_:.4f} vs SC_CENTRAL {c_:.4f} (ratio {g_ / max(c_, 1e-12):.4f})"
-        if cid == "CLAIM-15":
-            n_ex, ok, parts = 0, True, []
-            for s in seeds64:
-                rr = an.r("SC_CENTRAL", x, s)
-                e = rr["exit_month"]
-                if e >= 0:
-                    n_ex += 1
-                    om = rr["o1_month"]
-                    bef, aft = om[max(0, e - 12 - 24):e - 24], om[e + 1 - 24:e + 13 - 24]
-                    if len(bef) and len(aft):
-                        dd = float(np.mean(aft) - np.mean(bef))
-                        ok = ok and dd <= 0.02
-                        parts.append(f"seed {s} t={e} {dd:+.4f}")
-            if n_ex == 0:
-                return False, f"exit rate 0/{len(seeds64)}: {NOEX} (the claim's 'not exercised' case)"
-            return ok, f"exit rate {n_ex}/{len(seeds64)}; " + "; ".join(parts)
-        if cid == "CLAIM-16":
-            a_ = an.med("SC_MCD_CUT", x, cal["SC_MCD_CUT"], "access")
-            return a_ >= 0.90, f"SC_MCD_CUT access {fmt(a_)}"
-        if cid == "CLAIM-17":
-            rt = [an.r("SC_OUTSIDE", x, s)["formal_head_60"] / max(an.r("SC_CENTRAL", x, s)["formal_head_60"], 1e-9) for s in sA]
-            return float(np.median(rt)) >= 0.90, f"median formal headcount ratio t=60 {np.median(rt):.4f}"
-        if cid == "CLAIM-18":
-            pr_ = [an.J(sc, x, s, ref_sc="SC_CENTRAL") > an.J(sc, SQ, s, ref_sc="SC_CENTRAL") for sc in ("SC_ASSET", "SC_AVOID") for s in sA]
-            return float(np.mean(pr_)) <= 0.10, f"share J_ref > J_ref(SQ) {np.mean(pr_):.4f} ({sum(pr_)}/{len(pr_)} pairs)"
-        if cid == "CLAIM-19":
-            a_ = an.med("SC_IDX_SUSPEND_CUT", x, cal["SC_IDX_SUSPEND_CUT"], "access")
-            okm, k, n = most75([an.J("SC_IDX_SUSPEND", x, s, ref_sc="SC_CENTRAL") <= an.J("SC_IDX_SUSPEND", SQ, s, ref_sc="SC_CENTRAL")
-                                for s in cal["SC_IDX_SUSPEND"]])
-            pth = [fmt(an.med("SC_IDX_SUSPEND_CUT", c, cal["SC_IDX_SUSPEND_CUT"], k_)) for c in (x, SQ) for k_ in ("access_pre60", "access_post60")]
-            return a_ >= 0.90 and okm, (f"SC_IDX_SUSPEND_CUT access {fmt(a_)}; SC_IDX_SUSPEND J_ref <= J_ref(SQ) in {k}/{n} seeds; access "
-                                        f"before/after t=60 member {pth[0]}/{pth[1]}, SQ {pth[2]}/{pth[3]}")
-        if cid == "CLAIM-20":
-            if y[3] != 1.0:
-                return False, f"I_idx = 0: the conditional clause has {NOEX}"
-            pn = an.med("SC_PAD30", x, cal["SC_PAD30"], "pad_excess_net_phm")
-            psh = an.med("SC_PAD30", x, cal["SC_PAD30"], "pad_net_sup_share")
-            padc = np.sum([np.array(an.r("SC_CENTRAL", x, s)["pad_share"]) for s in seeds64], axis=0)
-            return pn <= 0.5 and psh <= 0.10, (f"SC_PAD30 padded excess net {pn:.4f} USD/hh-month, {psh:.4f} of Sup; SC_CENTRAL pad arm "
-                                               f"shares {np.round(padc / max(padc.sum(), 1e-9), 3).tolist()}, detections "
-                                               f"{int(sum(an.r('SC_CENTRAL', x, s)['pad_det'] for s in seeds64))}")
-        if cid == "CLAIM-21":
-            gx, gq = an.med("SC_CENTRAL", x, seeds64, "g_med"), an.med("SC_CENTRAL", SQ, seeds64, "g_med")
-            return gx - gq <= 0.05, (f"median g_t {gx:.4f} vs SQ {gq:.4f}; wh > 0 share {fmt(an.med('SC_CENTRAL', x, seeds64, 'wh_pos_share'))}"
-                                     f" vs SQ {fmt(an.med('SC_CENTRAL', SQ, seeds64, 'wh_pos_share'))}")
-        if cid == "CLAIM-22":
-            sns = [an.r("SC_CENTRAL", SQ, s)["sns"] for s in seeds64]
-            rho = float(spearmanr(sns, an.vals("SC_CENTRAL", SQ, seeds64, "O1")).correlation)
-            return rho < 0, f"at SQ: Spearman(sns, O1(SQ)) = {rho:.4f} over {len(seeds64)} seeds (member-independent)"
-        if cid == "CLAIM-23":
-            a_ = an.med("SC_CHURN_HIGH", x, cal["SC_CHURN_HIGH"], "access")
-            rk, nn = rank("SC_CHURN_HIGH", y)
-            return a_ >= 0.90 and robust("SC_CHURN_HIGH", y), f"access {fmt(a_)}, rank {rk}/{nn}"
-        if cid == "CLAIM-25":
-            clip = an.med("SC_CENTRAL", x, seeds64, "p_gray_clip_hi_share")
-            sgl = an.med("SC_CENTRAL", SQ, seeds64, "sg_late")
-            return clip <= 0.10 and 0.1687 <= sgl <= 0.45, f"clip share {clip:.4f}; SQ gray share t=120..143 {sgl:.4f} (band [0.1687, 0.45])"
-        if cid == "CLAIM-26":
-            rk, nn = rank("SC_GRAY_PLATFORM", y)
-            return robust("SC_GRAY_PLATFORM", y), f"rank {rk}/{nn}"
-        if cid == "CLAIM-27":
-            c27 = cal["SC_IP_OUTAGE"]
-            a_, aw = an.med("SC_IP_OUTAGE", x, c27, "access"), an.med("SC_IP_OUTAGE", x, c27, "access_48_56")
-            pth = np.nanmedian(np.array([an.r("SC_IP_OUTAGE", x, s)["access_path_44_60"] for s in c27]), axis=0)
-            return a_ >= 0.90 and aw >= 0.75, (f"access t=24..143 {fmt(a_)}, t=48..56 {fmt(aw)}; path 44..60 "
-                                               f"{[round(float(v), 4) for v in pth]}; IP heads t=47/60 "
-                                               f"{an.med('SC_IP_OUTAGE', x, c27, 'ip_head_47'):.1f}/{an.med('SC_IP_OUTAGE', x, c27, 'ip_head_60'):.1f}")
-        if cid == "CLAIM-28":
-            a_ = an.med("SC_CENTRAL", x, seeds64, "access")
-            dd = float(np.median(an.vals("SC_CENTRAL", x, seeds64, "access_auth") - an.vals("SC_CENTRAL", x, seeds64, "access")))
-            return a_ >= 0.90 and dd <= 0.05, (f"access {fmt(a_)}, median access_auth - access {fmt(dd)}; family-IP share of Medicaid "
-                                               f"hours {fmt(an.med('SC_CENTRAL', x, seeds64, 'fip_share_mcd'))} (SQ "
-                                               f"{fmt(an.med('SC_CENTRAL', SQ, seeds64, 'fip_share_mcd'))})")
-        if cid == "CLAIM-31":
-            ext31 = an.med("SC_CENTRAL", x, seeds64, "ext_phm")
-            if y[2] <= 25.0:
-                return False, f"F = {y[2]:g} <= 25, spillover 0 by construction: {NOEX}; ext_t {fmt(ext31)}"
-            s31 = [s for s in seeds64 if an.r("SC_CENTRAL", SQ, s)["e_sp"] >= 0.30]
-            k31 = k4_rule(x, s31, "O1_alive") if s31 else (False, 0.0, math.nan)
-            return k31[0], f"{len(s31)} seeds with e_sp >= 0.30: share {k31[1]:.3f} (median ratio {fmt(k31[2])}); ext_t {fmt(ext31)}"
-        if cid == "CLAIM-32":
-            sa_ = [s for s in seeds64 if an.r("SC_CENTRAL", SQ, s)["gamma_ent"] <= 1.75]
-            sb_ = [s for s in seeds64 if an.r("SC_CENTRAL", SQ, s)["ell_cert"] >= 3]
-            ka = k4_rule(x, sa_, "O1_alive") if sa_ else (False, 0.0, math.nan)
-            kb = k4_rule(x, sb_, "O1_alive") if sb_ else (False, 0.0, math.nan)
-            return ka[0] and kb[0], (f"gamma_ent <= 1.75: {len(sa_)} seeds share {ka[1]:.3f}; ell_cert >= 3: {len(sb_)} seeds share "
-                                     f"{kb[1]:.3f}; uf_t {fmt(an.med('SC_CENTRAL', x, seeds64, 'uf_mean'))} (SQ "
-                                     f"{fmt(an.med('SC_CENTRAL', SQ, seeds64, 'uf_mean'))})")
-        if cid == "CLAIM-33":
-            if tau_star[y] == 0.0:
-                return False, f"tau* = 0 (not in R6+): {NOEX}"
-            parts, ok = [], True
-            for sc in TIER_C_RP:
-                cs_ = jref_seeds(sc)
-                a_, r_ = an.med(sc, x, cs_, "access"), an.med(sc, x, cs_, "rationed_ip_share")
-                ok = ok and a_ >= 0.90 and r_ <= 0.05
-                rk, nn = rank(sc, y)
-                parts.append(f"{sc} access {fmt(a_)}, rationed IP share {fmt(r_)}, rank {rk}/{nn} in R6+")
-            return ok, "; ".join(parts)
-        if cid == "CLAIM-34":
-            rk, nn = rank("SC_NO_EFFICACY", y)
-            return robust("SC_NO_EFFICACY", y), f"rank {rk}/{nn}"
-        if cid == "CLAIM-35":
-            v = an.med("SC_CENTRAL", x, seeds64, "access_sd0")
-            return (not math.isnan(v)) and v >= 0.80, (f"access_sd0 {fmt(v)}, access_sd1 {fmt(an.med('SC_CENTRAL', x, seeds64, 'access_sd1'))};"
-                                                        f" SQ {fmt(an.med('SC_CENTRAL', SQ, seeds64, 'access_sd0'))}/"
-                                                        f"{fmt(an.med('SC_CENTRAL', SQ, seeds64, 'access_sd1'))}")
-        if cid == "CLAIM-37":
-            cx = [an.med(sc, x, cal_cut[sc], "access") for sc in ("SC_CENTRAL", "SC_MCD_CUT", "SC_MCD_CUT20")]
-            mono = all(cx[i + 1] <= cx[i] for i in range(2)) and all(sq_curve[i + 1] <= sq_curve[i] for i in range(2))
-            zr = np.sum([an.r("SC_MCD_CUT20", x, s)["acc_z_req"] for s in cal_cut["SC_MCD_CUT20"]], axis=0)
-            za = np.sum([an.r("SC_MCD_CUT20", x, s)["acc_z_acc"] for s in cal_cut["SC_MCD_CUT20"]], axis=0)
-            zsh = [round(float(a_ / r_), 3) if r_ > 0 else None for a_, r_ in zip(za, zr)]
-            low = [an.r("SC_MCD_CUT20", x, s)["sig_acc"] for s in cal_cut["SC_MCD_CUT20"] if an.r("SC_MCD_CUT20", x, s)["access"] < 0.80]
-            return mono and cx[2] >= 0.80, (f"curve M_rcut 1/0.9/0.8 member {[fmt(v) for v in cx]}, SQ {[fmt(v) for v in sq_curve]} "
-                                            f"({'non-increasing' if mono else 'RISES with the cut'}); acceptance by z_h decile "
-                                            f"(SC_MCD_CUT20) {zsh}; median sig_acc of seeds below 0.80 "
-                                            f"{fmt(float(np.median(low))) if low else 'none below'}")
-        if cid == "CLAIM-42":
-            if not CFP:
-                return False, f"R6_cf+ is empty: {NOEX}"
-            yy = y if y[4] > 0.0 else best_cfp()
-            assert yy is not None
-            cs_ = jref_seeds("SC_COLLUSION")
-            rk, nn = rank("SC_COLLUSION", yy)
-            dj = (float(np.median(an.Js("SC_COLLUSION", ex(yy), cs_, ref_sc="SC_CENTRAL")))
-                  - float(np.median(an.Js("SC_CENTRAL", ex(yy), cs_))))
-            return robust("SC_COLLUSION", yy) and dj <= 0.02, (
-                f"{'member' if yy == y else 'best R6_cf+ member ' + cfg_id(yy)}: rank {rk}/{nn} by median J_ref, J_ref change {fmt(dj)}; "
-                f"zone-joint pad/wh shares {np.round(np.median([an.r('SC_COLLUSION', ex(yy), s)['pad_share'] for s in cs_], axis=0), 3).tolist()}/"
-                f"{np.round(np.median([an.r('SC_COLLUSION', ex(yy), s)['wh_share'] for s in cs_], axis=0), 3).tolist()}; agency price "
-                f"{fmt(an.med('SC_COLLUSION', ex(yy), cs_, 'price_med'), 2)} vs SC_CENTRAL {fmt(an.med('SC_CENTRAL', ex(yy), cs_, 'price_med'), 2)}")
-        if cid == "CLAIM-43":
-            cp = cal["SC_PLANNING"]
-            a_ = an.med("SC_PLANNING", x, cp, "access")
-            d_ = an.med("SC_PLANNING", x, cp, "O2_pub") - an.med("SC_CENTRAL", x, cp, "O2_pub")  # [F01] fiscal reading
-            rk, nn = rank("SC_PLANNING", y)
-            return a_ >= 0.90 and d_ <= 10.0 and robust("SC_PLANNING", y), (
-                f"access {fmt(a_)}, O2_pub change {fmt(d_, 2)}, rank {rk}/{nn}; extra gifts g2/band "
-                f"{an.med('SC_PLANNING', x, cp, 'planning_g2'):.0f}/{an.med('SC_PLANNING', x, cp, 'planning_band'):.0f}, look-back months "
-                f"{fmt(an.med('SC_PLANNING', x, cp, 'pen_months_mean'), 2)}, MedRec {fmt(an.med('SC_PLANNING', x, cp, 'medrec_phm'), 3)}")
-        raise KeyError(cid)
+    def path27(c: Combo) -> list[float]:
+        arr = np.array([an.r("SC_IP_OUTAGE", c, s)["access_path_44_60"] for s in cal27], dtype=np.float64)
+        return [round(float(x), 4) for x in np.nanmedian(arr, axis=0)] if len(arr) else []
 
-    XREC_CLAIMS = ["CLAIM-1", "CLAIM-2", "CLAIM-3", "CLAIM-4", "CLAIM-8", "CLAIM-9", "CLAIM-10", "CLAIM-11", "CLAIM-15", "CLAIM-16",
-                   "CLAIM-17", "CLAIM-18", "CLAIM-19", "CLAIM-20", "CLAIM-21", "CLAIM-22", "CLAIM-23", "CLAIM-25", "CLAIM-26",
-                   "CLAIM-27", "CLAIM-28", "CLAIM-31", "CLAIM-32", "CLAIM-33", "CLAIM-34", "CLAIM-35", "CLAIM-37", "CLAIM-42",
-                   "CLAIM-43"]
-    claim_lines: list[str] = []
-    member_verdicts: dict[str, dict[Combo, bool]] = {}
-
-    def claim_line(cid: str, tag: str, txt: str) -> None:
-        line = f"[{cid} {CLAIM_NAMES[cid]}] {tag}: {txt}"
-        if tag == "PASS" and UNVERIFIED_CLAUSE_RE.search(txt):
-            raise RuntimeError(f"internal error: PASS line for {cid} carries an unverified/0-of-N phrase: {txt[:200]}")
-        claim_lines.append(line)
-
-    xref_txt = ("x_ref = x_rec(0.90) " + cfg_id(x_ref[0])) if d90["feas"] else "x_ref = {H1 F30_I1_cf4_sc1_k1, H2 F30_I0_cf8_sc1_k1} (Feas(0.90) is empty)"
-    twin_claims: dict[str, tuple[bool, str, list[str]]] = {}
-    for cid in CLAIM_NAMES:
-        if cid in NA_CLAIMS:
-            reason = {"CLAIM-5": "V = 0 only (B.3): no voucher is paid, so pass-through is undefined",
-                      "CLAIM-6": "the x16L F = 35 comparison set is retired (B.3; no F = 35 member)",
-                      "CLAIM-7": "the Tier A1 top-floor combos are retired (B.3; no Tier A screen)",
-                      "CLAIM-13": "no V = 500 combo is run (B.3)", "CLAIM-29": "V = 0 only (B.3)",
-                      "CLAIM-30": "no V > 0 member exists (B.3)",
-                      "CLAIM-36": "the CH10 screening-ban pairs are voucher pairs and are retired (B.3)",
-                      "CLAIM-39": "no V > 0 combo is run (B.3)",
-                      "CLAIM-40": "the sco-flipped A1 pairs are retired (B.3; every R6 member with c_f > 0 has sco = 1)",
-                      "CLAIM-41": "SC_BILL_INFLATE is retired (no R7 member has sco = 0 with c_f > 0; B.3)"}[cid]
-            claim_lines.append(f"[{cid} {CLAIM_NAMES[cid]}] N/A: not evaluable in iter_007: {reason}. It enters no decision.")
-            continue
-        if cid in XREC_CLAIMS:
-            res_ = {y: per_member(cid, y) for y in members}
-            member_verdicts[cid] = {y: r_[0] for y, r_ in res_.items()}
-            okref = all(res_[y][0] for y in x_ref)
-            npass = sum(r_[0] for r_ in res_.values())
-            ref_parts = "; ".join(f"{'H1' if y == H1 and not d90['feas'] else ('H2' if y == H2 and not d90['feas'] else 'x_rec')} "
-                                  f"{cfg_id(y)} {'PASS' if res_[y][0] else 'FAIL'} ({res_[y][1]})" for y in x_ref)
-            claim_line(cid, "PASS" if okref else "FAIL", f"{xref_txt}: {ref_parts}; members passing over R7: {npass}/{len(members)}.")
-            for y in members:
-                claim_lines.append(f"[DETAIL {cid}] {cfg_id(y)}: {'PASS' if res_[y][0] else 'FAIL'}: {res_[y][1]}.")
-            continue
-        if cid == "CLAIM-12":
-            fail12 = [(y, G[y]["G12_viol"]) for y in members if not G[y]["G12"]]
-            nn = G[SQ]["G12_n"]
-            nm_ = len(members)
-            side12 = (f" Beside it, deciding nothing: violations under J_006 {sum(sens006['v12'].values())} (members passing "
-                      f"{sum(1 for v in sens006['v12'].values() if v == 0)}/{nm_}); at p_u0 "
-                      + ", ".join(f"{p_:g}: {sum(SENS[p_]['v12'].values())} violations, members passing "
-                                  f"{sum(1 for v in SENS[p_]['v12'].values() if v == 0)}/{nm_}" for p_ in PU_GRID)
-                      + "; iter_006 objective result: members passing 0/15, 91 violations.")
-            if not fail12:
-                claim_line(cid, "PASS", f"members passing {nm_}/{nm_}, violations 0 over {nm_} x {nn} checks "
-                                        f"(S12 {nn} seeds{' UNTRUSTED: all 16' if G[SQ]['S12_unt'] else ''})." + side12)
-            else:
-                tot = sum(len(v) for _, v in fail12)
-                claim_line(cid, "FAIL", f"members passing {nm_ - len(fail12)}/{nm_}, violations {tot} over "
-                                        f"{nm_} x {nn} checks; failing members: "
-                                        + ", ".join(f"{cfg_id(y)} ({len(v)} violations)" for y, v in fail12) + "." + side12)
-            for y in members:
-                claim_lines.append(f"[DETAIL CLAIM-12] {cfg_id(y)}: G12 {'PASS' if G[y]['G12'] else 'FAIL'}, violations "
-                                   f"{len(G[y]['G12_viol'])}/{G[y]['G12_n']}, min J_ref(PANDEMIC) - J_ref(CENTRAL) {fmt(G[y]['G12_min'])}; "
-                                   f"J_006 violations {sens006['v12'][y]}/{G[y]['G12_n']}; at p_u0 "
-                                   + ", ".join(f"{p_:g} {SENS[p_]['v12'][y]}" for p_ in PU_GRID)
-                                   + f"; break-even p_be12 {pbe12[y]} (reported, not deciding).")
-                for s, dlt in G[y]["G12_viol"]:
-                    a_, b_ = an.r("SC_PANDEMIC", ex(y), s), an.r("SC_CENTRAL", ex(y), s)
-                    claim_lines.append(
-                        f"[PERVERSE-MORTALITY] ({s}, {cfg_id(y)}) J_ref(PANDEMIC) - J_ref(CENTRAL) {dlt:.6f}; O1 {a_['O1']:.4f}/{b_['O1']:.4f}, "
-                        f"O2 {a_['O2']:.2f}/{b_['O2']:.2f} (O2_pub {a_['O2_pub']:.2f}/{b_['O2_pub']:.2f}, O2_shadow "
-                        f"{a_['O2_shadow']:.2f}/{b_['O2_shadow']:.2f}, post-death term {a_['O2_pd7']:.2f}/{b_['O2_pd7']:.2f}), O3 "
-                        f"{a_['O3']:.4f}/{b_['O3']:.4f}, O4 {a_['O4']:.3f}/{b_['O4']:.3f} (death term {a_['O4_death7']:.3f}/"
-                        f"{b_['O4_death7']:.3f}); beside it J_006 difference "
-                        f"{an.J006('SC_PANDEMIC', ex(y), s, ref_sc='SC_CENTRAL') - an.J006('SC_CENTRAL', ex(y), s):.6f}, at p_u0 "
-                        + ", ".join(f"{p_:g} {an.Jp('SC_PANDEMIC', ex(y), s, p_, ref_sc='SC_CENTRAL') - an.Jp('SC_CENTRAL', ex(y), s, p_):.6f}"
-                                    for p_ in PU_GRID) + ".")
-            continue
-        if cid == "CLAIM-38":
-            nm_ = len(members)
-            fk = {sc38: [cfg_id(y) for y in members if not G[y]["G38_sc"][sc38]["K1"]] for sc38 in AUTH_SCS}
-            fj = {sc38: [cfg_id(y) for y in members if not G[y]["G38_sc"][sc38]["J"]] for sc38 in AUTH_SCS}
-            body38 = "; ".join(f"{sc38}: K1 clause {nm_ - len(fk[sc38])}/{nm_} members, J clause {nm_ - len(fj[sc38])}/{nm_} members"
-                               for sc38 in AUTH_SCS)
-            side38 = (" Beside it, deciding nothing: J clause members passing under J_006 "
-                      + ", ".join(f"{sc38} {sens006['j38'][sc38]}/{nm_}" for sc38 in AUTH_SCS) + "; at p_u0 "
-                      + "; ".join(f"{p_:g}: " + ", ".join(f"{sc38} {SENS[p_]['j38'][sc38]}/{nm_}" for sc38 in AUTH_SCS) for p_ in PU_GRID)
-                      + "; iter_006 (SC_AUTH_CUT only): K1 clause 15/15 members, J clause 0/15 members.")
-            if not any(fk.values()) and not any(fj.values()):
-                claim_line(cid, "PASS", body38 + f" (S38 {G[SQ]['G38_sc']['SC_AUTH_CUT']['n']}/"
-                                        f"{G[SQ]['G38_sc']['SC_AUTH_CUT95']['n']} seeds)." + side38)
-            else:
-                claim_line(cid, "FAIL", body38 + "; failing ids: " + "; ".join(
-                    f"{sc38} K1 {fk[sc38] or 'none'}, J {fj[sc38] or 'none'}" for sc38 in AUTH_SCS)
-                    + f"; S38 {G[SQ]['G38_sc']['SC_AUTH_CUT']['n']}/{G[SQ]['G38_sc']['SC_AUTH_CUT95']['n']} seeds"
-                    + f"{' (UNTRUSTED: all 16)' if G[SQ]['S38_unt'] else ''}." + side38)
-            for y in members:
-                g = G[y]
-                parts38 = []
-                for sc38 in AUTH_SCS:
-                    v = g["G38_sc"][sc38]
-                    parts38.append(f"{sc38}: K1 clause median access {fmt(v['acc'][1])} - SC_CENTRAL {fmt(v['acc'][0])} = "
-                                   f"{fmt(v['acc'][1] - v['acc'][0])} (<= 0.005: {'PASS' if v['K1'] else 'FAIL'}); J clause "
-                                   f"{v['c']}/{v['n']} (needs {v['n'] // 2 + 1}: {'PASS' if v['J'] else 'FAIL'}); access_auth "
-                                   f"{fmt(an.med(sc38, ex(y), v['S'], 'access_auth'))} (SC_CENTRAL "
-                                   f"{fmt(an.med('SC_CENTRAL', ex(y), v['S'], 'access_auth'))}); p_be38 {pbe38[sc38][y]}")
-                claim_lines.append(f"[DETAIL CLAIM-38] {cfg_id(y)}: G38 {'PASS' if g['G38'] else 'FAIL'}; " + " | ".join(parts38) + ".")
-            continue
-        if cid == "CLAIM-24":
-            if not Rp:
-                claim_line(cid, "FAIL", f"R6+ is empty: {NOEX}; members in band 0/0.")
-                continue
-            ok24 = {}
-            for y in Rp:
-                bad_fl = [f for f in flags[y] if f in ("[K3-NOT-INTERIOR]", "[K3-OUT-OF-BAND]", "[TAU-CAP]", "[FA-JUMP]", "[MAX-EVAL]")]
-                ok24[y] = ("[IN-BAND]" in flags[y] and not bad_fl and n_eval[y] <= 8 and AB_LO <= P_star[y] <= AB_HI)
-            nin = sum(ok24.values())
-            claim_line(cid, "PASS" if all(ok24.values()) else "FAIL",
-                       f"members in band {nin}/{len(Rp)} (R6+, interior band [1.15, 1.40]); failing "
-                       f"{[cfg_id(y) for y in Rp if not ok24[y]] or 'none'}; M16 is not bisected and is outside this claim; traces on "
-                       f"the [TAU BISECTION] lines.")
-            for y in Rp:
-                claim_lines.append(f"[DETAIL CLAIM-24] {cfg_id(y)}: {'PASS' if ok24[y] else 'FAIL'}: W(y) {format(W_START[MI[y]], '.6g')}, "
-                                   f"n_eval {n_eval[y]}, tau* {format(tau_star[y], '.6g')}, P(tau*) {P_star[y]:.4f} (90% CI "
-                                   f"[{p_ci[y][0]:.4f}, {p_ci[y][1]:.4f}]), all-seed P {fmt(p_all[y])}, K3 margin {fmt(G[y]['K3_m'])}, "
-                                   f"flags {' '.join(flags[y]) or 'none'}, realized/shadow ratio "
-                                   f"{fmt(P_star[y] / sh_p25_at[y] if sh_p25_at[y] > 0 else math.nan, 3)}.")
-            continue
-        if cid == "CLAIM-44":
-            ok44, t44 = c44
-            claim_line(cid, "PASS" if ok44 else "FAIL", t44)
-            continue
-        if cid == "CLAIM-47":
-            f90 = L[0.90]["feas"]
-            if f90 and not inv:
-                claim_line(cid, "PASS", f"feasible members {len(f90)}/{len(members)} at theta = 0.90: {[cfg_id(c) for c in f90]}; "
-                                        f"x_rec(0.90) = {cfg_id(L[0.90]['x_rec'])}.")
-            else:
-                claim_line(cid, "FAIL", f"feasible members {len(f90)}/{len(members)} at theta = 0.90"
-                                        f"{' (and [INVALID-INVARIANTS] is set)' if inv else ''}; members failing each gate: "
-                           + ", ".join(f"{n} {per_gate[n]}/{len(members)}" for n in GATE_NAMES) + "; failing gates per member: "
-                           + "; ".join(f"{cfg_id(y)} {fails90[y]}" for y in members)
-                           + "; margins on the [INFEASIBILITY BOUNDARY] line; iter_007 is left unsealed.")
-            continue
-        if cid in ("CLAIM-45", "CLAIM-46"):
-            twin_claims[cid] = (False, "", [])  # filled below (needs the twin statistics)
-            claim_lines.append(f"@@{cid}")
-            continue
-        raise RuntimeError(f"claim {cid} has no implementation")
-
-    # =================================================================== k twins, CLAIM-45/46, CH13 [E11]
-    TERC = [(0.0, 0.0667), (0.0667, 0.1333), (0.1333, 0.2000001)]
-
-    def tseeds(sc: str) -> list[int]:
-        return calA if sc == "SC_CENTRAL" else cal[sc]
-
-    def zgap(sc: str, c: Combo, seeds: list[int]) -> tuple[list[float | None], float]:
-        zr = np.sum([an.r(sc, c, s)["acc_z_req"] for s in seeds], axis=0)
-        za = np.sum([an.r(sc, c, s)["acc_z_acc"] for s in seeds], axis=0)
-        shr = [float(a_ / r_) if r_ > 0 else None for a_, r_ in zip(za, zr)]
-        gap = (shr[9] - shr[0]) if (shr[9] is not None and shr[0] is not None) else math.nan
-        return shr, gap
-
-    twin_lines = []
-    c45a: dict[Combo, tuple[bool, str]] = {}
-    c46: dict[Combo, tuple[bool, str]] = {}
-    sd0_gain_cut: dict[Combo, float] = {}
-    for y in twin_bases:
-        x, tw = ex(y), TW[y]
-        parts = []
-        for sc in TW_SC[y]:
-            ss = tseeds(sc)
-
-            def dmed(key: str, ss: list[int] = ss, sc: str = sc) -> float:
-                return float(np.nanmedian(an.vals(sc, x, ss, key) - an.vals(sc, tw, ss, key)))
-
-            dj = float(np.median(an.Js(sc, x, ss) - an.Js(sc, tw, ss)))
-            shy, gy = zgap(sc, x, ss)
-            sht, gt = zgap(sc, tw, ss)
-            terc = []
-            for lo_, hi_ in TERC:
-                st_ = [s for s in ss if lo_ <= an.r(sc, x, s)["sig_acc_lhs"] < hi_]
-                terc.append(f"[{lo_:.4f}, {min(hi_, 0.2):.4f}) n={len(st_)} d_sd0 "
-                            f"{fmt(float(np.nanmedian(an.vals(sc, x, st_, 'access_sd0') - an.vals(sc, tw, st_, 'access_sd0')))) if st_ else 'n/a'}")
-            parts.append(f"{sc} ({len(ss)} seeds): d access_sd0 {fmt(dmed('access_sd0'))}, d access {fmt(dmed('access'))}, d Credit "
-                         f"{fmt(dmed('credit_phm'), 3)} USD/hh-month, d O2 {fmt(dmed('O2'), 2)}, d J {fmt(dj)}; acceptance by z_h decile y "
-                         f"{[None if v is None else round(v, 3) for v in shy]} vs twin {[None if v is None else round(v, 3) for v in sht]}, "
-                         f"top-minus-bottom gap y {fmt(gy, 3)} vs twin {fmt(gt, 3)}; by sig_acc tercile: " + ", ".join(terc))
-            if sc == "SC_MCD_CUT":
-                d0 = dmed("access_sd0")
-                sd0_gain_cut[y] = d0
-                okA = ((not math.isnan(d0)) and d0 >= 0.0 and (not math.isnan(gy)) and (not math.isnan(gt))
-                       and abs(gy) <= abs(gt))  # [F08] absolute disparity
-                c45a[y] = (okA, f"{cfg_id(y)}: paired median d access_sd0 {fmt(d0)} (>= 0: {'yes' if d0 >= 0 else 'no'}), absolute gap "
-                                f"y {fmt(abs(gy), 3)} <= twin {fmt(abs(gt), 3)}: {'yes' if abs(gy) <= abs(gt) else 'no'} (signed "
-                                f"{fmt(gy, 3)} vs {fmt(gt, 3)})")
-            if sc == "SC_CENTRAL":
-                rt = [an.r(sc, x, s)["credit_phm"] / an.r(sc, tw, s)["credit_phm"] if an.r(sc, tw, s)["credit_phm"] > 0 else math.nan
-                      for s in ss]
-                mr = float(np.nanmedian(rt)) if not np.all(np.isnan(rt)) else math.nan
-                mx_all = max(s_["cpay_max"] for s_ in all_runs if s_["combo"] == x and not s_.get("twin"))  # [F07] every run of y
-                c46[y] = ((not math.isnan(mr)) and 0.95 <= mr <= 1.05 and mx_all <= CREDIT_CAP,
-                          f"{cfg_id(y)}: median Credit(y)/Credit(TW) {fmt(mr)} over {len(ss)} seeds (in [0.95, 1.05]: "
-                          f"{'yes' if 0.95 <= mr <= 1.05 else 'no'}); credited-hour weighted mean of cpay/c_f "
-                          f"{fmt(an.med(sc, x, ss, 'cr_mean_1kz'))}; share of credited agency hours at the 8.00 USD/h cap "
-                          f"{fmt(an.med(sc, x, ss, 'cr_atcap_share'))}; max paid credit per agency hour over every run of y "
-                          f"{fmt(mx_all, 3)} (<= 8.00: {'yes' if mx_all <= CREDIT_CAP else 'no'})")
-        twin_lines.append(f"[K TWINS {cfg_id(y)}] y = {pid_of(x)} vs TW(y) = {pid_of(tw, True)} (y minus twin, paired; conditional on "
-                          f"the unsourced A105 range sig_acc ~ U[0, 0.20]): " + " | ".join(parts) + ".")
-    sig20 = {y: an.med("SC_MCD_CUT_SIG20", ex(y), cal["SC_MCD_CUT_SIG20"], "access_sd0") for y in CFP}
-    c45b = any(v >= 0.80 for v in sig20.values())
-    ok45 = bool(twin_bases) and all(c45a[y][0] for y in twin_bases) and c45b
-    t45 = ("(a) " + "; ".join(c45a[y][1] for y in twin_bases) + f" -> {sum(c45a[y][0] for y in twin_bases)}/{len(twin_bases)} pairs; (b) "
-           f"SC_MCD_CUT_SIG20 median access_sd0 over R6_cf+: " + ", ".join(f"{cfg_id(y)} {fmt(v)}" for y, v in sig20.items())
-           + f" -> {'at least one member reaches 0.80' if c45b else 'no member reaches 0.80 (supports CH13)'}; conditional on the "
-           f"unsourced A105 range.")
-    ok46 = bool(twin_bases) and all(c46[y][0] for y in twin_bases)
-    t46 = ("; ".join(c46[y][1] for y in twin_bases) + f" -> {sum(c46[y][0] for y in twin_bases)}/{len(twin_bases)} pairs in [0.95, 1.05] "
-           "with no run above the cap (iter_006, uncapped: 9.552 USD/h for M15).")
-    for i, ln in enumerate(claim_lines):
-        if ln == "@@CLAIM-45":
-            claim_lines[i] = f"[CLAIM-45 {CLAIM_NAMES['CLAIM-45']}] {'PASS' if ok45 else 'FAIL'}: {t45}"
-        elif ln == "@@CLAIM-46":
-            claim_lines[i] = f"[CLAIM-46 {CLAIM_NAMES['CLAIM-46']}] {'PASS' if ok46 else 'FAIL'}: {t46}"
-    for ln in claim_lines:
-        if ln.startswith("[CLAIM-") and "] PASS:" in ln and UNVERIFIED_CLAUSE_RE.search(ln.split("] PASS:", 1)[1]):
-            raise RuntimeError(f"internal error: PASS line with an unverified phrase: {ln[:200]}")
-    ch13_sup = (not c45b) or (bool(sd0_gain_cut) and all(v < 0.01 for v in sd0_gain_cut.values()))
-    ch13_txt = (f"[CH13] in SC_MCD_CUT_SIG20 no R6_cf+ member reaches median access_sd0 >= 0.80: {'yes' if not c45b else 'no'}; every "
-                f"twin pair has a paired median sd0 gain < 0.01 in SC_MCD_CUT: "
-                f"{'yes' if sd0_gain_cut and all(v < 0.01 for v in sd0_gain_cut.values()) else 'no'} "
-                f"({', '.join(f'{cfg_id(y)} {fmt(v)}' for y, v in sd0_gain_cut.items())}) -> "
-                f"{'supported in-sim' if ch13_sup else 'falsified in-sim'}; the case-mix upcoding channel is not modelled (z_h is "
-                f"observed exactly).")
-
-    # =================================================================== [HEAD-TO-HEAD H1 vs H2] [E11]
-    h2h = []
-    h2h_sc = (["SC_CENTRAL"] + TIER_C_R + (TIER_C_RP if (H1 in Rp and H2 in Rp) else []) + ["SC_COLLUSION", "SC_MCD_CUT_SIG20"]
-              + TIER_C_I1)
-    for sc in h2h_sc:
-        if sc in NO_SQ_SCENARIOS:
-            ss = jref_seeds(sc)
-            j1 = an.Js(sc, ex(H1), ss, ref_sc="SC_CENTRAL")
-            j2 = an.Js(sc, ex(H2), ss, ref_sc="SC_CENTRAL")
-            jl = "J_ref"
+    claim("CLAIM-27 IP outage", a27 >= 0.90 and a27w >= 0.75, f"SC_IP_OUTAGE x_rec median access t=24..143 {fmt(a27)}, t=48..56 "
+          f"{fmt(a27w)}; monthly median access t=44..60 x_rec {path27(xr)}, SQ {path27(SQ)}; IP aide headcount t=47/t=60 x_rec "
+          f"{an.med('SC_IP_OUTAGE', xr, cal27, 'ip_head_47'):.1f}/{an.med('SC_IP_OUTAGE', xr, cal27, 'ip_head_60'):.1f}, SQ "
+          f"{an.med('SC_IP_OUTAGE', SQ, cal27, 'ip_head_47'):.1f}/{an.med('SC_IP_OUTAGE', SQ, cal27, 'ip_head_60'):.1f}.")
+    a28 = an.med("SC_CENTRAL", xr, s64, "access_ex_fip")
+    claim("CLAIM-28 access is not family relabelling", a28 >= 0.90, f"x_rec median medicaid_access_rate_ex_fip {fmt(a28)}; family-IP share "
+          f"of delivered Medicaid hours x_rec {fmt(an.med('SC_CENTRAL', xr, s64, 'fip_share_mcd'))}, SQ "
+          f"{fmt(an.med('SC_CENTRAL', SQ, s64, 'fip_share_mcd'))}.")
+    if x_rec[0] > 0:
+        y29, lab29 = x_rec, "x_rec"
+    elif R_Vp:
+        y29, lab29 = min(R_Vp, key=lambda c: (medJ64[c], c)), "best V > 0 member of R (V(x_rec) = 0)"
+    else:
+        y29, lab29 = None, ""
+    if y29 is None:
+        claim("CLAIM-29 voucher edge without exploration", None, "no V > 0 member of R; not exercised.")
+    else:
+        y0 = with_vs(y29, V0_VS)
+        ok_s = [s for s in seedsA if all(an.r("SC_CENTRAL", c, s)["exit_month"] < 0 and an.r("SC_CENTRAL", c, s)["debar_month"] < 0
+                                         for c in (y29, y0))]
+        if len(ok_s) < 4:
+            claim("CLAIM-29 voucher edge without exploration", None, f"{lab29} {pid_of(y29)}: {len(ok_s)} Tier A seeds without exit or "
+                  "debarment in either arm (< 4); not exercised.")
         else:
-            ss = seeds64 if sc == "SC_CENTRAL" else cal[sc]
-            j1, j2 = an.Js(sc, ex(H1), ss), an.Js(sc, ex(H2), ss)
-            jl = "J"
-        dd, lo_, hi_ = bootstrap_ci(j1 - j2)
+            j1, j0 = float(np.median(an.Js("SC_CENTRAL", y29, ok_s))), float(np.median(an.Js("SC_CENTRAL", y0, ok_s)))
+            claim("CLAIM-29 voucher edge without exploration", j1 < j0, f"{lab29} {pid_of(y29)} vs V0 twin {pid_of(y0)} on {len(ok_s)} "
+                  f"Tier A seeds without exit or debarment: median J {j1:.4f} vs {j0:.4f}.")
+    c30, ok30 = [], True
+    for c in R_Vp:
+        ln = an.vals("SC_CENTRAL", ex(c), s64, "leak_net")
+        ok30 = ok30 and float(np.median(ln)) >= 0.0
+        c30.append(f"{pid_of(ex(c))} median {float(np.median(ln)):.4f}, seed share < 0 {float(np.mean(ln < 0)):.3f}")
+    claim("CLAIM-30 no clawback windfall", ok30 if R_Vp else None, ("; ".join(c30) if c30 else "no V > 0 member of R") + ".")
+    ext31 = an.med("SC_CENTRAL", xr, s64, "ext_phm")
+    if x_rec[2] > 25.0:
+        s31 = [s for s in s64 if an.r("SC_CENTRAL", SQ, s)["e_sp"] >= 0.30]
+        k31 = k4_rule(xr, s31, "O1_alive") if s31 else (False, 0.0, math.nan)
+        claim("CLAIM-31 spillover robustness", k31[0], f"F(x_rec) = {x_rec[2]:g}; on {len(s31)} calibrated seeds with e_sp >= 0.30 the "
+              f"O1_alive ratio <= 0.95 in share {k31[1]:.3f} (median ratio {fmt(k31[2])}); median ext_t at x_rec {fmt(ext31)} USD/hh-month.")
+    else:
+        claim("CLAIM-31 spillover robustness", None, f"F(x_rec) = {x_rec[2]:g} <= 25, spillover 0 by construction: not exercised; median "
+              f"ext_t at x_rec {fmt(ext31)} USD/hh-month.")
+    s32a = [s for s in s64 if an.r("SC_CENTRAL", SQ, s)["gamma_ent"] <= 1.75]
+    s32b = [s for s in s64 if an.r("SC_CENTRAL", SQ, s)["ell_cert"] >= 3]
+    k32a = k4_rule(xr, s32a, "O1_alive") if s32a else (False, 0.0, math.nan)
+    k32b = k4_rule(xr, s32b, "O1_alive") if s32b else (False, 0.0, math.nan)
+    claim("CLAIM-32 entry robustness", k32a[0] and k32b[0], f"gamma_ent <= 1.75: {len(s32a)} seeds, share {k32a[1]:.3f} (median ratio "
+          f"{fmt(k32a[2])}); ell_cert >= 3: {len(s32b)} seeds, share {k32b[1]:.3f} (median ratio {fmt(k32b[2])}); median uf_t x_rec "
+          f"{fmt(an.med('SC_CENTRAL', xr, s64, 'uf_mean'))}, SQ {fmt(an.med('SC_CENTRAL', SQ, s64, 'uf_mean'))}.")
+    if tau_star[x_rec] > 0.0:
+        c33, ok33 = [], True
+        for sc in TIER_C_RP:
+            a33 = an.med(sc, xr, calsc[sc], "access")
+            r33 = an.med(sc, xr, calsc[sc], "rationed_ip_share")
+            ok33 = ok33 and a33 >= 0.90 and r33 <= 0.05
+            c33.append(f"{sc}: median access {fmt(a33)}, rationed IP share {fmt(r33)}, min pr_t {fmt(an.med(sc, xr, calsc[sc], 'pr_min'))}")
+        claim("CLAIM-33 no-backstop and repeal", ok33, "; ".join(c33) + ".")
+    else:
+        claim("CLAIM-33 no-backstop and repeal", None, "tau*(x_rec) = 0: not exercised; ranks within R+: "
+              + "; ".join(f"{sc} x_rec not in R+ (set size {len(R_p)})" for sc in TIER_C_RP) + ".")
+    claim("CLAIM-34 no-efficacy robustness", robust("SC_NO_EFFICACY"), f"x_rec rank under SC_NO_EFFICACY "
+          f"{ranks['SC_NO_EFFICACY'][0]}/{ranks['SC_NO_EFFICACY'][1]}.")
+    sd0x = an.med("SC_CENTRAL", xr, s64, "access_sd0")
+    claim("CLAIM-35 agency-only households", (not math.isnan(sd0x)) and sd0x >= 0.80, f"x_rec median access_sd0 {fmt(sd0x)}, access_sd1 "
+          f"{fmt(an.med('SC_CENTRAL', xr, s64, 'access_sd1'))}; SQ access_sd0 {fmt(an.med('SC_CENTRAL', SQ, s64, 'access_sd0'))}, "
+          f"access_sd1 {fmt(an.med('SC_CENTRAL', SQ, s64, 'access_sd1'))}.")
+    c36, ok36 = [], True
+    for v1, v0 in ch10_pairs:
+        t1 = an.med("SC_CENTRAL", with_vs(x16V, v1), SEEDS_A, "tu12")
+        t0 = an.med("SC_CENTRAL", with_vs(x16V, v0), SEEDS_A, "tu12")
+        ok36 = ok36 and not (math.isnan(t1) or math.isnan(t0)) and t1 >= t0
+        c36.append(f"{pid_of(with_vs(x16V, v1))}: TU12 SB=1 {fmt(t1)} vs SB=0 {fmt(t0)}")
+    claim("CLAIM-36 ban does not cut reach", ok36, "; ".join(c36) + ".")
 
-        def stat(c: Combo, ss: list[int] = ss, sc: str = sc) -> str:
-            o = "/".join(f"{an.med(sc, ex(c), ss, k_):.4f}|{float(np.percentile(an.vals(sc, ex(c), ss, k_), 90)):.4f}"
-                         for k_ in ("O1", "O2", "O3", "O4"))
-            return (f"O1..O4 median|p90 {o}; access {fmt(an.med(sc, ex(c), ss, 'access'))}, access_sd0 "
-                    f"{fmt(an.med(sc, ex(c), ss, 'access_sd0'))}, access_auth {fmt(an.med(sc, ex(c), ss, 'access_auth'))}, Credit "
-                    f"{fmt(an.med(sc, ex(c), ss, 'credit_phm'), 3)}, FA {fmt(q_fa(an.vals(sc, ex(c), ss, 'FA'), 0.5), 3)}")
-
-        reuse_note = " (H2 uses its reuse runs)" if sc in TIER_C_I1 else ""
-        h2h.append(f"[HEAD-TO-HEAD H1 vs H2] {sc}{reuse_note} ({len(ss)} seeds): H1 {cfg_id(H1)} {jl} median {np.median(j1):.4f} p90 "
-                   f"{np.percentile(j1, 90):.4f}, {stat(H1)} | H2 {cfg_id(H2)} {jl} median {np.median(j2):.4f} p90 {np.percentile(j2, 90):.4f}, "
-                   f"{stat(H2)} | paired median {jl}(H1) - {jl}(H2) {fmt(dd)} CI [{fmt(lo_)}, {fmt(hi_)}], seed share with H1 < H2 "
-                   f"{np.mean(j1 < j2):.3f}.")
-    hs = []
-    for lab, y in (("H1", H1), ("H2", H2)):
-        g = G[y]
-        cv = ", ".join(f"{c_[6:]} {'P' if v[y] else 'F'}" for c_, v in member_verdicts.items())
-        hs.append(f"{lab} {cfg_id(y)}: tau_sh {format(tau_sh.get(y, 0.0), '.6g')}, tau* {format(tau_star[y], '.6g')}, P(tau*) "
-                  f"{fmt(P_star[y])}, n_eval {n_eval[y]}, trace {[(format(t_, '.6g'), round(p_, 4)) for t_, p_ in traces.get(y, [])]}; "
-                  + "; ".join(margin(g, n, th) for th in THETAS for n in (["K1"] if True else []))
-                  + "; " + "; ".join(margin(g, n, 0.90) for n in GATE_NAMES if n != "K1")
-                  + f"; passes every gate at 0.90: {'yes' if not failing(g, 0.90) else 'no'}; ranks "
-                  + ", ".join(f"{sc} {rank(sc, y)[0]}/{rank(sc, y)[1]}" for sc in RANK_SC if y in run_set(sc))
-                  + f"; per-member claim verdicts (CLAIM-NN P/F): {cv}")
-    h2h.append("[HEAD-TO-HEAD H1 vs H2] summary: " + " | ".join(hs) + " | iter_005 reference values (iter_005 rules: tau 0.015 sized on "
-               "shadow FA, k absent), quoted from runs/iter_005/03_sim_results.json: H2 median J 1.2081, K1 0.9532, access_sd0 0.8053, K1s "
-               "0.8718; H1 K3 FAIL at realized FA 1.813, K4 FAIL, K1s 0.788, 6 CLAIM-12 violations.")
-
-    # =================================================================== CODE section and calibration lists
-    code_lines = []
-    code_names = ["H1 fidelity (asserted at load)", "H3 P4 fidelity", "hard constants", "H4 calibration", "prior sampling",
-                  "lever discipline", "hours conservation", "capacity and floors", "aide pool", "medicaid rate rule", "cost reports",
-                  "fund and earmark", "voucher and fraud", "assets medicaid lookback", "pooling rule", "cohort accounting",
-                  "choice twin reuse", "scenario shocks", "calibration sanity", "billing inflation", "run budget", "case-cost credit",
-                  "bisection", "objective accounting", "credit cap", "iter_006 regression", "no relaxation"]  # [F01, F02, F07]
-    n_all = len(all_runs) + len(reruns) + len(vruns)
-    passed_names = [n for n in code_names if not any(k == n or k.startswith(n + " ") for k in code_fail)
-                    and not (plan.smoke and n == "iter_006 regression")]  # the aggregate comparison needs the full seed sets
-    code_lines.append((f"[CODE] ALL CODE INVARIANTS PASSED in every run ({len(all_runs)} stored + {n_F} Tier F re-runs + {n_V} Tier V "
-                       f"runs): " if invariants_passed else "[INVALID-INVARIANTS] [CODE] Some CODE invariants FAILED (per run below); "
-                       "passed: ") + "; ".join(passed_names) + f" ({n_all} runs checked).")
-    for k, lst in sorted(code_fail.items()):
-        code_lines.append(f"[CODE {k}] FAIL in {len(lst)} runs: " + ", ".join(f"({a}, {b}, {c})" for a, b, c in lst[:60])
-                          + (" ..." if len(lst) > 60 else ""))
-    code_lines.extend(h3_lines)
-    code_lines.append(reg_txt)
-    code_lines.append("[CODE choice twin reuse] Tier V (6 counted runs, compared bitwise; labels and the SQ H3 arrays excluded): "
-                      + "; ".join(reuse_txt) + f". Tier F: {len(reruns) - len(repro_fail)}/{len(reruns)} re-runs bitwise identical. "
-                      f"SQ SC_PLANNING equals SC_CENTRAL bitwise in {plan_same}/{len(sA)} seeds.")
-    a_lo = min(s["a_min"] for s in all_runs)
-    a_hi = max(s["a_max"] for s in all_runs)
-    id_max = max(s["a_identity_max"] for s in all_runs)
-    acc_ck = sum(s["acc_chk"] for s in all_runs)
-    mg = max(s["margin_chk_max"] for s in all_runs)
-    code_lines.append(f"[CODE case-cost credit] gross-cost acceptance re-checked on {acc_ck} household-month requests; max agency margin "
-                      f"deviation {mg:.3g} USD/h (tolerance 1e-9); max |sum a_h - (Out + CBc + PadCB + InflCB)| {id_max:.3g}; a_h,t min "
-                      f"{a_lo:.6g}, max {a_hi:.4f}.")
-    code_lines.append("[CODE no relaxation] no constraint dropped: Feas(theta) uses every gate of B.5 at every theta; there is no relaxation "
-                      "step and no dropped-constraint list in iter_007 (G12, G38 and CLAIM-47 are release blockers).")
-    cal_lines = []
-    for sc in ["SC_CENTRAL"] + [s_ for s_ in ALL_SCENARIOS if s_ not in ("SC_CENTRAL", "SC_SIG0_CHECK")]:
-        seeds_sc = sAll if sc == "SC_CENTRAL" else sA
-        if all(an.cal_status(sc, s) is None for s in seeds_sc):
-            continue
-        _, _, unt = an.calibrated(sc, seeds_sc)
-        fl_ = [f"{s}:{'/'.join((an.cal_status(sc, s) or {}).get('failed', ['missing']))}" for s in seeds_sc
-               if not (an.cal_status(sc, s) or {}).get("calibrated", False)]
-        sts = [an.cal_status(sc, s) for s in seeds_sc if an.cal_status(sc, s)]
-        src = " (status from SC_CENTRAL)" if sc in CAL_FROM_CENTRAL else (" (own calibration, sig_acc = 0.20)" if sc == "SC_MCD_CUT_SIG20" else "")
-        cal_lines.append(f"[CALIBRATION {sc}]{src} calibrated {len(seeds_sc) - len(fl_)}/{len(seeds_sc)}; excluded with failing criterion "
-                         f"{fl_ or 'none'}{' -> UNTRUSTED, statistics over all seeds' if unt else ''}; kappa_G* median "
-                         f"{np.median([x['kappa_star'] for x in sts]):.2f}; O1 burn-in median {np.median([x['o1_burn'] for x in sts]):.4f}; "
-                         f"MCD share t=12..23 median {np.median([x['mcd_share_burn'] for x in sts]):.4f}; pool drift median "
-                         f"{np.median([x['pool_drift'] for x in sts]):.4f}.")
-
-    # =================================================================== iter_005 sec 15 items that still apply
-    diag: list[str] = []
-    base_set = L[0.90]["feas"] or members
-    base_lab = "Feas(0.90)" if L[0.90]["feas"] else "R6 (Feas(0.90) is empty; stated)"
-    w_arg = {w2: argmin(base_set, {c: float(np.median(an.Js("SC_CENTRAL", ex(c), seeds64, w=weights_o2(w2)))) for c in base_set})
-             for w2 in (0.10, 0.30)}
-    x_star_b = argmin(base_set, mJ)
-    x_alive = argmin(base_set, {c: float(np.median(an.Js("SC_CENTRAL", ex(c), seeds64, o2key="O2_alive"))) for c in base_set})
-    x_old = argmin(base_set, {c: float(np.median(an.Js("SC_CENTRAL", ex(c), seeds64, o2key="O2_chat", o4key="O4_unw"))) for c in base_set})
-    x_noext = argmin(base_set, {c: float(np.median(an.Js("SC_CENTRAL", ex(c), seeds64, o2key="O2_noext"))) for c in base_set})
-
-    def jref_med(sc: str, c: Combo) -> float:
-        return float(np.median(an.Js(sc, ex(c), both(sc)[0] if sc != "SC_CENTRAL" else calA, ref_sc="SC_CENTRAL")))
-
-    Jw = {c: 0.60 * jref_med("SC_CENTRAL", c) + 0.10 * jref_med("SC_GRAY_SHOCK", c) + 0.10 * jref_med("SC_ASSET", c)
-          + 0.10 * jref_med("SC_MCD_CUT", c) + 0.10 * jref_med("SC_IDX_SUSPEND_CUT", c) for c in members}
-    x_w = argmin(base_set, Jw)
-    diag.append(inv + f"[LEADER weight sensitivity] over {base_lab}: argmin J~ {cfg_id(x_star_b)}; O2 weight 0.10 {cfg_id(w_arg[0.10])}, "
-                f"0.30 {cfg_id(w_arg[0.30])}.")
-    diag.append(inv + f"[LEADER mortality accounting] over {base_lab}: argmin with O2_alive {cfg_id(x_alive)}"
-                f"{' [MORTALITY-ACCOUNTING-SENSITIVE]' if x_alive != x_star_b else ' (same)'}; with O2_chat and O4_unw {cfg_id(x_old)}"
-                f"{' [MORTALITY-ACCOUNTING-SENSITIVE]' if x_old != x_star_b else ' (same)'}; without ExtPub {cfg_id(x_noext)}"
-                f"{' [SPILLOVER-SENSITIVE]' if x_noext != x_star_b else ' (same)'}.")
-    diag.append(inv + f"[LEADER scenario-weighted] over {base_lab}: x*_w = {cfg_id(x_w)} (J_w {Jw[x_w]:.4f}); J_w per member "
-                + ", ".join(f"{cfg_id(c)} {Jw[c]:.4f}" for c in members) + ".")
-    cs_flags = []
-    for th in THETAS:
-        a_, b_ = L[th], Lall[th]
-        if [cfg_id(c) for c in a_["feas"]] != [cfg_id(c) for c in b_["feas"]] or a_["decision"] != b_["decision"]:
-            cs_flags.append(f"theta {th:.3f}: Feas {[cfg_id(c) for c in b_['feas']] or 'empty'}, decision {b_['decision']}")
-    gate_chg = [f"{cfg_id(y)} {n}" for y in members for n in GATE_NAMES if gate_pass(G[y], n, 0.90) != gate_pass(Gall[y], n, 0.90)]
-    diag.append(inv + f"[LEADER all seeds] every decision recomputed on all seeds (S_B -> {len(sAll)}, scenario sets -> {len(sA)}): "
-                + ("[CALIBRATION-SENSITIVE] " + "; ".join(cs_flags) if cs_flags else "no decision changes")
-                + f"; gate results that change at 0.90: {gate_chg or 'none'}.")
-    rank_txt = []
-    rank_subj = [("H1", H1), ("H2", H2)] + [(f"decision({th:.3f})", L[th]["x_rec"]) for th in THETAS
-                                             if L[th]["feas"] and L[th]["verdict"] == "IMPROVEMENT"]
-    for sc in RANK_SC:
-        rs = run_set(sc)
-        if not rs:
-            rank_txt.append(f"{sc} run set empty")
-            continue
-        top = math.ceil(0.25 * len(rs))
-        rank_txt.append(f"{sc} ({RUNSET_NAME.get(sc, 'R7_I1' if sc in TIER_C_I1 else ('R7+' if sc in TIER_C_RP else 'R7'))}, top {top}): "
-                        + ", ".join(f"{lab} {rank(sc, c)[0]}/{len(rs)}" + (" robust" if robust(sc, c) else (" not in set" if rank(sc, c)[0] < 0 else " NOT robust"))
-                                    for lab, c in rank_subj))
-    diag.append("[DECISION ROBUSTNESS] ranks by median J within each scenario's run set (J_ref where no SQ run exists; top 25% = rank "
-                "<= ceil(0.25 x set size)): " + "; ".join(rank_txt) + ".")
-    for lab, c in (("H1", H1), ("H2", H2), ("SQ", SQ)):
-        js = Jd[c]
-        exm = np.array([an.r("SC_CENTRAL", ex(c), s)["exit_month"] >= 0 for s in seeds64])
-        diag.append(f"[VENDOR SURVIVAL {lab}] median J with the vendor surviving to t=143 "
-                    f"{fmt(float(np.median(js[~exm])) if (~exm).any() else math.nan)} ({int((~exm).sum())} seeds), with exit "
-                    f"{fmt(float(np.median(js[exm])) if exm.any() else math.nan)} ({int(exm.sum())} seeds).")
-
+    # =================================================================== counter-hypotheses
     def ch2(sc: str, c: Combo) -> tuple[float, float, int]:
         per_seed, ae_r, ae_t, n_ad = [], 0, 0, 0
-        for s in sA:
+        for s in SEEDS_A:
             main = an.r(sc, c, s)["adopters"]
-            tw_ = an.res[(sc, False, c, s)]["twin_out"]
+            tw = an.res[(sc, False, c, s)]["twin_out"]
             rat = []
             for hid, at, paid, aen in main:
-                tr_ = tw_.get(hid)
+                tr_ = tw.get(hid)
                 if tr_ is None:
                     continue
                 n_ad += 1
@@ -6195,155 +4966,507 @@ def run_full(workers: int, out_path: Path = OUTPUT_PATH, plan: Plan = FULL_PLAN,
                 per_seed.append(float(np.mean(rat)))
         return (float(np.median(per_seed)) if per_seed else math.nan, (ae_r / ae_t) if ae_t else math.nan, n_ad)
 
-    ch_lines = []
-    ch_lines.append("[CH1] per member (SC_CENTRAL, S_B): " + "; ".join(
-        f"{cfg_id(c)} liquid12 {fmt(an.med('SC_CENTRAL', ex(c), seeds64, 'ch1_liquid12'))}, top-decile Rev share "
-        f"{fmt(an.med('SC_CENTRAL', ex(c), seeds64, 'ch1_topdecile_rev_share'))}, FA median {fmt(q_fa(an.vals('SC_CENTRAL', ex(c), seeds64, 'FA'), 0.5), 3)}"
-        for c in members) + ".")
-    c2p = []
-    for c in members:
-        v = ch2("SC_CENTRAL", ex(c))
-        vv = ("supported in-sim" if (not math.isnan(v[0]) and v[0] > -0.05) else
-              ("falsified in-sim" if (not math.isnan(v[0]) and v[0] <= -0.10 and not math.isnan(v[1]) and v[1] <= 1.0) else "inconclusive"))
-        c2p.append(f"{cfg_id(c)} paid-hours change {fmt(v[0])}, AE ratio {fmt(v[1])} ({v[2]} adopters) -> {vv}")
-    ch_lines.append("[CH2] Tier E RaaS-disabled twins (SC_CENTRAL, 101..116): " + "; ".join(c2p) + ".")
-    ch_lines.append("[CH3] per member: " + "; ".join(
-        f"{cfg_id(c)} vendor margin {fmt(an.med('SC_CENTRAL', ex(c), seeds64, 'ch3_vendor_margin'))}, exit share "
-        f"{np.mean([an.r('SC_CENTRAL', ex(c), s)['exit_month'] >= 0 for s in seeds64]):.3f}, median exit month "
-        f"{fmt(float(np.median([an.r('SC_CENTRAL', ex(c), s)['exit_month'] for s in seeds64 if an.r('SC_CENTRAL', ex(c), s)['exit_month'] >= 0])) if any(an.r('SC_CENTRAL', ex(c), s)['exit_month'] >= 0 for s in seeds64) else math.nan, 1)}"
-        for c in members) + f"; c_full median {np.median([an.r('SC_CENTRAL', SQ, s)['c_full'] for s in seeds64]):.1f}; the retention "
-        "falsifier needs SC_CH3_COPAY0, which is retired in iter_006: that part is not run.")
-    xF, x20 = ex(M09) if M09 in members else None, SQ
-    if xF is not None:
-        fe_c = float(np.median(an.vals("SC_CENTRAL", xF, sA, "O1") - an.vals("SC_CENTRAL", x20, sA, "O1")))
-        fe_h = float(np.median(an.vals("SC_GRAY_HIGH", xF, sA, "O1") - an.vals("SC_GRAY_HIGH", x20, sA, "O1")))
-        ch_lines.append(f"[CH4] floor pair (M09 {cfg_id(M09)}, SQ): O1 difference SC_CENTRAL {fe_c:.4f}, SC_GRAY_HIGH {fe_h:.4f} -> "
-                        f"{'supported in-sim' if abs(fe_c) >= 2.0 * abs(fe_h) else 'not supported in-sim'} (the pair also differs in tau*).")
-    a5 = {sc: (an.med(sc, SQ, sA if sc != "SC_CENTRAL" else seeds64, "acc"), an.med(sc, SQ, sA if sc != "SC_CENTRAL" else seeds64, "access"))
+    fa_x = an.vals("SC_CENTRAL", xr, s64, "FA")
+    anomalies.append(f"[CH1] x_rec: ch1_liquid12 {fmt(an.med('SC_CENTRAL', xr, s64, 'ch1_liquid12'))}, top-decile Rev share "
+                     f"{fmt(an.med('SC_CENTRAL', xr, s64, 'ch1_topdecile_rev_share'))}, lag months "
+                     f"{fmt(an.med('SC_CENTRAL', xr, s64, 'ch1_lag_months'), 1)}, FA median {fmt(float(np.median(fa_x)), 3)} "
+                     f"(fa_no_outlay share {np.mean(an.vals('SC_CENTRAL', xr, s64, 'fa_no_outlay')):.3f}).")
+    ch2c = ch2("SC_CENTRAL", xr)
+    v2 = ("supported in-sim" if (not math.isnan(ch2c[0]) and ch2c[0] > -0.05) else
+          ("falsified in-sim" if (not math.isnan(ch2c[0]) and ch2c[0] <= -0.10 and not math.isnan(ch2c[1]) and ch2c[1] <= 1.0)
+           else "inconclusive"))
+    anomalies.append(f"[CH2] x_rec vs RaaS-disabled twins (SC_CENTRAL only [D15]): paid-hours change {fmt(ch2c[0])}, AE ratio "
+                     f"{fmt(ch2c[1])} ({ch2c[2]} adopters) -> {v2}.")
+    assert to500(x_rec) in R500
+    x5 = with_tau(to500(x_rec), tau_star[R500_src[to500(x_rec)]])  # Tier D runs R500 at tau* of its first preimage [D25]
+    r3 = [an.r("SC_CH3_COPAY0", x5, s)["ch3_retention12"] for s in SEEDS_A]
+    r3m = float(np.nanmedian(r3)) if not np.all(np.isnan(r3)) else math.nan
+    exits = [s["exit_month"] >= 0 for s in cen]
+    anomalies.append(f"[CH3] SC_CH3_COPAY0 retention12 at {pid_of(x5)}: {fmt(r3m)}; x_rec vendor margin median "
+                     f"{fmt(an.med('SC_CENTRAL', xr, s64, 'ch3_vendor_margin'))}; share of seeds with c_full > 500 "
+                     f"{np.mean([an.r('SC_CENTRAL', SQ, s)['c_full'] > 500 for s in SEEDS_A]):.3f}; vendor exit share over SC_CENTRAL runs "
+                     f"{np.mean(exits):.3f}.")
+    fe_c = float(np.median(an.vals("SC_CENTRAL", xF35, SEEDS_A, "O1") - an.vals("SC_CENTRAL", xF20, SEEDS_A, "O1")))
+    fe_h = float(np.median(an.vals("SC_GRAY_HIGH", xF35, SEEDS_A, "O1") - an.vals("SC_GRAY_HIGH", xF20, SEEDS_A, "O1")))
+    anomalies.append(f"[CH4] floor effect O1(x16L F=35)-O1(x16L F=20): SC_CENTRAL {fe_c:.4f}, SC_GRAY_HIGH {fe_h:.4f} -> "
+                     f"{'supported in-sim' if abs(fe_c) >= 2.0 * abs(fe_h) else 'not supported in-sim'}; x_rec gray hour share median "
+                     f"{an.med('SC_CENTRAL', xr, s64, 'gray_hour_share'):.4f}.")
+    a5 = {sc: (an.med(sc, SQ, SEEDS_A if sc != "SC_CENTRAL" else s64, "acc"), an.med(sc, SQ, SEEDS_A if sc != "SC_CENTRAL" else s64, "access"))
           for sc in ("SC_CENTRAL", "SC_MCD_CUT", "SC_IDX_SUSPEND_CUT")}
-    ch_lines.append("[CH5] SQ agency acceptance / access: " + "; ".join(f"{k} {fmt(v[0])} / {fmt(v[1])}" for k, v in a5.items())
-                    + f" -> {'falsified in-sim' if a5['SC_CENTRAL'][0] < 0.5 else 'not falsified'} (acceptance < 0.50 falsifies).")
-    if M09 in members:
-        for sc in ("SC_CENTRAL", "SC_OUTSIDE"):
-            c8, c0 = ex(H2), ex(M09)
-            dh, dr = [], []
-            for s in sA:
-                a8, a0 = an.r(sc, c8, s), an.r(sc, c0, s)
-                dh.append(a8["formal_head_late"] / max(a0["formal_head_late"], 1e-9) - 1.0)
-                dr.append((a8["formal_wage_late"] / a8["outside_wage_late"]) / (a0["formal_wage_late"] / a0["outside_wage_late"]) - 1.0)
-            mh, mr = float(np.median(dh)), float(np.median(dr))
-            v6 = ("falsified in-sim" if (mh >= 0.05 and abs(mr) < 0.02) else
-                  ("supported in-sim" if (mh < 0.01 or (mh >= 0.05 and mr >= 0.02)) else "inconclusive"))
-            ch_lines.append(f"[CH6 {sc}] credit pair (M15 {cfg_id(H2)}, M09 {cfg_id(M09)}; also differs in sco, k and tau*) t=120..143: "
-                            f"d_head {mh:.4f}, d_ratio {mr:.4f} -> {v6}.")
-        for sc in ("SC_CENTRAL", "SC_CHURN_HIGH"):
-            rets, ents, shr, drs, gam = [], [], [], [], []
-            for s in sA:
-                aF, a20 = an.r(sc, xF, s), an.r(sc, x20, s)
-                r_ = a20["f_seps"] - aF["f_seps"]
-                e_ = aF["f_ents"] - a20["f_ents"]
-                rets.append(r_)
-                ents.append(e_)
-                if r_ + e_ > 0:
-                    shr.append(r_ / (r_ + e_))
-                    gam.append(aF["gamma_ret"])
-                drs.append((aF["formal_wage_late"] / aF["outside_wage_late"]) / (a20["formal_wage_late"] / a20["outside_wage_late"]) - 1.0)
-            msr = float(np.median(shr)) if shr else math.nan
-            sep_sq = an.med(sc, SQ, sA, "ch7_formal_sep_annual")
-            fals = (float(np.median(rets)) <= 0 and float(np.median(drs)) > 0.02) or sep_sq < 0.15
-            rho = float(spearmanr(shr, gam).correlation) if len(shr) >= 3 else math.nan
-            v7 = "falsified in-sim" if fals else ("supported in-sim" if (not math.isnan(msr) and msr >= 0.5) else "not supported in-sim")
-            ch_lines.append(f"[CH7 {sc}] floor pair (M09, SQ): median Ret {np.median(rets):.1f}, Ent {np.median(ents):.1f}, share_ret "
-                            f"{fmt(msr)}, d_ratio {np.median(drs):.4f}; SQ annual formal separation rate {fmt(sep_sq)}; "
-                            f"Spearman(share_ret, gamma_ret) {fmt(rho)} -> {v7}.")
-        r9, f9, d9 = [], [], []
-        for s in sA:
-            aF, a20 = an.r("SC_CENTRAL", xF, s), an.r("SC_CENTRAL", x20, s)
-            dp, dt_, dfi, dip = (aF["ch9_paid"] - a20["ch9_paid"], aF["ch9_total"] - a20["ch9_total"], aF["ch9_fip"] - a20["ch9_fip"],
-                                 aF["ch9_ip"] - a20["ch9_ip"])
-            d9.append((dp, dt_, dfi, dip))
-            if dp > 0:
-                r9.append(dt_ / dp)
-            if dip > 0:
-                f9.append(dfi / dip)
-        m9 = float(np.median(r9)) if r9 else math.nan
-        mf9 = float(np.median(f9)) if f9 else math.nan
-        if (not math.isnan(m9) and m9 >= 0.8) or (not math.isnan(mf9) and mf9 < 0.20):
-            v9 = "falsified in-sim"
-        elif not math.isnan(m9) and m9 <= 0.5:
-            v9 = "supported in-sim"
+    anomalies.append("[CH5] SQ agency acceptance / access: " + "; ".join(f"{k} {fmt(v[0])} / {fmt(v[1])}" for k, v in a5.items())
+                     + f" -> {'falsified in-sim' if a5['SC_CENTRAL'][0] < 0.5 else 'not falsified'} (acceptance < 0.50 falsifies).")
+    for sc in ("SC_CENTRAL", "SC_OUTSIDE"):
+        c8, c0 = ex(with_lab(x16L, cf=8.0)), ex(with_lab(x16L, cf=0.0))
+        dh, dr = [], []
+        for s in SEEDS_A:
+            a8, a0 = an.r(sc, c8, s), an.r(sc, c0, s)
+            dh.append(a8["formal_head_late"] / max(a0["formal_head_late"], 1e-9) - 1.0)
+            dr.append((a8["formal_wage_late"] / a8["outside_wage_late"]) / (a0["formal_wage_late"] / a0["outside_wage_late"]) - 1.0)
+        mh, mr = float(np.median(dh)), float(np.median(dr))
+        v6 = ("falsified in-sim" if (mh >= 0.05 and abs(mr) < 0.02) else
+              ("supported in-sim" if (mh < 0.01 or (mh >= 0.05 and mr >= 0.02)) else "inconclusive"))
+        anomalies.append(f"[CH6 {sc}] x16L c_f=8 vs 0 (sco {int(x16L[9])}) (t=120..143): d_head {mh:.4f}, d_ratio {mr:.4f} -> {v6}.")
+    for sc in ("SC_CENTRAL", "SC_CHURN_HIGH"):
+        rets, ents, shr, drs, gam = [], [], [], [], []
+        for s in SEEDS_A:
+            a35, a20 = an.r(sc, xF35, s), an.r(sc, xF20, s)
+            r_ = a20["f_seps"] - a35["f_seps"]
+            e_ = a35["f_ents"] - a20["f_ents"]
+            rets.append(r_)
+            ents.append(e_)
+            if r_ + e_ > 0:
+                shr.append(r_ / (r_ + e_))
+                gam.append(a35["gamma_ret"])
+            drs.append((a35["formal_wage_late"] / a35["outside_wage_late"]) / (a20["formal_wage_late"] / a20["outside_wage_late"]) - 1.0)
+        msr = float(np.median(shr)) if shr else math.nan
+        sep_sq = an.med(sc, SQ, SEEDS_A, "ch7_formal_sep_annual")
+        fals = (float(np.median(rets)) <= 0 and float(np.median(drs)) > 0.02) or sep_sq < 0.15
+        rho = float(spearmanr(shr, gam).correlation) if len(shr) >= 3 else math.nan
+        v7 = "falsified in-sim" if fals else ("supported in-sim" if (not math.isnan(msr) and msr >= 0.5) else "not supported in-sim")
+        anomalies.append(f"[CH7 {sc}] x16L F=35 vs F=20: median Ret {np.median(rets):.1f}, Ent {np.median(ents):.1f}, share_ret {fmt(msr)}, "
+                         f"d_ratio {np.median(drs):.4f}; SQ annual formal separation rate {fmt(sep_sq)}; Spearman(share_ret, gamma_ret) "
+                         f"{fmt(rho)} -> {v7}.")
+    zL0, zL2 = with_vs(x16V, (500.0, 0.0, 1.0, 1.0)), with_vs(x16V, (500.0, 2.0, 1.0, 1.0))  # SB = 1 arms [D13]
+    for sc in ("SC_CENTRAL",):
+        tu0, tu2 = an.med(sc, zL0, SEEDS_A, "tu12"), an.med(sc, zL2, SEEDS_A, "tu12")
+        gp0, gp2 = an.med(sc, zL0, SEEDS_A, "gpg"), an.med(sc, zL2, SEEDS_A, "gpg")
+        dtu = (tu2 / tu0 - 1.0) if (not math.isnan(tu0) and tu0 > 0) else math.nan
+        dgp = (gp2 / gp0 - 1.0) if gp0 > 0 else math.nan
+        if math.isnan(dtu):
+            v8 = "undefined (no take-up at L0)"
+        elif dtu > -0.10 and not math.isnan(dgp) and dgp <= -0.50:
+            v8 = "falsified in-sim"
+        elif dtu < -0.20:
+            v8 = "supported in-sim"
         else:
-            v9 = "inconclusive" if not math.isnan(m9) else "undefined (d_paid <= 0 in every seed)"
-        md9 = np.median(np.array(d9), axis=0)
-        ch_lines.append(f"[CH9] floor pair (M09, SQ), SC_CENTRAL 101..116: median d_paid {md9[0]:.1f}, d_total {md9[1]:.1f}, d_fip "
-                        f"{md9[2]:.1f}, d_ip {md9[3]:.1f} hours; ch9_ratio {fmt(m9)} ({len(r9)} seeds), d_fip/d_ip {fmt(mf9)} -> {v9}.")
+            v8 = "inconclusive"
+        anomalies.append(f"[CH8 lag {sc}] {pid_of(zL0)} vs {pid_of(zL2)}: TU12 {fmt(tu0)} -> {fmt(tu2)} ({fmt(dtu)}), ghost payments "
+                         f"{fmt(gp0)} -> {fmt(gp2)} USD/hh-month ({fmt(dgp)}) -> {v8}.")
+    nz = with_nocap(z_cap, 1.0)
+    to_c, to_n = an.med("SC_CENTRAL", z_cap, SEEDS_A, "to_per_unit"), an.med("SC_CENTRAL", nz, SEEDS_A, "to_per_unit")
+    ao_c = an.med("SC_CENTRAL", z_cap, SEEDS_A, "addon_share")
+    gain = float(np.median([an.r("SC_CENTRAL", z_cap, s)["addon_rev36"] - an.r("SC_CENTRAL", nz, s)["addon_rev36"] for s in SEEDS_A]))
+    cut = float(np.median([(an.r("SC_CENTRAL", nz, s)["vend_rev36"] - an.r("SC_CENTRAL", nz, s)["addon_rev36"])
+                           - (an.r("SC_CENTRAL", z_cap, s)["vend_rev36"] - an.r("SC_CENTRAL", z_cap, s)["addon_rev36"]) for s in SEEDS_A]))
+    dto = (to_c / to_n - 1.0) if (not math.isnan(to_n) and to_n > 0 and not math.isnan(to_c)) else math.nan
+    if not math.isnan(dto) and dto < 0.05 and ao_c < 0.05:
+        v8c = "falsified in-sim"
+    elif cut > 0 and gain >= 0.5 * cut:
+        v8c = "supported in-sim"
+    else:
+        v8c = "inconclusive"
+    aop = np.sum([np.array(an.r("SC_CENTRAL", ex(c), s)["ao_play"]) for c in R_Vp for s in SEEDS_A], axis=0) if R_Vp else np.zeros(3)
+    scp = np.sum([np.array(an.r("SC_CENTRAL", ex(c), s)["sc_play"]) for c in R_Vp for s in SEEDS_A], axis=0) if R_Vp else np.zeros(2)
+    anomalies.append(f"[CH8 cap] {pid_of(z_cap)} vs no-cap: TO {fmt(to_c, 2)} vs {fmt(to_n, 2)} ({fmt(dto)}), add-on revenue share "
+                     f"{fmt(ao_c)}, median add-on gain {gain:.1f} vs price-revenue cut {cut:.1f} USD -> {v8c}; add-on arm shares "
+                     f"{np.round(aop / max(aop.sum(), 1), 3).tolist()}, screening arm shares {np.round(scp / max(scp.sum(), 1), 3).tolist()} "
+                     f"(V > 0 members of R, SC_CENTRAL).")
+    if R_Vp:
+        cg = [f"{pid_of(ex(c))} J_ref {jref_med('SC_CAP_GAMING', c):.4f}, leak_net {fmt(an.med('SC_CAP_GAMING', ex(c), SEEDS_A, 'leak_net'))}"
+              for c in R_Vp[:8]]
+        anomalies.append("[CH8 SC_CAP_GAMING] " + "; ".join(cg) + ".")
+    # ---- CH9 family-IP conversion [D16]: x16L F = 35 vs F = 20, SC_CENTRAL, seeds 101..116
+    r9, f9, d9 = [], [], []
+    for s in SEEDS_A:
+        a35, a20 = an.r("SC_CENTRAL", xF35, s), an.r("SC_CENTRAL", xF20, s)
+        dp = a35["ch9_paid"] - a20["ch9_paid"]
+        dt_ = a35["ch9_total"] - a20["ch9_total"]
+        dfi = a35["ch9_fip"] - a20["ch9_fip"]
+        dip = a35["ch9_ip"] - a20["ch9_ip"]
+        d9.append((dp, dt_, dfi, dip))
+        if dp > 0:
+            r9.append(dt_ / dp)
+        if dip > 0:
+            f9.append(dfi / dip)
+    m9 = float(np.median(r9)) if r9 else math.nan
+    mf9 = float(np.median(f9)) if f9 else math.nan
+    if (not math.isnan(m9) and m9 >= 0.8) or (not math.isnan(mf9) and mf9 < 0.20):
+        v9 = "falsified in-sim"
+    elif not math.isnan(m9) and m9 <= 0.5:
+        v9 = "supported in-sim"
+    else:
+        v9 = "inconclusive" if not math.isnan(m9) else "undefined (d_paid <= 0 in every seed)"
+    md9 = np.median(np.array(d9), axis=0) if d9 else np.full(4, math.nan)
+
+    def modes9(c: Combo) -> str:
+        mm9 = np.sum([np.array(an.r("SC_CENTRAL", c, s)["ch9_modes"]) for s in s64], axis=0)
+        out = []
+        for k_, lab in ((1, "converting"), (0, "non-converting")):
+            tot = mm9[k_][2]
+            out.append(f"{lab} INF {mm9[k_][0] / tot:.3f} MCD {mm9[k_][1] / tot:.3f}" if tot > 0 else f"{lab} none")
+        return ", ".join(out)
+
+    fsq = an.med("SC_CENTRAL", SQ, s64, "fam_ip_share_sq")
+    anomalies.append(f"[CH9] {pid_of(xF35)} vs {pid_of(xF20)} (SC_CENTRAL, seeds 101..116, ever-eligible C24 households): median "
+                     f"d_paid {md9[0]:.1f}, d_total {md9[1]:.1f}, d_fip {md9[2]:.1f}, d_ip {md9[3]:.1f} hours; median ch9_ratio "
+                     f"{fmt(m9)} ({len(r9)} seeds with d_paid > 0); median d_fip/d_ip {fmt(mf9)} ({len(f9)} seeds with d_ip > 0) -> {v9}. "
+                     f"Family-IP share of IP hours SQ {fmt(an.med('SC_CENTRAL', SQ, s64, 'fip_share_ip'))}, x_rec "
+                     f"{fmt(an.med('SC_CENTRAL', xr, s64, 'fip_share_ip'))}; mode shares of family-available eligible households "
+                     f"(SC_CENTRAL, 64 seeds) SQ: {modes9(SQ)}; x_rec: {modes9(xr)}; SQ family share of active IP providers t=12..23 "
+                     f"{fmt(fsq)} vs P9 lower bound 0.5663.")
+    # ---- CH10 screening ban [D16]
+    c10t, n_ret_bad, n_exit_up, n_ret_weak = [], 0, 0, 0
+    for v1, v0 in ch10_pairs:
+        y1, y0 = with_vs(x16V, v1), with_vs(x16V, v0)
+        r1 = [an.r("SC_CENTRAL", y1, s) for s in SEEDS_A]
+        r0 = [an.r("SC_CENTRAL", y0, s) for s in SEEDS_A]
+        dsu = float(np.median([a["ch10_signup"] - b["ch10_signup"] for a, b in zip(r1, r0)]))
+        dac = [a["ch10_active_pm"] - b["ch10_active_pm"] for a, b in zip(r1, r0)]
+        dre = [a["ch10_ret12"] - b["ch10_ret12"] for a, b in zip(r1, r0)
+               if not (math.isnan(a["ch10_ret12"]) or math.isnan(b["ch10_ret12"]))]
+        mdac = float(np.nanmedian(dac)) if not np.all(np.isnan(dac)) else math.nan
+        mdre = float(np.median(dre)) if dre else math.nan
+        dex = float(np.mean([a["exit_month"] >= 0 for a in r1]) - np.mean([b["exit_month"] >= 0 for b in r0]))
+        if not math.isnan(mdre) and mdre <= -0.15:
+            n_ret_bad += 1
+        if math.isnan(mdre) or mdre > -0.05:
+            n_ret_weak += 1
+        if dex > 0:
+            n_exit_up += 1
+        c10t.append(f"{pid_of(y1)} vs SB=0: d_signup {dsu:+.1f}, d_active {fmt(mdac)} unit-months per base member, d_ret {fmt(mdre)} "
+                    f"({len(dre)} seeds defined), d_exit {dex:+.3f}")
+    if n_ret_bad >= 2 or n_exit_up >= 2:
+        v10 = "supported in-sim"
+    elif n_ret_weak == 3 and n_exit_up == 0:
+        v10 = "falsified in-sim"
+    else:
+        v10 = "inconclusive"
+    anomalies.append("[CH10] SB = 1 vs SB = 0 at labV (SC_CENTRAL, seeds 101..116; d_ret in retention-share "
+                     "units, -0.15 = 15 percentage points): " + "; ".join(c10t) + f" -> {v10} (repair-time falsifier not testable).")
+    # ---- [D20] diagnostics at x_rec and SQ (SC_CENTRAL, 64 seeds)
+    diag = []
+    for lab, c in (("x_rec", xr), ("SQ", SQ)):
+        def g(k: str, c: Combo = c) -> str:
+            return fmt(an.med("SC_CENTRAL", c, s64, k))
+
+        deb = np.array([an.r("SC_CENTRAL", c, s)["debar_month"] for s in s64])
+        diag.append(f"{lab} {pid_of(c)}: debarment rate {np.mean(deb >= 0):.3f} (months {sorted(int(x) for x in deb[deb >= 0])[:10]}); "
+                    f"CB/CBc/CBu {g('cb_phm')}/{g('cbc_phm')}/{g('cbu_phm')} USD/hh-month; mean fr {g('fr_mean')}, share of "
+                    f"quarters with fr > 0 {g('fr_pos_share')}; family-IP hours {g('fip_phm')} per hh-month, share of IP {g('fip_share_ip')}, "
+                    f"of Medicaid {g('fip_share_mcd')}, FamPay {g('fampay_phm')}; access_sd0 {g('access_sd0')}, access_sd1 "
+                    f"{g('access_sd1')}, access_ex_fip {g('access_ex_fip')}; M_sp max {g('msp_max')}, ext {g('ext_phm')}; relE mean "
+                    f"{g('relE_mean')}, uf mean {g('uf_mean')}, entrants per month {g('ents_per_month')}; TU12 {g('tu12')} (K7 "
+                    f"{'n/a' if c[0] == 0 else ('ok' if K7[with_tau(c, 0.0)][0] else 'FAIL')}); CH10 signup {g('ch10_signup')}, active "
+                    f"{g('ch10_active_pm')}, ret12 {g('ch10_ret12')}; a_h min/median/max {g('a_min')}/{g('a_med')}/{g('a_max')}, chat "
+                    f"{g('chat_min')}/{g('chat_med')}/{g('chat_max')}")
+    rx = an.r("SC_CENTRAL", xr, s64[0])
+    diag.append(f"x_rec seed {s64[0]} D03 decisions (t, EV by arm, fr arm, rebate arm): "
+                + "; ".join(f"t{e['t']} EV {[round(v, 1) for v in e['ev']]} fr{e['fr']} rb{e['rb']}" for e in rx["ev_log"][:12])
+                + f"; fr path {rx['fr_path'][:12]}; rebate path {rx['rb_path'][:12]}")
+    anomalies.append("[D20 DIAGNOSTICS] " + " | ".join(diag) + ".")
+    nb_txt = []
+    for sc in TIER_C_RP:
+        for c in R_p:
+            rr_ = [an.r(sc, ex(c), s) for s in calsc[sc]]
+            if not rr_:
+                continue
+            nb_txt.append(f"{sc} {pid_of(ex(c))}: median min pr_t {float(np.median([x['pr_min'] for x in rr_])):.4f}, months with pr < 1 "
+                          f"{float(np.median([x['pr_lt1_months'] for x in rr_])):.1f}, rationed IP hours {float(np.median([x['rationed_phm'] for x in rr_])):.3f} "
+                          f"per hh-month (share {float(np.median([x['rationed_ip_share'] for x in rr_])):.4f}), unpaid Sup/Credit/V "
+                          f"{float(np.median([x['unpaid_sup_phm'] for x in rr_])):.3f}/{float(np.median([x['unpaid_credit_phm'] for x in rr_])):.3f}/"
+                          f"{float(np.median([x['unpaid_v_phm'] for x in rr_])):.3f}")
+    anomalies.append("[D20 NO-BACKSTOP AND REPEAL] " + ("; ".join(nb_txt) if nb_txt else "R+ is empty (no member of R has tau* > 0); "
+                                                         "SC_NO_BACKSTOP and SC_REPEAL not run") + ".")
+    # vendor-survival-conditional J
+    for lab, c in (("x_rec", xr), ("SQ", SQ)):
+        js = an.Js("SC_CENTRAL", c, s64)
+        ex_m = np.array([an.r("SC_CENTRAL", c, s)["exit_month"] >= 0 for s in s64])
+        anomalies.append(f"[VENDOR SURVIVAL {lab}] median J with vendor surviving to t=143 {fmt(float(np.median(js[~ex_m])) if (~ex_m).any() else math.nan)} "
+                         f"({int((~ex_m).sum())} seeds), with exit {fmt(float(np.median(js[ex_m])) if ex_m.any() else math.nan)} "
+                         f"({int(ex_m.sum())} seeds).")
+    # =================================================================== iter_005 [D22-D42]
+    # ---- (8) launch reserve and CH12 [D23, D38]
+    def rs_var(rm: float) -> Combo:
+        return ex(z_rs) if rm == 0.0 else with_rm(ex(z_rs), rm)  # type: ignore[arg-type]
+
+    R_rec = 0.0
+    rs_lines: list[str] = []
+    ch12_txt = "Tier RS empty (R+ is empty): not exercised"
+    claim44: tuple[bool | None, str] = (None, "R+ is empty: the reserve step (8) is not exercised")
+    if z_rs is not None:
+        sA_nb = an.calibrated("SC_NO_BACKSTOP", SEEDS_A)[0]
+        adm: list[float] = []
+        J0 = J64[z_rs]
+        for rm in (3.0, 6.0, 12.0):
+            v = rs_var(rm)
+            d_, lo_, hi_ = bootstrap_ci(an.Js("SC_CENTRAL", v, seeds64) - J0)
+            cc = cons(z_rs, v, seeds64, False)
+            cc["K1s"], cc["K1s_access"] = k1s_of(z_rs, v, stress_sc)
+            need = [k for k in ret64 if cons64[z_rs][k]]
+            ok_c = all(cc[k] for k in need)
+            if not lo_ > 0.0 and ok_c:
+                adm.append(rm)
+            rr_c = [an.r("SC_CENTRAL", v, s) for s in seeds64]
+            rr_nb = [an.r("SC_NO_BACKSTOP", v, s) for s in sA_nb]
+            rs_lines.append(f"Rm {rm:g}: J - J(z_0) {fmt(d_)} CI [{fmt(lo_)}, {fmt(hi_)}]; constraints z meets {need} -> "
+                            f"{'all met' if ok_c else 'NOT all met ' + str([k for k in need if not cc[k]])}; "
+                            f"{'admissible' if rm in adm else 'not admissible'}; SC_CENTRAL T_launch median "
+                            f"{np.median([x['t_launch'] for x in rr_c]):.0f}, share at cap {np.mean([x['t_launch'] == 60 for x in rr_c]):.3f}; "
+                            f"K1 {fmt(cc['K1_access'], 3)}; SC_NO_BACKSTOP min pr_t after launch median "
+                            f"{fmt(float(np.median([x['pr_min_launch'] for x in rr_nb])) if rr_nb else math.nan)}, rationed IP share "
+                            f"{fmt(float(np.median([x['rationed_ip_share'] for x in rr_nb])) if rr_nb else math.nan)}, G_t "
+                            f"{fmt(float(np.median([x['g_backstop_phm'] for x in rr_c])), 3)} USD/hh-month")
+        jnb = {rm: float(np.median(an.Js("SC_NO_BACKSTOP", rs_var(rm), sA_nb, ref_sc="SC_CENTRAL"))) for rm in [0.0] + adm}
+        R_rec = min(jnb, key=lambda rm: (jnb[rm], rm))
+        verdict_rs = ""
+        if z_rs == x_rec and R_rec > 0.0:
+            _, lo_r, hi_r = bootstrap_ci(an.Js("SC_CENTRAL", rs_var(R_rec), seeds64) - J64[SQ])
+            verdict_rs = verdict_of(lo_r, hi_r)
+            decision = rs_var(R_rec) if verdict_rs == "IMPROVEMENT" else SQ
+            improvement = verdict_rs == "IMPROVEMENT"
+        # CH12 (SC_NO_BACKSTOP, seeds 101..116 calibrated from SC_CENTRAL)
+        fa_z = {s: (shrev(an.r("SC_CENTRAL", z_rs, s), tau_star[z_rs]) / an.r("SC_CENTRAL", z_rs, s)["fund_out"]
+                    if an.r("SC_CENTRAL", z_rs, s)["fund_out"] > 1e-9 else math.inf) for s in sA_nb}
+        half = len(sA_nb) // 2
+        by_fa = sorted(sA_nb, key=lambda s: (fa_z[s], s))
+        low_h, high_h = by_fa[:half], by_fa[len(by_fa) - half:]
+        acc0 = {s: an.r("SC_NO_BACKSTOP", rs_var(0.0), s)["acc36"] for s in sA_nb}
+        fals = []
+        per_rm = []
+        for rm in (3.0, 6.0, 12.0):
+            rr = {s: an.r("SC_NO_BACKSTOP", rs_var(rm), s) for s in sA_nb}
+            ge = sum(1 for s in sA_nb if rr[s]["acc36"] >= acc0[s])
+            if sA_nb and ge >= 0.5 * len(sA_nb):
+                fals.append(f"Rm {rm:g}: acc36 >= z_0's in {ge}/{len(sA_nb)} seeds")
+            per_rm.append(f"Rm {rm:g}: FT by seed {[rr[s]['FT'] for s in sA_nb]}, share at cap "
+                          f"{np.mean([rr[s]['t_launch'] == 60 for s in sA_nb]):.3f}, acc36 median {fmt(float(np.nanmedian([rr[s]['acc36'] for s in sA_nb])))}"
+                          f" (z_0 {fmt(float(np.nanmedian(list(acc0.values()))))}), min pr_t after launch median "
+                          f"{fmt(float(np.median([rr[s]['pr_min_launch'] for s in sA_nb])))}, rationed IP share "
+                          f"{fmt(float(np.median([rr[s]['rationed_ip_share'] for s in sA_nb])))}, median J_ref - J_ref(z_0) "
+                          f"{fmt(float(np.median(an.Js('SC_NO_BACKSTOP', rs_var(rm), sA_nb, ref_sc='SC_CENTRAL') - an.Js('SC_NO_BACKSTOP', rs_var(0.0), sA_nb, ref_sc='SC_CENTRAL'))))}")
+        ft6 = {s: an.r("SC_NO_BACKSTOP", rs_var(6.0), s)["FT"] for s in sA_nb}
+        ft_lo = float(np.median([ft6[s] for s in low_h])) if low_h else math.nan
+        ft_hi = float(np.median([ft6[s] for s in high_h])) if high_h else math.nan
+        if low_h and ft_lo <= ft_hi:
+            fals.append(f"median FT (Rm 6) of the low-FA half {ft_lo:.1f} <= high-FA half {ft_hi:.1f}")
+        ch12_txt = (f"z = {pid_of(ex(z_rs))} ({'x_rec' if z_rs == x_rec else 'first R+ member of the final ranking'}); Ohat "
+                    f"{ohat_z:.1f} USD/month{' (UNTRUSTED: all 16 seeds)' if ohat_untrusted else ''}; FA of z per seed "
+                    f"{[round(fa_z[s], 3) for s in sA_nb]}; low-FA half {low_h}, high-FA half {high_h}; " + "; ".join(per_rm)
+                    + f" -> {'falsified in-sim (' + '; '.join(fals) + ')' if fals else 'supported in-sim'}")
+        pr0 = float(np.median([an.r("SC_NO_BACKSTOP", rs_var(0.0), s)["pr_min_launch"] for s in sA_nb])) if sA_nb else math.nan
+        prr = float(np.median([an.r("SC_NO_BACKSTOP", rs_var(R_rec), s)["pr_min_launch"] for s in sA_nb])) if sA_nb else math.nan
+        _, lo_rr, _ = bootstrap_ci(an.Js("SC_CENTRAL", rs_var(R_rec), seeds64) - J0)
+        claim44 = (not fals and not lo_rr > 0.0 and prr >= pr0,
+                   (f"CH12 {'not falsified' if not fals else 'falsified'}; R_rec = {R_rec:g}; CI lower bound of J(z_R_rec) - J(z_0) "
+                    f"{fmt(lo_rr)}; SC_NO_BACKSTOP median min pr_t after launch {fmt(prr)} vs z_0 {fmt(pr0)}"))
+        anomalies.append(inv + f"[LEADER reserve step (8)] z = {pid_of(ex(z_rs))}; access-stress scenario {stress_sc}; "
+                         + "; ".join(rs_lines) + f"; admissible {adm or 'none'}; median J_ref in SC_NO_BACKSTOP {jnb}; R_rec = {R_rec:g}"
+                         + (f"; recomputed verdict for (x_rec, Rm = {R_rec:g}) against SQ: {verdict_rs} (Rm = 0 verdict {verdict}); "
+                            f"decision {pid_of(decision)}" if verdict_rs else
+                            ("; z != x_rec: evidence for CH12 only, decision unchanged" if z_rs != x_rec else "; R_rec = 0: decision unchanged"))
+                         + ".")
+    else:
+        anomalies.append(inv + "[LEADER reserve step (8)] NOT EXERCISED: R+ is empty (n_RS = 0).")
+    anomalies.append(f"[CH12] {ch12_txt}.")
+    claim("CLAIM-44 launch reserve", claim44[0], claim44[1] + ".")
+
+    # ---- (9) constraint shadow costs [D38]
+    def shadow_costs(cands: list[Combo], cc_: dict[Combo, dict[str, Any]], ret_: list[str], mJ: dict[Combo, float],
+                     Jv: dict[Combo, np.ndarray]) -> list[str]:
+        out_: list[str] = []
+        feas_ = [c for c in cands if feasible(cc_[c], ret_)]
+        if not feas_:
+            return ["no feasible member: shadow costs undefined"]
+        xs_ = min(feas_, key=lambda c: (mJ[c], lexkey(c)))
+        for k in ret_:
+            r2 = [r for r in ret_ if r != k]
+            f2 = [c for c in cands if feasible(cc_[c], r2)]
+            xm = min(f2, key=lambda c: (mJ[c], lexkey(c)))
+            _, lo_, hi_ = bootstrap_ci(Jv[xm] - Jv[xs_])
+            out_.append(f"{k}: x*_-c {pid_of(xm)}, cost {mJ[xs_] - mJ[xm]:.4f}, CI of J(x*_-c) - J(x*) [{fmt(lo_)}, {fmt(hi_)}], "
+                        f"{'BINDING' if xm != xs_ else 'not binding'}")
+        return out_
+
+    JA = {c: an.Js("SC_CENTRAL", c, seedsA) for c in G_COMBOS}
+    anomalies.append(inv + "[LEADER step (9) shadow costs] final (R, 64 seeds): "
+                     + "; ".join(shadow_costs(R, cons64, ret64, medJ64, J64)) + " | Tier A (G, 16 seeds): "
+                     + "; ".join(shadow_costs(G_COMBOS, consA, retA, medJA, JA)) + ".")
+
+    # ---- CLAIM-37 base-rate cut access curve [D26]
+    cut_sc = ("SC_CENTRAL", "SC_MCD_CUT", "SC_MCD_CUT20")
+    cal_cut = {sc: (an.calibrated("SC_CENTRAL", SEEDS_A)[0] if sc == "SC_CENTRAL" else calsc[sc]) for sc in cut_sc}
+    curve = {lab: [an.med(sc, c, cal_cut[sc], "access") for sc in cut_sc] for lab, c in (("x_rec", xr), ("SQ", SQ))}
+    auth_curve = {lab: [an.med(sc, c, cal_cut[sc], "access_auth") for sc in cut_sc] for lab, c in (("x_rec", xr), ("SQ", SQ))}
+    mono = all(curve[k][i + 1] <= curve[k][i] for k in curve for i in range(2))
+    zr = np.sum([an.r("SC_MCD_CUT20", xr, s)["acc_z_req"] for s in cal_cut["SC_MCD_CUT20"]], axis=0)
+    za = np.sum([an.r("SC_MCD_CUT20", xr, s)["acc_z_acc"] for s in cal_cut["SC_MCD_CUT20"]], axis=0)
+    zsh = [round(float(a_ / r_), 3) if r_ > 0 else None for a_, r_ in zip(za, zr)]
+    low80 = [an.r("SC_MCD_CUT20", xr, s)["sig_acc"] for s in cal_cut["SC_MCD_CUT20"] if an.r("SC_MCD_CUT20", xr, s)["access"] < 0.80]
+    claim("CLAIM-37 base-rate cut access curve", mono and curve["x_rec"][2] >= 0.80,
+          f"median K1 metric at M_rcut 1 / 0.9 / 0.8: x_rec {[fmt(v) for v in curve['x_rec']]}, SQ {[fmt(v) for v in curve['SQ']]} "
+          f"({'non-increasing' if mono else 'RISES with the cut'}); access_auth x_rec {[fmt(v) for v in auth_curve['x_rec']]}, SQ "
+          f"{[fmt(v) for v in auth_curve['SQ']]}; x_rec agency acceptance share by z_h decile (SC_MCD_CUT20) {zsh}; median sig_acc of "
+          f"seeds below 0.80 {fmt(float(np.median(low80))) if low80 else 'n/a (none)'}.")
+    # ---- CLAIM-38 and CH11 [D27, D28]
+    cal_both = [s for s in an.calibrated("SC_CENTRAL", SEEDS_A)[0] if s in calsc["SC_AUTH_CUT"]] or list(SEEDS_A)
+    c38, bad38, jr_share = [], [], []
+    for c in R:
+        a_au, a_ce = an.med("SC_AUTH_CUT", ex(c), cal_both, "access"), an.med("SC_CENTRAL", ex(c), cal_both, "access")
+        jau = an.Js("SC_AUTH_CUT", ex(c), cal_both, ref_sc="SC_CENTRAL")
+        jce = an.Js("SC_CENTRAL", ex(c), cal_both)
+        okj, kj, nj = most(list(jau >= jce))
+        jr_share.append(okj)
+        if a_au > a_ce + 0.005:
+            bad38.append(pid_of(ex(c)))
+        c38.append(f"{pid_of(ex(c))}: K1 {fmt(a_ce, 3)} -> {fmt(a_au, 3)}, access_auth {fmt(an.med('SC_CENTRAL', ex(c), cal_both, 'access_auth'), 3)}"
+                   f" -> {fmt(an.med('SC_AUTH_CUT', ex(c), cal_both, 'access_auth'), 3)}, drift {fmt(an.med('SC_AUTH_CUT', ex(c), cal_both, 'auth_drift'), 3)}, "
+                   f"J_ref >= J in {kj}/{nj}")
     ch11 = []
-    for lab, c in (("H1", ex(H1)), ("H2", ex(H2)), ("SQ", SQ)):
-        dd_: dict[str, list[float]] = {"s59_auth": [], "s59_tot": [], "s59_ae": []}
-        for s in sA:
+    for lab, c in (("x_rec", xr), ("SQ", SQ)):
+        dd: dict[str, list[float]] = {"s59_auth": [], "s59_tot": [], "s59_ae": []}
+        for s in SEEDS_A:
             a_, b_ = an.r("SC_AUTH_CUT", c, s), an.r("SC_CENTRAL", c, s)
             if b_["s59_mm"] == 0:
                 continue
-            for k_ in dd_:
-                if b_[k_] and not math.isnan(b_[k_]) and b_[k_] != 0.0:
-                    dd_[k_].append((a_[k_] - b_[k_]) / b_[k_])
-        md = {k_: (float(np.median(v)) if v else math.nan) for k_, v in dd_.items()}
+            for k in dd:
+                if b_[k] and not math.isnan(b_[k]) and b_[k] != 0.0:
+                    dd[k].append((a_[k] - b_[k]) / b_[k])
+        md = {k: (float(np.median(v)) if v else math.nan) for k, v in dd.items()}
         ver = ("falsified in-sim" if (md["s59_tot"] > -0.05 or md["s59_ae"] <= 0.0) else "supported in-sim") \
             if not (math.isnan(md["s59_tot"]) or math.isnan(md["s59_ae"])) else "not testable (empty S59)"
-        ch11.append(f"{lab} {cfg_id(c)}: median d_auth {fmt(md['s59_auth'])}, d_tot {fmt(md['s59_tot'])}, d_ae {fmt(md['s59_ae'])} -> {ver}; "
-                    f"change in access_auth {fmt(an.med('SC_AUTH_CUT', c, sA, 'access_auth') - an.med('SC_CENTRAL', c, sA, 'access_auth'))}")
-    ch_lines.append("[CH11] paired SC_AUTH_CUT vs SC_CENTRAL, seeds 101..116, fixed set S59: " + "; ".join(ch11) + ".")
-    ch_lines.append(ch13_txt)
-    d20 = []
-    for lab, c in (("H1", ex(H1)), ("H2", ex(H2)), ("SQ", SQ)):
-        def g_(k_: str, c: Combo = c) -> str:
-            return fmt(an.med("SC_CENTRAL", c, seeds64, k_))
-        d20.append(f"{lab} {cfg_id(c)}: family-IP hours {g_('fip_phm')} per hh-month (share of IP {g_('fip_share_ip')}, of Medicaid "
-                   f"{g_('fip_share_mcd')}), FamPay {g_('fampay_phm')}; access_sd0 {g_('access_sd0')}, access_sd1 {g_('access_sd1')}, "
-                   f"access_ex_fip {g_('access_ex_fip')}; M_sp max {g_('msp_max')}, ext {g_('ext_phm')}; relE {g_('relE_mean')}, uf "
-                   f"{g_('uf_mean')}, entrants/month {g_('ents_per_month')}; Credit {g_('credit_phm')} USD/hh-month, mean (1 + k z_h) "
-                   f"{g_('cr_mean_1kz')}, share paid above 8 {g_('cr_gt8_share')}; O2 {g_('O2')}, O2_chat {g_('O2_chat')}, O2_noext "
-                   f"{g_('O2_noext')}, O4 {g_('O4')}, O4_unw {g_('O4_unw')}, ExtPub {g_('extpub_phm')}; conversion share t=24/143 "
-                   f"{g_('conv_share_24')}/{g_('conv_share_143')}; authorization drift {g_('auth_drift')}, access_auth {g_('access_auth')}")
-    diag.append("[D20/D41 DIAGNOSTICS] (SC_CENTRAL, S_B; voucher, b_up and reserve items retired) " + " | ".join(d20) + ".")
-    nb_txt = []
-    for sc in TIER_C_RP:
-        for c in Rp7:
-            cs_ = jref_seeds(sc)
-            rr_ = [an.r(sc, ex(c), s) for s in cs_]
-            pp = np.median(np.array([x["pr_path"] for x in rr_]), axis=0)
-            nb_txt.append(f"{sc} {cfg_id(c)}: median min pr_t {float(np.median([x['pr_min'] for x in rr_])):.4f}, months with pr < 1 "
-                          f"{float(np.median([x['pr_lt1_months'] for x in rr_])):.1f}, median pr_t path at t=24,36,...,132 "
-                          f"{[round(float(v), 3) for v in pp[::12]]}, rationed IP hours {float(np.median([x['rationed_phm'] for x in rr_])):.3f} "
-                          f"per hh-month (share {float(np.median([x['rationed_ip_share'] for x in rr_])):.4f})")
-    diag.append("[D20 NO-BACKSTOP AND REPEAL] " + ("; ".join(nb_txt) if nb_txt else "R6+ is empty: not run") + ".")
-    cfl = [s["cf_min"] for s in all_runs if not math.isnan(s["cf_min"])]
-    diag.append(f"[D41 a_h, chat_h, cf_h] over all stored runs: a_h,t min {a_lo:.6g}, median of run medians "
-                f"{float(np.nanmedian([s['a_med'] for s in all_runs])):.4f}, max {a_hi:.4f}; chat_h min "
-                f"{fmt(float(np.nanmin([s['chat_min'] for s in all_runs])), 6)}, median {fmt(float(np.nanmedian([s['chat_med'] for s in all_runs])))}, "
-                f"max {fmt(float(np.nanmax([s['chat_max'] for s in all_runs])))}; cf_h,t min {fmt(min(cfl)) if cfl else 'n/a'}, median of run "
-                f"medians {fmt(float(np.nanmedian([s['cf_med'] for s in all_runs])), 3)}, max "
-                f"{fmt(max(s['cf_max'] for s in all_runs if not math.isnan(s['cf_max'])), 3) if cfl else 'n/a'}.")
-    diag.append("[K1 METRIC AT M_rcut 1/0.9/0.8] median access per member (calibrated seeds of 101..116): " + "; ".join(
-        f"{cfg_id(c)} " + "/".join(fmt(an.med(sc, ex(c), cal_cut[sc], 'access')) for sc in ("SC_CENTRAL", "SC_MCD_CUT", "SC_MCD_CUT20"))
-        for c in members) + ".")
-    diag.append("[AUTHORIZATION DRIFT] median auth_drift SC_CENTRAL / SC_AUTH_CUT per member: " + "; ".join(
-        f"{cfg_id(c)} {fmt(an.med('SC_CENTRAL', ex(c), calA, 'auth_drift'), 3)}/{fmt(an.med('SC_AUTH_CUT', ex(c), cal['SC_AUTH_CUT'], 'auth_drift'), 3)}"
-        for c in members) + "; CH11 on the [CH11] line.")
-    diag.append("[TIER V] " + "; ".join(reuse_txt) + ".")
-    diag.append("no constraint dropped: iter_007 has no relaxation step (B.5, E06); every gate is enforced at every theta.")
-
-    # =================================================================== Pareto frontier entries [E13]
-    obj_names = [o["name"] for o in _SPEC["planner_objectives"]]
-    objs = ["O1", "O2", "O3", "O4"]
-    if PF[0.90]:
-        front = list(PF[0.90])
-        front.sort(key=lambda c: (c != L[0.90]["x_rec"], mJ[c], lexkey(ex(c))))
+        dacc = an.med("SC_AUTH_CUT", c, SEEDS_A, "access_auth") - an.med("SC_CENTRAL", c, SEEDS_A, "access_auth")
+        dk1 = an.med("SC_AUTH_CUT", c, SEEDS_A, "access") - an.med("SC_CENTRAL", c, SEEDS_A, "access")
+        djr = float(np.median(an.Js("SC_AUTH_CUT", c, SEEDS_A, ref_sc="SC_CENTRAL") - an.Js("SC_CENTRAL", c, SEEDS_A)))
+        ch11.append(f"{lab} {pid_of(c)}: median d_auth {fmt(md['s59_auth'])}, d_tot {fmt(md['s59_tot'])}, d_ae {fmt(md['s59_ae'])} -> {ver}; "
+                    f"change in access_auth {fmt(dacc)}, in the K1 metric {fmt(dk1)}, in J_ref {fmt(djr)}")
+    anomalies.append("[CH11] paired SC_AUTH_CUT vs SC_CENTRAL, seeds 101..116, fixed set S59: " + "; ".join(ch11) + ".")
+    claim("CLAIM-38 no Goodhart on authorization", not bad38,
+          f"members whose K1 metric rises by more than 0.005 under SC_AUTH_CUT: {bad38 or 'none'}; J_ref(AUTH_CUT) >= J(CENTRAL) in most "
+          f"seeds for {sum(jr_share)}/{len(R)} members; per member: " + "; ".join(c38) + ".")
+    # ---- CLAIM-39 vendor debarment by b_up tercile [D22, D41]
+    v_pos = [c for c in G_COMBOS if c[0] > 0.0]
+    terc = [(0.02, 0.08), (0.08, 0.14), (0.14, 0.2000001)]
+    trows, dr_t = [], []
+    for lo_b, hi_b in terc:
+        rr = [an.r("SC_CENTRAL", c, s) for c in v_pos for s in SEEDS_A if lo_b <= an.r("SC_CENTRAL", c, s)["b_up"] < hi_b]
+        dr = float(np.mean([x["debar_month"] >= 0 for x in rr])) if rr else math.nan
+        dr_t.append(dr)
+        firsts = [x["d22_first"] for x in rr if x["d22_first"] is not None]
+        fsh = (np.bincount([f["fr"] for f in firsts], minlength=4) / len(firsts)).round(3).tolist() if firsts else []
+        logs = [e for x in rr for e in x["d22_log"]]
+        gm = [float(np.median([e[k][a] for e in logs])) for k in ("gain", "pdet", "claw") for a in range(4)] if logs else []
+        trows.append(f"b_up [{lo_b}, {min(hi_b, 0.2):g}): {len(rr)} runs, debarment rate {fmt(dr, 3)}, fr shares at first post-launch "
+                     f"decision {fsh}, median Gain/Pdet/Claw by arm {[round(v, 3) for v in gm]}, median Dloss "
+                     f"{fmt(float(np.median([e['dloss'] for e in logs])) if logs else math.nan, 1)}")
+    thr = [an.r("SC_CENTRAL", c, s)["b_up"] for c in v_pos for s in SEEDS_A
+           if (an.r("SC_CENTRAL", c, s)["d22_first"] or {}).get("fr", -1) == 0]
+    l0, l1 = [], []
+    for c in v_pos:
+        if c[5] >= 1.0:
+            c0 = with_vs(c, (c[0], 0.0, c[6], c[7]))
+            if c0 in G_COMBOS:
+                l1.append(float(np.mean([an.r("SC_CENTRAL", c, s)["debar_month"] >= 0 for s in SEEDS_A])))
+                l0.append(float(np.mean([an.r("SC_CENTRAL", c0, s)["debar_month"] >= 0 for s in SEEDS_A])))
+    ok_l = (float(np.median(l1)) <= float(np.median(l0))) if l1 else True
+    ok_b = (not any(math.isnan(x) for x in (dr_t[0], dr_t[2]))) and dr_t[0] >= dr_t[2]
+    claim("CLAIM-39 vendor debarment is belief-driven, not an artefact", (ok_b and ok_l) if v_pos else None,
+          f"{len(v_pos)} V > 0 combos of G x 16 Tier A seeds: " + "; ".join(trows) + f"; realized b_up threshold (lowest b_up with fr = 0 "
+          f"at the first post-launch decision) {fmt(min(thr)) if thr else 'n/a'}; median debarment rate L >= 1 "
+          f"{fmt(float(np.median(l1)) if l1 else math.nan, 3)} vs L = 0 {fmt(float(np.median(l0)) if l0 else math.nan, 3)} "
+          f"({len(l1)} matched combos); |R_V+| = {len(R_Vp)}. V > 0 viability is conditional on the unanchored belief b_up (A107).")
+    # ---- CLAIM-40 credit scope [D24]
+    pairs40 = [(c, with_lab(c, sco=1.0)) for c in A1_COMBOS if c[4] > 0.0 and c[9] == 0.0 and with_lab(c, sco=1.0) in A1_COMBOS]
+    o2ok, accok, dd40 = [], [], []
+    for c0, c1 in pairs40:
+        m0, m1 = (lambda k, c_=c0: an.med("SC_CENTRAL", c_, seedsA, k)), (lambda k, c_=c1: an.med("SC_CENTRAL", c_, seedsA, k))
+        o2ok.append(m1("O2") <= m0("O2"))
+        accok.append(m1("access") >= m0("access") - 0.01)
+        dd40.append((m1("O1") - m0("O1"), m1("O2") - m0("O2"), medJA[c1] - medJA[c0], m1("fip_phm") - m0("fip_phm")))
+    sh_o2 = float(np.mean(o2ok)) if o2ok else math.nan
+    sh_acc = float(np.mean(accok)) if accok else math.nan
+    md40 = np.median(np.array(dd40), axis=0).round(4).tolist() if dd40 else []
+    claim("CLAIM-40 credit scope", bool(pairs40) and sh_o2 >= 0.75 and sh_acc >= 0.75,
+          f"{len(pairs40)} (sco 0, sco 1) pairs in A1 with c_f > 0: sco = 1 has median O2 <= sco = 0 in {fmt(sh_o2, 3)} of pairs and "
+          f"median K1 metric >= sco 0 - 0.01 in {fmt(sh_acc, 3)}; median per-pair difference (sco1 - sco0) of O1, O2, J, family-IP hours "
+          f"per hh-month: {md40}.")
+    # ---- CLAIM-41 billing inflation [D32]
+    if R_cfP:
+        c41, ok41 = [], True
+        for c in R_cfP:
+            net = an.med("SC_BILL_INFLATE", ex(c), calsc["SC_BILL_INFLATE"], "ic_net_phm")
+            dj = jref_med("SC_BILL_INFLATE", c) - jref_med("SC_CENTRAL", c)
+            ok41 = ok41 and net <= 0.5 and dj <= 0.01
+            c41.append(f"{pid_of(ex(c))}: net inflated credit {fmt(net)} USD/hh-month, J_ref change {fmt(dj)}, detections "
+                       f"{an.med('SC_BILL_INFLATE', ex(c), calsc['SC_BILL_INFLATE'], 'infl_det'):.1f}")
+        cen41 = [f"{pid_of(ex(c))}: bi shares {np.round(np.median([an.r('SC_CENTRAL', ex(c), s)['bi_share'] for s in s64], axis=0), 3).tolist()}, "
+                 f"phantom hours {fmt(an.med('SC_CENTRAL', ex(c), s64, 'ph_phm'))}/hh-month, IC {fmt(an.med('SC_CENTRAL', ex(c), s64, 'ic_phm'))}, "
+                 f"InflCB {fmt(an.med('SC_CENTRAL', ex(c), s64, 'inflcb_phm'))}, detections {an.med('SC_CENTRAL', ex(c), s64, 'infl_det'):.1f}"
+                 for c in R_cfP]
+        claim("CLAIM-41 billing inflation contained", ok41, "SC_BILL_INFLATE: " + "; ".join(c41) + " | SC_CENTRAL: " + "; ".join(cen41) + ".")
     else:
-        front = list(PF_all)
-        for h in (H1, H2):
-            if h not in front:
-                front.append(h)
+        claim("CLAIM-41 billing inflation contained", None, "R_cfP is empty: not exercised.")
+    # ---- CLAIM-42 collusion [D31]
+    if R_cfp:
+        y42 = x_rec if x_rec[4] > 0.0 else next(c for c in fs64["order"] if c[4] > 0.0)
+        rk42, n42, _ = scen_rank("SC_COLLUSION", y42)
+        dj42 = jref_med("SC_COLLUSION", y42) - jref_med("SC_CENTRAL", y42)
+        cs_ = calsc["SC_COLLUSION"]
+        claim("CLAIM-42 collusion robustness", 0 < rk42 <= math.ceil(0.25 * n42) and dj42 <= 0.02,
+              f"{'x_rec' if y42 == x_rec else 'best R_cf+ member'} {pid_of(ex(y42))}: rank {rk42}/{n42} by median J_ref, J_ref change "
+              f"{fmt(dj42)}; zone-joint pad/wh/bi shares {np.round(np.median([an.r('SC_COLLUSION', ex(y42), s)['pad_share'] for s in cs_], axis=0), 3).tolist()}/"
+              f"{np.round(np.median([an.r('SC_COLLUSION', ex(y42), s)['wh_share'] for s in cs_], axis=0), 3).tolist()}/"
+              f"{np.round(np.median([an.r('SC_COLLUSION', ex(y42), s)['bi_share'] for s in cs_], axis=0), 3).tolist()}; agency price median "
+              f"{fmt(an.med('SC_COLLUSION', ex(y42), cs_, 'price_med'), 2)} vs SC_CENTRAL {fmt(an.med('SC_CENTRAL', ex(y42), SEEDS_A, 'price_med'), 2)}.")
+    else:
+        claim("CLAIM-42 collusion robustness", None, "R_cf+ is empty: not exercised.")
+    # ---- CLAIM-43 strategic planning [D34]
+    cp = calsc["SC_PLANNING"]
+    a43 = an.med("SC_PLANNING", xr, cp, "access")
+    d43 = an.med("SC_PLANNING", xr, cp, "O2") - an.med("SC_CENTRAL", xr, cp, "O2")
+    claim("CLAIM-43 strategic planning", a43 >= 0.90 and d43 <= 10.0 and robust("SC_PLANNING"),
+          f"x_rec median K1 metric {fmt(a43)}, O2 change {fmt(d43, 2)} USD/hh-month, rank {ranks['SC_PLANNING'][0]}/{ranks['SC_PLANNING'][1]}; "
+          + "; ".join(f"{lab}: extra gifts (g2 / widened band) {an.med('SC_PLANNING', c, cp, 'planning_g2'):.0f} / "
+                      f"{an.med('SC_PLANNING', c, cp, 'planning_band'):.0f}, gifts {an.med('SC_PLANNING', c, cp, 'gifts'):.0f} vs "
+                      f"{an.med('SC_CENTRAL', c, cp, 'gifts'):.0f}, look-back months {fmt(an.med('SC_PLANNING', c, cp, 'pen_months_mean'), 2)}, "
+                      f"MedRec {fmt(an.med('SC_PLANNING', c, cp, 'medrec_phm'), 3)}" for lab, c in (("x_rec", xr), ("SQ", SQ)))
+          + f"; SQ SC_PLANNING runs bitwise equal to SC_CENTRAL in {plan_same}/16 seeds.")
+    # ---- D41 diagnostics
+    d41 = []
+    for lab, c in (("x_rec", xr), ("SQ", SQ)):
+        d41.append(f"{lab}: O2 {fmt(an.med('SC_CENTRAL', c, s64, 'O2'), 2)}, O2_chat {fmt(an.med('SC_CENTRAL', c, s64, 'O2_chat'), 2)}, "
+                   f"O2_noext {fmt(an.med('SC_CENTRAL', c, s64, 'O2_noext'), 2)}, O4 {fmt(an.med('SC_CENTRAL', c, s64, 'O4'), 3)}, O4_unw "
+                   f"{fmt(an.med('SC_CENTRAL', c, s64, 'O4_unw'), 3)}, ExtPub {fmt(an.med('SC_CENTRAL', c, s64, 'extpub_phm'), 3)} and ext_NA "
+                   f"{fmt(an.med('SC_CENTRAL', c, s64, 'ext_na_phm'), 3)} USD/hh-month, J without ExtPub "
+                   f"{fmt(float(np.median(an.Js('SC_CENTRAL', c, s64, o2key='O2_noext'))))}, cf fallbacks (class-month empty / class "
+                   f"empty) {an.med('SC_CENTRAL', c, s64, 'cf_fb_pool'):.0f} / {an.med('SC_CENTRAL', c, s64, 'cf_fb_chat'):.0f}, "
+                   f"conversion share t=24 / t=143 {fmt(an.med('SC_CENTRAL', c, s64, 'conv_share_24'), 3)} / "
+                   f"{fmt(an.med('SC_CENTRAL', c, s64, 'conv_share_143'), 3)}, authorization drift {fmt(an.med('SC_CENTRAL', c, s64, 'auth_drift'), 3)}, "
+                   f"access_auth {fmt(an.med('SC_CENTRAL', c, s64, 'access_auth'), 3)}, access_ex_fip_auth "
+                   f"{fmt(an.med('SC_CENTRAL', c, s64, 'access_ex_fip_auth'), 3)}")
+    cfl = [s["cf_min"] for s in all_runs if not math.isnan(s["cf_min"])]
+    d41.append(f"cf_h,t over all runs: min {fmt(min(cfl), 4) if cfl else 'n/a'}, median of run medians "
+               f"{fmt(float(np.nanmedian([s['cf_med'] for s in all_runs])), 3)}, max "
+               f"{fmt(max(s['cf_max'] for s in all_runs if not math.isnan(s['cf_max'])), 3) if cfl else 'n/a'}")
+    d41.append("shadow FA (p10, p25, median) at tau* per R member: " + "; ".join(
+        f"{pid_of(c)} {tuple(round(v, 3) if math.isfinite(v) else 'inf' for v in shadow_q[c])}" for c in R))
+    anomalies.append("[D41 DIAGNOSTICS] " + " | ".join(d41) + ".")
+    anomalies.extend(IMPL_NOTES)
+
+    # =================================================================== Pareto frontier [C02]
+    objs = ["O1", "O2", "O3", "O4"]
+    obj_names = [o["name"] for o in _SPEC["planner_objectives"]]
+    pts = np.array([[an.med("SC_CENTRAL", ex(c), seeds64, o) for o in objs] for c in feasR])
+    front = [feasR[i] for i in pareto_idx(pts)]
+    front.sort(key=lambda c: (c != x_rec, c != x_star, medJ64[c], c))
+    # Tier A frontier (16 seeds) over G, reported in anomalies
+    feasA = [c for c in G_COMBOS if feasible(consA[c], retA)]
+    ptsA = np.array([[an.med("SC_CENTRAL", c, seedsA, o) for o in objs] for c in feasA]) if feasA else np.zeros((0, 4))
+    frontA = [feasA[i] for i in pareto_idx(ptsA)] if feasA else []
+    anomalies.append(f"[PARETO Tier A] {len(frontA)} non-dominated feasible combos of G at 16 seeds (tau = 0 runs): "
+                     + ", ".join(pid_of(c) for c in sorted(frontA, key=lambda c: medJA[c])[:40]) + ".")
+    sq_med = {o: an.med("SC_CENTRAL", SQ, seeds64, o) for o in objs}
+    anomalies.append(f"[PARETO reference SQ] medians on the common seed set: O1 {sq_med['O1']:.4f}, O2 {sq_med['O2']:.2f}, O3 "
+                     f"{sq_med['O3']:.4f}, O4 {sq_med['O4']:.3f}; J 0.8000.")
+    corner = sorted({lab for lab, c in (("x*", x_star), ("x_rec", x_rec)) if c[2] == 35.0}
+                    | {f"frontier {pid_of(ex(c))}" for c in front if c[2] == 35.0})
+    flags = ([] if invariants_passed else ["[INVALID-INVARIANTS]"]) + (["[K4-SOLE-DRIVER]"] if k4_sole else []) \
+        + (["[CORNER-F35]"] if corner else [])
+    anomalies.append(inv + f"[LEADER verdict] x_rec {pid_of(xr)}; verdict {verdict}; decision {pid_of(decision)}; flags "
+                     f"{' '.join(flags) or 'none'}" + (f" ([CORNER-F35]: F = 35 at {', '.join(corner)}; the lever box is not widened)"
+                                                     if corner else "") + ".")
+    anomalies.append(f"[PARETO] frontier = {len(front)} non-dominated feasible members of R over the medians of O1..O4 on one common "
+                     f"seed set ({len(seeds64)} seeds of 101..164 calibrated in SC_CENTRAL); x_rec {'is' if x_rec in front else 'is not'} "
+                     f"on it, x* {'is' if x_star in front else 'is not'}.")
 
     def policy(c: Combo) -> PolicyCandidate:
         xc = ex(c)
@@ -6353,121 +5476,84 @@ def run_full(workers: int, out_path: Path = OUTPUT_PATH, plan: Plan = FULL_PLAN,
             v = an.vals("SC_CENTRAL", xc, seeds64, o)
             met[nm] = float(np.median(v))
             p90[nm] = float(np.percentile(v, 90))
-        met["J"] = float(np.median(Jd[c]))
-        p90["J"] = float(np.percentile(Jd[c], 90))
+        jj = J64[c]
+        met["J"] = float(np.median(jj))
+        p90["J"] = float(np.percentile(jj, 90))
         met["J_ref"] = met["J"]
-        g = G[c]
-        for th in THETAS:
-            met[f"K1_{int(round(th * 1000)):04d}_pass"] = 1.0 if g[f"K1_{th}"] else 0.0
-        for n in ("K1s", "K2", "K3", "K4", "K5", "K6", "K7", "K8", "K8a", "K8b", "K8c", "G12", "G38"):
-            met[n + "_pass"] = 1.0 if g[n] else 0.0
-        met["feasible_k1_0900"] = 1.0 if c in L[0.90]["feas"] else 0.0
-        met["nondominated_all"] = 1.0 if c in PF_all else 0.0
-        met["K1_median_access"] = safe_num(g["K1a_val"])
-        met["K1_p23_ci_lower"] = safe_num(g["K1b_lo"])
-        met["K1s_median_access"] = safe_num(g["K1s_val"])
-        met["K2_ci_lower_O4_diff"] = safe_num(g["K2_lo"])
-        met["K3_P_tau_star"] = safe_num(P_star[c])
-        met["K4_seed_share_O1_alive"] = safe_num(g["K4_share"])
-        met["K4_median_O1_ratio"] = safe_num(g["K4_ratio"])
-        met["K5_ci_lower_death_diff"] = safe_num(g["K5_lo"])
-        for n in ("K8a", "K8b", "K8c"):
-            met[n + "_median_access_sd0"] = safe_num(g[n + "_val"])
-        met["G12_violations"] = float(len(g["G12_viol"]))
-        met["G38_J_clause_count"] = float(g["G38_c"])
-        met["code_failures"] = float(g["CODE_n"])
-        met["tau_star"] = float(tau_star[c])
-        met["tau_sh"] = float(tau_sh.get(c, 0.0))
-        met["n_eval"] = float(n_eval[c])
-        met["invalid_invariants"] = 0.0 if invariants_passed else 1.0
         met["J_w"] = float(Jw[c])
-        met["J_006"] = float(np.median([an.J006("SC_CENTRAL", xc, s) for s in seeds64]))  # [F01] reported
-        met["G38_J_clause_count_cut95"] = float(g["G38_sc"]["SC_AUTH_CUT95"]["c"])
-        met["K3_P_all_seeds"] = safe_num(p_all.get(c, math.inf))
-        met["K3_interior_band"] = 1.0 if (c in Rp and "[IN-BAND]" in flags.get(c, [])) else 0.0
-        met["claim47_feasible"] = 1.0 if c in L[0.90]["feas"] else 0.0
+        cc = cons64[c]
+        for k in KF:
+            met[k + "_pass"] = 1.0 if cc[k] else 0.0
+        met["K1_median_access"] = safe_num(cc["K1_access"])
+        met["K1_p23_ci_lower"] = safe_num(cc["K1_p23_lo"])
+        met["K2_ci_lower_O4_diff"] = safe_num(cc["K2_lo"])
+        met["K3_median_FA"] = safe_num(cc["K3_FA"])
+        met["K4_median_O1_ratio"] = safe_num(cc["K4_ratio"])
+        met["K5_ci_lower_death_diff"] = safe_num(cc["K5_lo"])
+        met["K6_median_PT"] = safe_num(cc["K6_PT"])
+        met["K7_median_TU12"] = safe_num(cc["K7_TU12"])
+        met["K4_seed_share_O1_alive"] = safe_num(cc["K4_share"])
+        met["K4_seed_share_O1"] = safe_num(cc["K4_share_O1"])
+        met["K4_median_O1_ratio_O1"] = safe_num(cc["K4_ratio_O1"])
+        met["invalid_invariants"] = 0.0 if invariants_passed else 1.0
+        met["K1s_median_access"] = safe_num(cc["K1s_access"])
+        met["tau_star"] = float(tau_star[c])
+        met["shadow_FA"] = safe_num(shadow_fa[c])
+        met["is_x_rec"] = 1.0 if c == x_rec else 0.0
+        met["is_x_star"] = 1.0 if c == x_star else 0.0
         for key in DIAG_KEYS:
             met[key] = safe_num(an.med("SC_CENTRAL", xc, seeds64, key))
-        met["FA_median"] = safe_num(q_fa(an.vals("SC_CENTRAL", xc, seeds64, "FA"), 0.5))
+        met["ch1_funding_adequacy_FA"] = safe_num(float(np.median(an.vals("SC_CENTRAL", xc, seeds64, "FA"))))
+        met["kappa_G_star"] = float(np.median([an.cal_status("SC_CENTRAL", s)["kappa_star"] for s in seeds64]))
+        met["debarment_rate"] = float(np.mean([an.r("SC_CENTRAL", xc, s)["debar_month"] >= 0 for s in seeds64]))
+        met["vendor_exit_rate"] = float(np.mean([an.r("SC_CENTRAL", xc, s)["exit_month"] >= 0 for s in seeds64]))
+        cc2 = ch2("SC_CENTRAL", xc)
+        met["ch2_paid_hours_change"] = safe_num(cc2[0])
+        met["ch2_ae_ratio"] = safe_num(cc2[1])
         met["n_seeds"] = float(len(seeds64))
-        return PolicyCandidate(policy_id=pid_of(xc), levers=dict(zip(LEVER_KEYS, [float(xc[i]) for i in LEVER_IDX])),
+        return PolicyCandidate(policy_id=f"SC_CENTRAL_{pid_of(xc)}", levers=dict(zip(LEVER_KEYS, [float(xc[i]) for i in LEVER_IDX])),
                                metrics=met, metrics_p90=p90, scenario="SC_CENTRAL")
 
     frontier = [policy(c) for c in front]
-    sq_med = {o: an.med("SC_CENTRAL", SQ, seeds64, o) for o in objs}
-    pf_line = (f"[PARETO] pareto_frontier = {'PF(0.90) (feasible)' if PF[0.90] else 'PF_all plus H1 and H2 (NOT feasible policies; feasible_k1_0900 = 0)'}: "
-               f"{[cfg_id(c) for c in front]}; PF_all = {[cfg_id(c) for c in PF_all]}; SQ reference row O1 {sq_med['O1']:.4f}, O2 "
-               f"{sq_med['O2']:.2f}, O3 {sq_med['O3']:.4f}, O4 {sq_med['O4']:.3f}, J 0.8000.")
-
-    # =================================================================== assemble anomalies in the B.11 order
-    anomalies.extend(new7)
-    anomalies.extend(h2h)
-    anomalies.extend(twin_lines)
-    anomalies.extend(claim_lines)
-    anomalies.extend(code_lines)
-    anomalies.extend(cal_lines)
-    anomalies.extend(diag)
-    anomalies.extend(ch_lines)
-    anomalies.append(pf_line)
-    anomalies.append(bench_txt)
-    by_tier = dict(sw.by_tier)
-    anomalies.append(f"[RUNS] executed {sw.n_runs} runs ({sw.n_cached} served from the checkpoint of an earlier process); formula "
-                     f"6230 + 48|R6_0| + 32|R7+| + 64 sum n_eval (C.12; 16|R6| A0 + 48|R6_0| + 64 sum n_eval + 64 B16 + 288|R7| C + "
-                     f"48|R7_I1| + 32|R7+| + 16|R7_cf+| + 16(|R7_cf+| + 1) H + 16|R7| E + 224 T + 16 F + 6 V; seed sets "
-                     f"{len(sA)}/{len(sAll)}) = {n_formula} with |R7| {len(members)}, |R6_0| {len(R6_0)}, |R6+| {len(Rp)}, |R7+| "
-                     f"{len(Rp7)}, sum n_eval {sum_eval} ({', '.join(f'{cfg_id(y)} {n_eval[y]}' for y in Rp)}) -> "
-                     f"{'match' if sw.n_runs == n_formula else 'MISMATCH'}; by tier {dict(sorted(by_tier.items()))}; benchmark "
-                     f"{t_bench:.3f} s wall per run; measured {per_run_measured():.3f} s per executed run; elapsed {t_elapsed:.0f} s on "
-                     f"{workers} worker processes (limit 7200 s).")
-    anomalies.extend(IMPL_NOTES)
-    anomalies.extend(IMPLEMENTER_QUESTIONS)
+    anomalies.append(f"[RUNS] executed {sw.n_runs} runs; formula 1684 + 176|LA2| + 336|R| + 48|R+| + 48|R_I1| + 16(|R_V+| + |R_cf+| + "
+                     f"|R_cfP| + |R500| + |G_nc|) + 112 n_RS = {n_formula} ({sizes_txt}; Tier V's 4 runs included) -> "
+                     f"{'match' if sw.n_runs - n_repl == n_formula else 'MISMATCH'}"
+                     f"{f'; plus {n_repl} replacement runs outside the formula' if n_repl else ''}; by tier "
+                     f"{dict(sorted(sw.by_tier.items()))}; benchmark {per_run:.3f} s wall per run; elapsed {elapsed:.0f} s on {workers} "
+                     f"worker processes (limit 7200 s).")
     conv = float(np.median([s["conv_step"] for s in all_runs if s["raas"]]))
     result = SimResultsContract(
         run_id=ITER, invariants_passed=invariants_passed, convergence_step_median=conv, pareto_frontier=frontier,
-        anomalies=anomalies, spec_sha256=spec_sha, seeds_run=sorted(set(sAll)), n_runs=sw.n_runs,
-        code_ref=f"pipelines/sim/sim_iter_007.py@{git_ref()}",
+        anomalies=anomalies, spec_sha256=sha256_file(SPEC_PATH), seeds_run=SEEDS_ALL, n_runs=sw.n_runs,
+        code_ref=f"pipelines/sim/sim_iter_005.py@{git_ref()}",
     )
-    out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(result.model_dump(), indent=2, allow_nan=False) + "\n", encoding="utf-8")
     return result
 
 
 def run_benchmark(workers: int) -> None:
-    """B.10 benchmark step alone: the first 32 Tier A0 runs (SQ and H1 at seeds 101..116), projection 13,926 x t x 1.15."""
     sw = Sweep(workers)
     t0 = time.time()
-    sw.run(make_tasks("A0", "SC_CENTRAL", SEEDS_A, [SQ, H1], chunk=2), keep=False)
+    sw.run(make_tasks("A1", "SC_CENTRAL", SEEDS_A, [SQ, BENCH_COMBO], chunk=2), keep=False)
     sw.close()
     dt = time.time() - t0
     per = dt / sw.n_runs
-    proj = per * RUN_BOUND * 1.15 / 60
-    print(f"benchmark: {sw.n_runs} Tier A0 runs (SQ and {cfg_id(H1)}, seeds 101..116) in {dt:.1f}s on {workers} workers -> "
-          f"{per:.3f}s wall per run; 13,926 x {per:.3f} x 1.15 = {proj:.1f} min (STOP above 105) -> "
-          f"{'STOP' if proj > 105 else 'go'} [E12]")
+    print(f"benchmark: {sw.n_runs} runs in {dt:.1f}s on {workers} workers -> {per:.3f}s wall per run; "
+          f"bound {RUN_BOUND} runs x 1.15 -> projected {per * RUN_BOUND * 1.15 / 60:.1f} min (limit 105) [D39]")
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="iter_007 simulation (Agent 3). The full sweep writes runs/iter_007/03_sim_results.json.")
-    ap.add_argument("--benchmark", action="store_true", help="run only the B.10 benchmark step (32 runs) and print the projection")
-    ap.add_argument("--smoke", action="store_true", help="small structural run (2+2 seeds, 5 members); output under /tmp only")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--benchmark", action="store_true")
     ap.add_argument("--workers", type=int, default=os.cpu_count() or 4)
-    ap.add_argument("--out", type=Path, default=None, help="output path (default runs/iter_007/03_sim_results.json; "
-                                                           "/tmp/sim_iter_007_smoke.json with --smoke)")
-    ap.add_argument("--checkpoint-dir", type=Path, default=None,
-                    help="checkpoint directory (default /tmp/sim_iter_007_ckpt, /tmp/sim_iter_007_smoke_ckpt with --smoke)")
-    ap.add_argument("--resume", action="store_true", help="reuse completed tasks from the checkpoint directory")
-    ap.add_argument("--no-checkpoint", action="store_true")
     a = ap.parse_args()
     if a.benchmark:
         run_benchmark(a.workers)
         return
-    plan = SMOKE_PLAN if a.smoke else FULL_PLAN
-    out = a.out or (Path("/tmp/sim_iter_007_smoke.json") if a.smoke else OUTPUT_PATH)
-    ck = None if a.no_checkpoint else (a.checkpoint_dir or Path("/tmp/sim_iter_007_smoke_ckpt" if a.smoke else "/tmp/sim_iter_007_ckpt"))
-    res = run_full(a.workers, out, plan=plan, ckpt_dir=ck, resume=a.resume)
+    res = run_full(a.workers)
     if res is None:
         sys.exit(2)
-    print(f"wrote {out} with {len(res.pareto_frontier)} frontier entries; invariants_passed={res.invariants_passed}; n_runs={res.n_runs}")
+    print(f"wrote {OUTPUT_PATH} with {len(res.pareto_frontier)} frontier policies; invariants_passed={res.invariants_passed}")
 
 
 if __name__ == "__main__":

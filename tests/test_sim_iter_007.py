@@ -1,4 +1,4 @@
-"""Unit and invariant tests for pipelines/sim/sim_iter_007.py (iter_007 spec, change list F01..F20)."""
+"""Unit and invariant tests for domains/elder_care_raas/pipelines/sim/sim_iter_007.py (iter_007 spec, change list F01..F20)."""
 
 from __future__ import annotations
 
@@ -17,8 +17,8 @@ if str(REPO_ROOT / "contracts") not in sys.path:
     sys.path.append(str(REPO_ROOT / "contracts"))
 
 from contracts.lineage import CLAIM_RESULT_RE, UNVERIFIED_CLAUSE_RE  # noqa: E402
-from pipelines.sim import sim_iter_006 as s6  # noqa: E402
-from pipelines.sim.sim_iter_007 import (  # noqa: E402
+from domains.elder_care_raas.pipelines.sim import sim_iter_006 as s6  # noqa: E402
+from domains.elder_care_raas.pipelines.sim.sim_iter_007 import (  # noqa: E402
     AB_HI,
     AB_LO,
     AUTH_SCS,

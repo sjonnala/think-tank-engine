@@ -1,6 +1,6 @@
 ---
 trigger: glob
-globs: "pipelines/sim/**,tests/**"
+globs: "domains/*/pipelines/sim/**,engine/solvers/**,tests/**"
 description: Enforces fixed RNG seeds, invariant assertions and unit tests for simulations.
 ---
 
@@ -12,4 +12,4 @@ description: Enforces fixed RNG seeds, invariant assertions and unit tests for s
 4. Write unit tests under `tests/` for the utility functions and invariants before running sweeps.
 5. Aggregate outputs only (equilibria, Pareto frontier, anomaly summaries). No per-step traces in `03_sim_results.json`.
 6. Build a pure Python/NumPy/Mesa baseline before any LLM-in-the-loop agents.
-7. Run `make validate-c3 ITER=XXX` before handoff.
+7. Run `make validate-c3 DOMAIN=<slug> ITER=XXX` before handoff.

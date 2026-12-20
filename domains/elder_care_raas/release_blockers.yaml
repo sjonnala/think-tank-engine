@@ -1,0 +1,58 @@
+# Declarative release blockers for elder_care_raas. Key-based addressing only: parameters by their
+# exact key, claims by CLAIM-N, clauses by name. Never by list position (#3, [12], "shock 3").
+#
+# Enforcement starts at iter_009: from then on every claim below is a Release blocker for C3 and
+# verify-seal even if a spec forgets to mark it. iter_001-008 keep the gate outcomes they were sealed
+# or diagnosed with (their specs already mark CLAIM-12/38/47 where they applied).
+schema_version: 1
+domain: elder_care_raas
+enforce_from_iter: iter_009
+
+parameters:
+  objective_unmet_need_shadow_price_usd_per_hour:
+    description: >-
+      Shadow price per hour of unmet care need in the planner objective J (iter_008 model_type D.3:
+      p_u0 = 45.24). A shadow price near zero lets a policy look cheap by leaving need unmet.
+    unit: usd_per_hour
+    value: 45.24
+    sanity_check: shadow_cost
+    refs: [CLAIM-38.J_ref]
+  objective_post_death_charge_rule:
+    description: >-
+      How unmet need after a care recipient's death is charged in J (iter_008 D.4 paired post-death
+      rule). Without it, earlier deaths would lower measured unmet need, a perverse incentive.
+    value: paired
+    sanity_check: perverse_incentive
+    refs: [CLAIM-12]
+  medicaid_authorized_hours_multiplier:
+    description: >-
+      Multiplier on Medicaid authorized hours in the authorization-cut stress scenarios
+      (SC_AUTH_CUT = 0.85 and SC_AUTH_CUT95 = 0.95, from t = 60). Cutting authorizations must not
+      improve the access metric or J.
+    unit: multiplier
+    sanity_check: perverse_incentive
+    refs: [CLAIM-38.K1, CLAIM-38.J_ref]
+
+claims:
+  CLAIM-12:
+    title: no perverse mortality
+    description: No member may improve its objective through higher care-recipient mortality.
+    sanity_check: perverse_incentive
+    parameters: [objective_post_death_charge_rule]
+  CLAIM-38:
+    title: no Goodhart on authorization
+    description: Cutting Medicaid authorized hours must not raise access (K1) or the reference objective (J_ref).
+    sanity_check: perverse_incentive
+    parameters: [medicaid_authorized_hours_multiplier, objective_unmet_need_shadow_price_usd_per_hour]
+    clauses:
+      K1:
+        description: >-
+          Median medicaid_access_rate under each authorization-cut scenario <= its SC_CENTRAL median + 0.005.
+        refs: [medicaid_authorized_hours_multiplier]
+      J_ref:
+        description: >-
+          J_ref(cut scenario) >= J_ref(SC_CENTRAL) in a strict majority of calibrated seeds.
+        refs: [objective_unmet_need_shadow_price_usd_per_hour, objective_post_death_charge_rule]
+  CLAIM-47:
+    title: feasible policy exists
+    description: At least one member passes every hard gate; otherwise nothing is sealed.

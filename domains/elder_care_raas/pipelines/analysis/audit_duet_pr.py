@@ -10,8 +10,9 @@ import subprocess
 from typing import Any
 
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-RUNS_DIR = ROOT / "runs"
+ROOT = pathlib.Path(__file__).resolve().parents[4]
+DOMAIN_ROOT = ROOT / "domains" / "elder_care_raas"
+RUNS_DIR = DOMAIN_ROOT / "runs"
 OUTPUT_PATH = ROOT / "reports" / "iter_005_pr_audit_report.html"
 ITERS = ["iter_002", "iter_003", "iter_004", "iter_005"]
 

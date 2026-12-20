@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 import lineage
 from c1_world_state import MIN_AUDITED_CV_PRECISION, WorldStateContract
-from conftest import ROOT, world_state, write_iteration
+from conftest import RUNS, ROOT, runs_dir, world_state, write_iteration
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -161,9 +161,9 @@ def test_layer_path_pattern_and_columns():
 
 
 # --------------------------------------------------------------------------- pipelines (tmp dir only)
-geo = pytest.importorskip("pipelines.geo.h3_grid_builder", reason="h3/geopandas not installed")
-vision = pytest.importorskip("pipelines.vision.asset_extractor")
-ingest_mod = pytest.importorskip("pipelines.ingest.ingest_spatial_cv")
+geo = pytest.importorskip("engine.geo.h3_grid_builder", reason="h3/geopandas not installed")
+vision = pytest.importorskip("engine.vision.asset_extractor")
+ingest_mod = pytest.importorskip("engine.geo.ingest_spatial_cv")
 
 
 def _raw_iteration(repo, n="009"):
@@ -226,13 +226,13 @@ def test_ingest_smoke_and_c1_gate(repo):
     _raw_iteration(repo)
     r = ingest_mod.ingest(repo, "009")
     assert r.passed, r.errors
-    ws = json.loads((repo / "runs/iter_009/01_world_state.json").read_text())
+    ws = json.loads((runs_dir(repo) / "iter_009/01_world_state.json").read_text())
     assert ws["epistemic_status"] == "raw"
     assert {s["source_type"] for s in ws["sources"]} >= {"remote_sensing_foundation", "cv_inference"}
     assert len(ws["cv_asset_inventories"]) == 3
     # Audited copy passes too (all mock detectors clear the 0.70 gate).
     ws["epistemic_status"] = "audited"
-    (repo / "runs/iter_009/01_world_state.json").write_text(json.dumps(ws))
+    (runs_dir(repo) / "iter_009/01_world_state.json").write_text(json.dumps(ws))
     assert lineage.validate_stage(repo, "c1", "009", require_audited=True).errors == []
 
 
@@ -251,14 +251,14 @@ def test_ingest_refuses_sealed_or_audited(repo):
 def test_c1_missing_or_mismatched_geoparquet(repo):
     _raw_iteration(repo)
     assert ingest_mod.ingest(repo, "009").passed
-    gp = repo / "runs/iter_009/01_spatial_state.geoparquet"
+    gp = runs_dir(repo) / "iter_009/01_spatial_state.geoparquet"
     good = gp.read_bytes()
     gp.write_bytes(good + b"tampered")
     assert any("Spatial layer checksum mismatch" in e for e in lineage.validate_stage(repo, "c1", "009").errors)
     gp.unlink()
     assert any("Missing spatial layer" in e for e in lineage.validate_stage(repo, "c1", "009").errors)
     gp.write_bytes(good)
-    ws_path = repo / "runs/iter_009/01_world_state.json"
+    ws_path = runs_dir(repo) / "iter_009/01_world_state.json"
     ws = json.loads(ws_path.read_text())
     bad = copy.deepcopy(ws)
     bad["spatial_layer"]["hex_count"] += 1
@@ -273,7 +273,7 @@ def test_c1_missing_or_mismatched_geoparquet(repo):
 def test_c1_layer_path_must_be_own_iteration(repo):
     _raw_iteration(repo)
     assert ingest_mod.ingest(repo, "009").passed
-    ws_path = repo / "runs/iter_009/01_world_state.json"
+    ws_path = runs_dir(repo) / "iter_009/01_world_state.json"
     ws = json.loads(ws_path.read_text())
     ws["spatial_layer"]["geoparquet_path"] = "runs/iter_001/01_spatial_state.geoparquet"
     ws_path.write_text(json.dumps(ws))
@@ -286,7 +286,7 @@ COMMITTED = [n for n in lineage.list_iterations(ROOT) if 1 <= int(n) <= 7]
 
 @pytest.mark.parametrize("n", COMMITTED)
 def test_committed_world_states_still_validate_unchanged(n):
-    path = ROOT / "runs" / f"iter_{n}" / "01_world_state.json"
+    path = RUNS / f"iter_{n}" / "01_world_state.json"
     before = path.read_bytes()
     raw = json.loads(before)
     m = WorldStateContract.model_validate(raw)

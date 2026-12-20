@@ -1,4 +1,4 @@
-"""Unit and invariant tests for pipelines/sim/sim_iter_006.py (iter_006 spec, change list E01..E14)."""
+"""Unit and invariant tests for domains/elder_care_raas/pipelines/sim/sim_iter_006.py (iter_006 spec, change list E01..E14)."""
 
 from __future__ import annotations
 
@@ -20,8 +20,8 @@ if str(REPO_ROOT / "contracts") not in sys.path:
     sys.path.append(str(REPO_ROOT / "contracts"))
 
 from contracts.lineage import CLAIM_RESULT_RE, UNVERIFIED_CLAUSE_RE  # noqa: E402
-from pipelines.sim import sim_iter_005 as s5  # noqa: E402
-from pipelines.sim.sim_iter_006 import (  # noqa: E402
+from domains.elder_care_raas.pipelines.sim import sim_iter_005 as s5  # noqa: E402
+from domains.elder_care_raas.pipelines.sim.sim_iter_006 import (  # noqa: E402
     CLAIM_NAMES,
     FULL_PLAN,
     H1,
@@ -122,7 +122,7 @@ class TestSimIter006(unittest.TestCase):
         self.assertEqual(pid_of(with_tau(H1, 0.00661901)), "V0_tau0.00661901_F30_I1_cf4_sc1_k1_L0_cap2_sb0_rm0")
         self.assertEqual(pid_of(with_k(with_tau(H1, 0.00661901), 0.0), True),
                          "V0_tau0.00661901_F30_I1_cf4_sc1_k0_L0_cap2_sb0_rm0_twin")
-        ws = json.loads((REPO_ROOT / "runs" / "iter_006" / "01_world_state.json").read_text())
+        ws = json.loads((REPO_ROOT / "domains" / "elder_care_raas" / "runs" / "iter_006" / "01_world_state.json").read_text())
         for c in R6:
             for i, key in zip(LEVER_IDX, LEVER_KEYS):
                 b = ws["tunable_levers"][key]
