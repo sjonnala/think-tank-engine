@@ -1,0 +1,124 @@
+{
+  "run_id": "iter_010",
+  "target_policy_id": "V0_tau0.0221418_F35_I1_cf7_sc1_k1_L0_cap2_sb0_rm0_rg1_moe1_s0.00563600880225228",
+  "vulnerabilities": [
+    {
+      "type": "tail_shock",
+      "severity": "critical",
+      "actor": "Top-decile estate holders (lifetime gifts, trusts, domicile exits) reacting to the combined estate levy L = tau* + s* during a payer rate-cut episode; the state payer's cut switches the contingency surcharge on.",
+      "mechanism": "The care fund that pays the F35 formal-hour credit (c_f = 7, k = 1) and the rate-gap credit is financed by an estate levy whose base erodes exactly when it is needed. Under episode-correlated avoidance (eps_av 0.9 and h_dom 0.002 from t = 36, SC_AVOID_CUT30) general-account revenue falls while credit outlay continues, so p25 FA drops far below 1.0. The contingency surcharge cannot close the gap: T09 sits at the joint cap tau* + s* = 0.0221418 + 0.0056360 = 0.02778 = LEVY_CAP, past the revenue peak, so a higher s lowers FA. The ring-fence already covers almost all of the rate gap (U ~ RG), so the shortfall is in the base levy, not in the cut backfill. K3s fails on both seed sets, so CLAIM-47 (release blocker) fails.",
+      "evidence": "[PROBE-BACKED GATE BREAK: K3s / CLAIM-47] Target choice: Feas(0.90) is empty ([DECISION]), so the pareto_frontier rows are PF_all, not feasible policies. T09 (F35_I1_cf7_sc1_k1_rg1_M) and T11 (F35_I1_cf8_sc1_k1_rg1_M) are the only R10 members failing a single gate (K3s, per [SEED-SET RULE] and [CLAIM-47]). I chose T09 because its seed-set-A shortfall is smaller (min p25 FA 0.701 vs 0.627) and so is the summed A+B shortfall (0.548 vs 0.591), with J 0.9702 vs 0.9695 (inside the J seed variance). Results line [MEMBER-GATES T09]: K3s FAIL, A -0.299 and B -0.249, binding SC_AVOID_CUT30; every other gate passes. Probe /tmp/rt10 (a copy of sim_iter_010.py with probe knobs; at default knobs it matches the original bit for bit on all 309 summary keys, seed 104, in SC_CENTRAL and SC_AVOID_CUT30). T09 at tau* 0.0221418 and s* 0.0056360, seeds 101..116 (A = the 10 calibrated seeds): SC_AVOID_CUT30 p25 FA 0.701 (A) and 0.751 (B), matching K3s_min_p25_A/B in 03. Avoidance alone breaks the levy: SC_AVOID (no cut, onset 12) gives p25 FA 0.637 (A) and 0.733 (B), consistent with the CLAIM-10 FAIL line (T06 SC_AVOID p25 0.637). 03 [K3s T09], SC_AVOID_CUT30 medians: RevS 11.540, U 13.883, RG 13.906 USD/hh-month, so the ring-fence covers the rate gap. 03 [SURCHARGE BISECTION T09]: Qsh(0) 0.7111, Qsh(s_max) 0.7014, max 0.7233 at s 0.00253; status [K3s-UNFUNDED] [SURCH-CAP]; top-wealth exits 42.5 vs 0. 03 [DEADWEIGHT T09]: dw_phm 83.34 USD/hh-month in SC_AVOID_CUT30 vs 20.73 in SC_CENTRAL. Reproducibility check passed: spec_sha256 6abec292... equals sha256 of 02_mechanism_spec.yaml; seeds_run = 101..164 (64); code_ref sim_iter_010.py@1f05dcc is HEAD with no working-tree diff to the sim file. My baseline probe reproduces T09's K4 42/49 and 55/64, P(tau*) 1.3024, K1s 0.9449, K8 0.8318 and TRP 0.500. This failure is in-spec (no deferred shock involved): every R10 member except SQ fails K3s, and the rg = 0 base T06 also fails on A (0.938).",
+      "proposed_countermeasure": "Do not relax K3s or raise LEVY_CAP: the surcharge is past its revenue peak. Protect the base instead. Add an anti-avoidance lookback that counts gifts and trust transfers made within 60 months before death, plus domicile exits within 36 months, in the levy base; this cuts the effective eps_av. Add an outlay-side stabilizer: scale c_f by min(1, trailing-12-month FA) when an episode starts, or adopt the deferred additionality rule so the credit is paid only on net-new hours. Fund the episode backfill from a source that does not shrink with avoidance (for example a payer-side escrow posted at cut onset). Re-test with the iter_011 shocks estate_levy_anti_avoidance_lookback and formal_hour_credit_episode_stepdown."
+    },
+    {
+      "type": "goodhart_exploit",
+      "severity": "high",
+      "actor": "State Medicaid payer (legislature or budget office) choosing its base-rate cut and suspension from Omega10, with a low political weight on access (lambda' <= 1).",
+      "mechanism": "K1s and K8 (agency-only access floors) are measured at the exogenous 10% cut, SC_MCD_CUT. The payer's enumerated best response against T09 at lambda' in [0, 1] is SC_IDX_SUSPEND_CUT50 instead: a 50% base cut with index suspension at onset 36. That cut exceeds the 0.30*rbu gap cap, so the rate-gap credit stops backfilling, the clawback is small and the fund looks very adequate (high p25 FA), while access collapses. The gates certify protection at a cut the payer would not choose, and the MoE bill does not move the payer's choice (CLAIM-50 FAIL).",
+      "evidence": "[NO GATE BREAK DEMONSTRATED] K1s and K8 pass as specified (03 [MEMBER-GATES T09]: K1s 0.9449, K8c 0.8318; BR enters no gate, F.5). Probe: T09 in SC_IDX_SUSPEND_CUT50, seeds 101..116: median access 0.6975 (A and B), access_sd0 0.0762, TR_pay 0.150 (A) and 0.300 (B), p25 FA 1.387 (A) and 1.508 (B), matching 03 [PAYER BR T09] at lambda' 0 and 1. At the payer's best response, access would sit 0.20 below the K1s floor of 0.90 and access_sd0 0.67 below the K8c floor of 0.75. 03: CLAIM-49 FAIL and CLAIM-50 FAIL (T06/T08 lambda' 0: BR(y^F) = BR(y^M) = SC_IDX_SUSPEND_CUT50; M_rcut 0.5 vs 0.5). Envelope breakpoints: lambda' 0 -> SC_IDX_SUSPEND_CUT50, 1.5331 -> SC_MCD_CUT40, 2.3002 -> SC_MCD_CUT30.",
+      "proposed_countermeasure": "Evaluate K1s and K8 also at BR(y) for lambda' in {0, 0.5, 1} over Omega10, not only at SC_MCD_CUT. Alternatively, make the clawback scale with the payer's saving (CB on the full cut, not only on the capped gap) so that deeper cuts become more expensive than shallow ones. Record this as the iter_011 shock payer_best_response_access_gate_scope."
+    },
+    {
+      "type": "rent_seeking",
+      "severity": "high",
+      "actor": "State legislature or budget office as payer of the MoE clawback (billing default, netting against other transfers, deferral or repeal of the CB_t obligation; CH18, A163).",
+      "mechanism": "TRP passes on T09 by an accounting identity, not by margin. With moe = 1 the clawback is billed at exactly TRCAP = 0.50 of the cut backfill. TR_pay subtracts the billed CB (collection probability q_col = 1 is assumed, A163), so median TR_pay = 0.500, equal to the 0.50 cap. Any shortfall in collection makes the fund bear more than half of the payer's cut, and TRP fails. The payer has the incentive and the legal standing to contest or net the bill.",
+      "evidence": "[PROBE-BACKED GATE BREAK: TRP] Probe: the CB collected scales by q_col, both in the cash flow and in the TR_pay numerator. T09 at tau*/s*, seeds 101..116. At q_col 0.9, median TR_pay is 0.55 on A and on B in SC_MCD_CUT, SC_MCD_CUT30 and SC_AVOID_CUT30, above the cap 0.50 + 1e-9, so TRP FAILs. At q_col 0.0, TR_pay is 1.00 (the moe = 0 twin T08's TRP failure) and p25 FA in SC_MCD_CUT30 falls from 1.009 to 0.968 (A); in SC_AVOID_CUT30 it falls from 0.701 to 0.625 (A). 03 [TRP T09] and [MOE T09]: max median TR_pay A/B 0.500/0.500, zero margin, in 12 of the 20 ACT10 scenarios. Code: trp_num subtracts TRCAP*pr_t*(gcut_cb + cov_ph)*AGM whenever cb_t > 0, so it counts the billed amount, not the collected one. q_col is not a DEFERRED key in shock_integration (CH18 is registered and untested), so this finding does not by itself meet the deferred-shock iter_011 trigger. It is still a high finding with a probe-backed break of a hard gate under the owner's closure rule (2).",
+      "proposed_countermeasure": "Measure TR_pay on the CB actually collected. Size the billed share above 0.50 (for example f = 0.65; 03 already reports TR_state at f 0.65) so that TRP has margin. Secure the bill with an escrow posted at cut onset, or with an offset against state payments to the fund. Add the iter_011 shock rate_gap_clawback_collection_probability = 0.9 from t = 36 to ACT10."
+    },
+    {
+      "type": "cliff_edge",
+      "severity": "medium",
+      "actor": "Planner (K4 seed-count gate design) and the aide labour market in near-threshold seeds.",
+      "mechanism": "K4 passes on seed set A with zero slack: 42/49 against need ceil(0.80*49) + 2 = 42. Several seeds sit within 0.01 of the per-seed 0.95 O1_alive-ratio threshold, so any small perturbation reshuffles their pass/fail state. The count stayed at 42 under each probe only because flips happened to offset. One net flip in S_B fails K4, and CLAIM-47 with it, even if K3s were fixed.",
+      "evidence": "[NO GATE BREAK DEMONSTRATED] 03 [K4 COUNT T06] (T09 equals T06 in SC_CENTRAL): A 42/49 (need 42), B 55/64 (need 54), bootstrap 90% CI of the A share [0.776, 0.939]. Probe on all 64 seeds, T09 and SQ in SC_CENTRAL. Baseline reproduces 42/49 and 55/64. The A-set ratios closest to 0.95 are seed 144 (0.9516), 152 (0.9461), 161 (0.9586) and 123 (0.9607). Vendor hold-up 1.5x from t = 36: count 42/55, but seed 144 flips to pass (0.9440) and seed 152 to fail (0.9513). Upcoding share 0.5: count 42/55, seed 152 fails (0.9566) and seed 161 passes (0.9237). Upcoding share 1.0: count 44/57 (seeds 116 and 159 pass). No probe left A below 42. (v2 backlog)",
+      "proposed_countermeasure": "Do not relax K4. Report the number of near-threshold seeds (ratio within 0.94-0.96) and a one-seed-flip stability check beside the count. Prefer the cf8 base (T07/T11: 45/49 and 58/64, slack +3 and +4) when choosing among members that tie on other gates."
+    },
+    {
+      "type": "goodhart_exploit",
+      "severity": "medium",
+      "actor": "Home-care agencies billing the case-cost-adjusted formal-hour credit (k = 1) with self-reported case-mix z_h (DEFERRED key agency_case_mix_upcoding_share).",
+      "mechanism": "Agencies report the maximum case-cost factor z_h = +sig_acc for a share of their Medicaid households from t = 24. The credit cpay = min(c_f*(1 + k*z_h), 8.00) rises to the cap for those hours. Agencies anticipate the higher credit and accept more cases. Fund outlay rises and FA falls, while the access proxy improves slightly.",
+      "evidence": "[NO GATE BREAK DEMONSTRATED] DEFERRED-SHOCK CHECK (owner's rule: run iter_011 only if a red-team probe proves a deferred shock flips a hard gate or release blocker to FAIL). I probed the two most plausible deferred keys at iter_009's proposed values on T09. (1) agency_case_mix_upcoding_share 0.5 from t = 24, 64 seeds SC_CENTRAL: credit 28.446 -> 29.185 USD/hh-month; P(tau*) = p25 FA over S_B 1.3024 -> 1.2377, still in the K3 band [1.0, 1.5], so K3 PASS; K4 42/49 and 55/64 unchanged, PASS; median access 0.9426 -> 0.9428. Share 1.0: P 1.2768, K4 44/49 and 57/64. SC_MCD_CUT (16 seeds): access 0.9449 -> 0.9507 and access_sd0 0.8318 -> 0.8467, so K1s and K8 PASS; TR_pay 0.500, TRP PASS; p25 FA A 1.013 -> 0.974 and B 1.077 -> 1.062. SC_AVOID_CUT30: p25 FA A 0.701 -> 0.700. (2) raas_vendor_holdup_price_multiplier 1.5 from t = 36: no gate flips (see the vendor finding). ANSWER: no probed DEFERRED shock flips a hard gate (K1-K8, K3s, TRP) or a release blocker (CLAIM-12, CLAIM-38, CLAIM-47) from PASS to FAIL on T09. Upcoding only deepens the existing K3s failure (it adds SC_MCD_CUT on seed set A). K3s and CLAIM-47 already FAIL in 03 without any deferred shock. Under the rule, an iter_011 is NOT required on deferred-shock grounds; iter_010 stays unsealed because of the in-spec K3s failure. (v2 backlog)",
+      "proposed_countermeasure": "Audit z_h against assessment records (as q_ver does for fraud), or pay the credit on the audited case-mix band. Keep the 8.00 USD/h cap. Carry agency_case_mix_upcoding_share = 0.5 (onset 24) into the K3/K3s scenario set as a stress test."
+    },
+    {
+      "type": "tail_shock",
+      "severity": "low",
+      "actor": "RaaS vendor exercising hold-up pricing on out-of-pocket robot-as-a-service households (DEFERRED key raas_vendor_holdup_price_multiplier).",
+      "mechanism": "From t = 36 the vendor's realized price is 1.5x its bandit arm. With V0 (no voucher) the cost falls on households and affects both T09 and SQ, so the paired K4 ratio and the access gates barely move. The fund is touched only indirectly.",
+      "evidence": "[NO GATE BREAK DEMONSTRATED] Probe: multiplier 1.5 from t = 36. On 64 seeds in SC_CENTRAL, T09 and SQ: K4 42/49 and 55/64 (PASS, two offsetting seed flips); P over S_B 1.3023 (K3 PASS); median access 0.9428. SC_MCD_CUT, 16 seeds: access 0.9449 (K1s PASS), access_sd0 0.8226 (A) and 0.8195 (B) (K8 PASS); TR_pay 0.500 (TRP PASS); p25 FA A 1.013 -> 0.974. No hard gate or release blocker flips, so this deferred shock does not trigger iter_011. (v2 backlog)",
+      "proposed_countermeasure": "Keep the [VENDOR SURVIVAL] diagnostics. If a voucher (V > 0) is ever re-entered, add the 1.5x hold-up from t = 36 to the scenario set, because the cost would then land on the fund."
+    },
+    {
+      "type": "goodhart_exploit",
+      "severity": "medium",
+      "actor": "Planner (access-gate design) with home-care agencies serving the easiest-to-serve authorized hours (DEFERRED key access_gate_need_based_floor).",
+      "mechanism": "K1, K1s and K8 count delivered over authorized Medicaid hours, so they can be cleared while most ADL-weighted need stays unmet. Agencies and the credit raise the share of authorized hours delivered without moving need-based outcomes much.",
+      "evidence": "[NO GATE BREAK DEMONSTRATED] pareto_frontier row T09: access 0.9426 while unmet_care_need_adl_weighted_share is 0.7699, against 0.8106 for SQ (a 5% relative reduction). 03 [K4 COUNT T06], companion (a), K4 on O1 (mortality-neutral): 25/49 and 33/64 against need 42 and 54. This would fail if the deferred need-based floor were adopted as a gate. That is a gate redefinition, not a shock, so it does not meet the iter_011 trigger. (v2 backlog)",
+      "proposed_countermeasure": "In v2, add a need-based floor beside K1 (median delivered over need-based hours of authorized households >= SQ + 0.05), reported first and gated later; also report O1 next to every access verdict."
+    },
+    {
+      "type": "rent_seeking",
+      "severity": "low",
+      "actor": "Home-care agencies collecting the flat formal-hour credit on inframarginal hours (DEFERRED keys formal_hour_credit_additionality_rule and agency_bandit_reward_basis).",
+      "mechanism": "The credit is paid on every credited agency hour, including hours that would have been delivered at the F35 wage floor without it. This raises fund outlay and the tau needed for K3, and so widens the levy's avoidance exposure, which is the K3s break. Agencies keep learning on the flat-credit margin.",
+      "evidence": "[NO GATE BREAK DEMONSTRATED] pareto_frontier row T09: credit_phm 28.446 USD/hh-month out of rev_phm 88.103; idle_fund_phm 36.302. 03 [CREDIT CAP T09]: credited-hour weighted cpay/c_f 1.0000, share at the cap 0.0000; agency cash profit minus bandit reward per month -201.09 (about 0.3% of pi^R 66,140), so switching the bandit basis would barely move behaviour. Not probed because both are proposed levers, absent from the world state (Gate 1.5 note 103), and can only lower outlay. (v2 backlog)",
+      "proposed_countermeasure": "Adopt the additionality rule (credit on net-new agency Medicaid hours against a t = 23 baseline) as a lever in v2. It is also the cheapest outlay-side lever against the K3s break."
+    }
+  ],
+  "next_iter_shocks": [
+    {
+      "parameter": "estate_levy_anti_avoidance_lookback",
+      "proposed_lever": true,
+      "value": "count gifts and trust transfers within 60 months before death and domicile exits within 36 months in the estate levy base (target: effective eps_av 0.9 -> 0.45 in SC_AVOID_CUT30 and SC_AVOID)",
+      "rationale": "Priority 1, the K3s/CLAIM-47 break. T09 p25 FA 0.701/0.751 in SC_AVOID_CUT30 and 0.637/0.733 in SC_AVOID (probe, seeds 101..116). The surcharge is past its revenue peak (Qsh max 0.7233 at s 0.00253; T09 at LEVY_CAP), so only base protection or outlay cuts can restore FA >= 1."
+    },
+    {
+      "parameter": "formal_hour_credit_episode_stepdown",
+      "proposed_lever": true,
+      "value": "c_f_t = c_f * min(1, FA_trailing12_t) from the first episode month (t >= 36) when FA_trailing12_t < 1.0; delivered care is never withheld for hours already authorized",
+      "rationale": "Priority 2. Outlay-side stabilizer for the same K3s break. The ring-fence already covers the rate gap (U 13.883 vs RG 13.906 USD/hh-month), so the shortfall is the flat credit (28.4 USD/hh-month) against an eroding general levy."
+    },
+    {
+      "parameter": "rate_gap_clawback_collection_probability",
+      "multiplier": 0.9,
+      "onset_step": 36,
+      "rationale": "Priority 3. TRP passes by identity (TR_pay 0.500 = cap). Probe: at q_col 0.9, TR_pay is 0.55 in SC_MCD_CUT, SC_MCD_CUT30 and SC_AVOID_CUT30 on A and B, so TRP FAILs. Measure TR_pay on the collected CB, and test a billed share above 0.50."
+    },
+    {
+      "parameter": "payer_best_response_access_gate_scope",
+      "proposed_lever": false,
+      "value": "evaluate K1s and K8 also at BR(y) on Omega10 for lambda' in {0, 0.5, 1}",
+      "rationale": "Priority 4. T09's best response at lambda' <= 1 is SC_IDX_SUSPEND_CUT50, where the probe gives access 0.6975 and access_sd0 0.0762 against floors of 0.90 and 0.75, while K1s and K8 pass at the exogenous SC_MCD_CUT. CLAIM-49 and CLAIM-50 FAIL."
+    },
+    {
+      "parameter": "agency_case_mix_upcoding_share",
+      "value": 0.5,
+      "onset_step": 24,
+      "rationale": "Priority 5 (probed this iteration, no gate flip). P(tau*) 1.3024 -> 1.2377; SC_MCD_CUT p25 FA A 1.013 -> 0.974. Add it as a K3 and K3s stress scenario."
+    },
+    {
+      "parameter": "k4_near_threshold_seed_stability",
+      "value": 0.01,
+      "rationale": "Priority 6 (diagnostic, no relaxation). K4 A is 42/42 with zero slack. Each probe flipped 2 of 64 seeds within 0.01 of the 0.95 ratio threshold (seeds 144, 152, 161 and others). Report the near-threshold count and a one-seed-flip stability check beside K4."
+    },
+    {
+      "parameter": "raas_vendor_holdup_price_multiplier",
+      "multiplier": 1.5,
+      "onset_step": 36,
+      "rationale": "Priority 7 (probed, no gate flip at V0). K4 42/49 and 55/64, K8 0.8226. Relevant again only if V > 0 re-enters the set."
+    },
+    {
+      "parameter": "access_gate_need_based_floor",
+      "value": "median delivered over need-based hours of Medicaid-authorized households >= SQ + 0.05, reported beside K1",
+      "rationale": "Priority 8 (still DEFERRED). T09 access 0.9426 while ADL-weighted unmet need is 0.7699 vs SQ 0.8106; K4 on O1 is 25/49."
+    },
+    {
+      "parameter": "formal_hour_credit_additionality_rule",
+      "proposed_lever": true,
+      "value": "net_new_agency_medicaid_hours_vs_t23_baseline",
+      "rationale": "Priority 9 (still DEFERRED). Cheapest outlay-side lever against the K3s break; credit_phm 28.446 USD/hh-month on all credited hours."
+    }
+  ]
+}

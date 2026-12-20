@@ -8,15 +8,18 @@ domains:
     status: active
     archetype: stackelberg_abm
     path: domains/elder_care_raas
-    latest_iter: iter_009
+    latest_iter: iter_010
     latest_iter_status: unsealed_diagnostic
     last_sealed_iter: iter_005
     last_sealed_iter_status: sealed_with_known_blocker_claim12
     notes: >-
       iter_001-005 sealed (iter_005 via its audit note, acknowledging CLAIM-12 and CLAIM-38).
-      iter_006-009 are unsealed diagnostics by design: C3 fails on Release blockers
-      (006: CLAIM-12, CLAIM-38; 007: CLAIM-12, CLAIM-38, CLAIM-47; 008: CLAIM-12; 009: CLAIM-47, K4 seed count).
-      iter_001-008 world states record legacy runs/iter_NNN/ paths (resolved in memory); iter_009 records the canonical path.
+      iter_006-010 are unsealed diagnostics: C3 fails on Release blockers
+      (006: CLAIM-12, CLAIM-38; 007: CLAIM-12, CLAIM-38, CLAIM-47; 008: CLAIM-12; 009: CLAIM-47, K4 seed count;
+      010: CLAIM-47, K3s under episode-correlated estate avoidance; F = 35 clears K4).
+      v1 closure rule (README): verify-seal STRICT passes and no critical/high probe-backed gate break; iter_010 meets
+      neither (red team: K3s critical, TRP high); no deferred shock flips a gate, so the iter_011 trigger did not fire.
+      iter_001-008 world states record legacy runs/iter_NNN/ paths (resolved in memory); iter_009-010 record the canonical path.
   - slug: urban_idle_asset_sharing
     display_name: "Urban Idle-Asset Sharing Coalitions (Seattle feeder-hex microgrids)"
     status: active
@@ -44,12 +47,13 @@ domains:
     status: active
     archetype: matching
     path: domains/ai_labor_reallocation
-    latest_iter: iter_003
+    latest_iter: iter_004
     latest_iter_status: unsealed_diagnostic
     last_sealed_iter: null
     notes: >-
-      iter_001, iter_002 and iter_003 are unsealed diagnostics (no acknowledged claims). iter_001 fails CLAIM-3;
-      iter_002 fails CLAIM-2 (firing at exactly the clawback month, plus flooding). iter_003 integrates all 11 iter_002
-      shocks and passes CLAIM-1 and CLAIM-3 (central and strategic poachers, with pool exit 0.02) but fails CLAIM-2: the
-      scaled termination debit works as a hiring freeze, so post-credit terminations and affiliate rotation still pay
-      after full clawback. See reports/ai_labor_reallocation_iter_003.md.
+      iter_001 to iter_004 are unsealed diagnostics (no acknowledged claims). iter_001 fails CLAIM-3; iter_002 and
+      iter_003 fail CLAIM-2. iter_004 integrates all 10 iter_003 shocks (cash-settled debits, train-or-pay, terminal
+      value, dual CLAIM-2 gate, triple-stress tau*, countercyclical cap, affiliate poach rule, fallback) and passes
+      CLAIM-1 and CLAIM-3, but fails CLAIM-2 honestly: the raw per-(rank, variant) medians pass, while the
+      placebo-differenced p90 (1.28 MUSD, driven by the over-bandwidth flood that the t = 60 terminal value makes
+      profitable) and planner_J (+0.09 MUSD, affiliate poach rotation) fail. See reports/ai_labor_reallocation_iter_004.md.

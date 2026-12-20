@@ -1,0 +1,627 @@
+{
+  "run_id": "iter_004",
+  "domain": "ai_labor_reallocation",
+  "epistemic_status": "audited",
+  "sources": [
+    {
+      "source_id": "bls_oews_2024",
+      "publisher": "U.S. Bureau of Labor Statistics, OEWS (May 2024 release)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Federal statistical agency survey of employers; no stake in AI adoption narratives."
+    },
+    {
+      "source_id": "bls_jolts_information",
+      "publisher": "U.S. Bureau of Labor Statistics, JOLTS (information sector)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Federal establishment survey; sector aggregate, not occupation-specific."
+    },
+    {
+      "source_id": "bls_ep_2023_33",
+      "publisher": "U.S. Bureau of Labor Statistics, Employment Projections 2023-33",
+      "source_type": "projection",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Neutral agency, but a model projection made before most generative-AI adoption data."
+    },
+    {
+      "source_id": "nyfed_recent_grads_2025",
+      "publisher": "Federal Reserve Bank of New York, The Labor Market for Recent College Graduates (2025 update)",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Central-bank research tabulation of Census ACS microdata; no product stake."
+    },
+    {
+      "source_id": "stanford_del_canaries_2025",
+      "publisher": "Stanford Digital Economy Lab working paper on early-career employment in AI-exposed occupations",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Academic authors using payroll-processor (ADP) microdata; no product stake, but a working paper (not peer reviewed) whose exposure-based design shows correlation, not identified AI causation; ADP client firms may not be representative."
+    },
+    {
+      "source_id": "dol_registered_apprenticeship",
+      "publisher": "U.S. Department of Labor, Registered Apprenticeship data",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Administrative records of the agency that runs the program."
+    },
+    {
+      "source_id": "dol_wioa_training",
+      "publisher": "U.S. Department of Labor, WIOA performance and training data",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Administrative records of funded occupational training."
+    },
+    {
+      "source_id": "scarring_meta",
+      "publisher": "Peer-reviewed labor economics on graduating in a recession and job displacement",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Academic literature (e.g. Oreopoulos, von Wachter and Heisz 2012; Davis and von Wachter 2011)."
+    },
+    {
+      "source_id": "copilot_rct_2023",
+      "publisher": "Randomized experiment on an AI coding assistant, authored by the assistant's vendor team",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "commercial_stake",
+      "cui_bono_note": "Authored by the assistant vendor's own team; a large speedup on one toy HTTP-server task supports product sales and pricing. Preprint, single synthetic task, no real codebase or review cost."
+    },
+    {
+      "source_id": "ai_dev_field_experiments_2024",
+      "publisher": "Three firm field experiments with an AI coding assistant (academic and industry co-authors)",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "commercial_stake",
+      "cui_bono_note": "Co-authors include employees of the tool vendor, which also supplied the tool and firm access; a positive uplift supports its sales. Academic co-authors and pre-registered design mitigate but do not remove the stake."
+    },
+    {
+      "source_id": "metr_rct_2025",
+      "publisher": "METR randomized controlled trial with experienced open-source developers",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Non-profit evaluator; small sample (16 developers, about 246 issues)."
+    },
+    {
+      "source_id": "vendor_media_replacement_claims",
+      "publisher": "AI vendor executives' public forecasts and media coverage of AI replacing junior coders",
+      "source_type": "advocacy_or_media",
+      "incentive_bias": "commercial_stake",
+      "cui_bono_note": "Vendors gain sales and valuation, and media gain engagement, if buyers believe AI replaces junior headcount; no measured distribution stands behind the 70-90% figure."
+    },
+    {
+      "source_id": "eng_practice_estimates",
+      "publisher": "Engineering-management practitioner estimates (no measured series)",
+      "source_type": "projection",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Assumption ranges from practice; no measured distribution exists."
+    },
+    {
+      "source_id": "policy_design_space",
+      "publisher": "Cartridge policy design ranges (state apprenticeship credits, WIOA individual training accounts)",
+      "source_type": "projection",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Bounds chosen for the lever search, anchored on existing program designs (state apprenticeship credits, WIOA individual training accounts, incremental hiring credits). No outside stake; the bounds bind C2 lever grids and C3 policies, and the training_levy_rate cap already sits above real-world precedent."
+    },
+    {
+      "source_id": "redteam_stress_assumptions",
+      "publisher": "iter_001 adversarial red team (04_redteam_audit.json next_iter_shocks)",
+      "source_type": "projection",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Stress-test magnitudes chosen by the iter_001 adversarial red team to break the mechanism; assumptions, not measurements. No commercial or political stake, but chosen as adverse tail values (each prior's max is the red team's point stress value), so they bias toward pessimism by design and must not be read as central estimates."
+    },
+    {
+      "source_id": "occupational_mobility_cps_sipp",
+      "publisher": "Peer-reviewed occupational-mobility research on U.S. SIPP microdata: Carrillo-Tudela and Visschers, 'Unemployment and Endogenous Reallocation over the Business Cycle', Econometrica 91(3), 2023, pp. 1119-1153 (IZA DP 13307, 2020; SIPP panels 1984-2008, 1983-2014); monthly hazard derived with BLS CPS labor force flows (U to E). Kambourov-Manovskii and Moscarini-Thomsson cited as background only.",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Academic labor economists using federal household-survey microdata, plus the BLS CPS flows table; no product or policy stake. The published figures are shares of re-employments that change one-digit major occupation (all U.S. workers, 1983-2014), not a monthly exit hazard for software-trained juniors, so the hazard is a derived product of two all-worker statistics and carries large external-validity risk for CS-trained entrants."
+    },
+    {
+      "source_id": "redteam_stress_assumptions_iter_002",
+      "publisher": "iter_002 adversarial red team (04_redteam_audit.json next_iter_shocks)",
+      "source_type": "projection",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Stress-test magnitudes chosen by the iter_002 red team to break the mechanism; assumptions, not measurements. No commercial or political stake, but values were picked as adverse cases, so medians given here are range midpoints, not central estimates."
+    },
+    {
+      "source_id": "training_levy_precedents",
+      "publisher": "Public training-levy schemes: UK Apprenticeship Levy (0.5% of pay bills above GBP 3m, with unspent levy funds expiring), France taxe d'apprentissage and contribution supplementaire a l'apprentissage (CSA, a surcharge on firms of 250+ staff below an apprentice-share threshold)",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Statutory designs of public training-levy schemes (UK Apprenticeship Levy, French taxe d'apprentissage and CSA), cited from recollection without network access. Governments that run these schemes have some stake in presenting them as effective, but the designs themselves are statutory facts. They show only that conditional levy surcharges exist; they measure neither the surcharge that deters a junior hiring strike nor the hiring response. Backs only the rule-coded train_or_pay_levy_rule; must not back a hard invariant until the rates and thresholds are verified against the statutes."
+    },
+    {
+      "source_id": "redteam_stress_assumptions_iter_003",
+      "publisher": "iter_003 adversarial red team (04_redteam_audit.json next_iter_shocks)",
+      "source_type": "projection",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Stress-test magnitudes chosen by the iter_003 adversarial red team to break the mechanism; assumptions and a planner valuation, not measurements. No commercial or political stake, but each prior's max is the red team's adverse point value (coalition share 0.5, dilution multiplier 2.0), so the ranges carry no median and must be used as stress arms, not sampled uniformly as if central."
+    }
+  ],
+  "hard_invariants": {
+    "software_dev_employment_us": {
+      "min": 1550000.0,
+      "max": 1750000.0,
+      "median": 1650000.0,
+      "unit": "persons",
+      "source_id": "bls_oews_2024",
+      "is_skewed_domain": false
+    },
+    "software_dev_annual_wage_usd": {
+      "min": 79000.0,
+      "max": 212000.0,
+      "mean": 144500.0,
+      "median": 133000.0,
+      "p90": 212000.0,
+      "unit": "usd_per_year",
+      "source_id": "bls_oews_2024",
+      "is_skewed_domain": true
+    },
+    "entry_level_annual_wage_usd": {
+      "min": 79000.0,
+      "max": 104000.0,
+      "median": 90000.0,
+      "unit": "usd_per_year",
+      "source_id": "bls_oews_2024",
+      "is_skewed_domain": true
+    },
+    "recent_grad_unemployment_rate_cs": {
+      "min": 0.061,
+      "max": 0.075,
+      "median": 0.068,
+      "unit": "share",
+      "source_id": "nyfed_recent_grads_2025",
+      "is_skewed_domain": false
+    },
+    "recent_grad_underemployment_rate_cs": {
+      "min": 0.15,
+      "max": 0.19,
+      "median": 0.165,
+      "unit": "share",
+      "source_id": "nyfed_recent_grads_2025",
+      "is_skewed_domain": false
+    },
+    "early_career_ai_exposed_employment_change": {
+      "min": -0.16,
+      "max": -0.1,
+      "median": -0.13,
+      "unit": "relative_change",
+      "source_id": "stanford_del_canaries_2025",
+      "is_skewed_domain": false
+    },
+    "monthly_separation_rate_information": {
+      "min": 0.02,
+      "max": 0.032,
+      "median": 0.026,
+      "unit": "share_per_month",
+      "source_id": "bls_jolts_information",
+      "is_skewed_domain": false
+    },
+    "apprenticeship_completion_rate": {
+      "min": 0.35,
+      "max": 0.5,
+      "median": 0.42,
+      "unit": "share",
+      "source_id": "dol_registered_apprenticeship",
+      "is_skewed_domain": false
+    },
+    "early_career_scarring_earnings_penalty_share": {
+      "min": 0.05,
+      "max": 0.1,
+      "median": 0.07,
+      "unit": "share_of_annual_earnings",
+      "source_id": "scarring_meta",
+      "is_skewed_domain": false
+    },
+    "scarring_penalty_half_life_years": {
+      "min": 3.0,
+      "max": 5.0,
+      "median": 4.0,
+      "unit": "years",
+      "source_id": "scarring_meta",
+      "is_skewed_domain": false
+    }
+  },
+  "uncertain_priors": {
+    "junior_task_automation_share_vendor_claim": {
+      "min": 0.7,
+      "max": 0.9,
+      "unit": "share_of_junior_tasks",
+      "source_id": "vendor_media_replacement_claims",
+      "is_skewed_domain": false
+    },
+    "software_dev_employment_growth_2023_33": {
+      "min": 0.12,
+      "max": 0.2,
+      "median": 0.17,
+      "unit": "share_over_10_years",
+      "source_id": "bls_ep_2023_33",
+      "is_skewed_domain": false
+    },
+    "experienced_dev_ai_time_change_share": {
+      "min": 0.02,
+      "max": 0.39,
+      "median": 0.19,
+      "unit": "share_change_in_completion_time",
+      "source_id": "metr_rct_2025",
+      "is_skewed_domain": false
+    },
+    "senior_review_hours_per_junior_month": {
+      "min": 15.0,
+      "max": 40.0,
+      "median": 25.0,
+      "unit": "hours_per_month",
+      "source_id": "eng_practice_estimates",
+      "is_skewed_domain": false
+    },
+    "mentoring_span_juniors_per_senior": {
+      "min": 1.0,
+      "max": 4.0,
+      "median": 2.0,
+      "unit": "juniors_per_senior",
+      "source_id": "eng_practice_estimates",
+      "is_skewed_domain": false
+    },
+    "trained_junior_poaching_rate_annual": {
+      "min": 0.15,
+      "max": 0.35,
+      "median": 0.25,
+      "unit": "share_per_year",
+      "source_id": "eng_practice_estimates",
+      "is_skewed_domain": false
+    },
+    "junior_to_mid_promotion_months": {
+      "min": 18.0,
+      "max": 36.0,
+      "median": 24.0,
+      "unit": "months",
+      "source_id": "eng_practice_estimates",
+      "is_skewed_domain": false
+    },
+    "mid_to_senior_promotion_months": {
+      "min": 36.0,
+      "max": 60.0,
+      "median": 48.0,
+      "unit": "months",
+      "source_id": "eng_practice_estimates",
+      "is_skewed_domain": false
+    },
+    "ai_task_speedup_share": {
+      "min": 0.0,
+      "max": 0.89,
+      "mean": 0.558,
+      "unit": "share",
+      "source_id": "copilot_rct_2023",
+      "is_skewed_domain": false
+    },
+    "ai_completed_task_uplift_share": {
+      "min": 0.0,
+      "max": 0.46,
+      "mean": 0.26,
+      "unit": "share",
+      "source_id": "ai_dev_field_experiments_2024",
+      "is_skewed_domain": false
+    },
+    "retraining_lag_months": {
+      "min": 6.0,
+      "max": 18.0,
+      "median": 9.0,
+      "unit": "months",
+      "source_id": "dol_wioa_training",
+      "is_skewed_domain": true
+    },
+    "mid_level_apprentice_reclassification_share": {
+      "min": 0.0,
+      "max": 0.1,
+      "unit": "share_of_mids_per_year",
+      "source_id": "redteam_stress_assumptions",
+      "is_skewed_domain": false
+    },
+    "voucher_credential_inflation_share": {
+      "min": 0.0,
+      "max": 0.5,
+      "unit": "share_of_voucher_completions",
+      "source_id": "redteam_stress_assumptions",
+      "is_skewed_domain": false
+    },
+    "training_levy_base_erosion_share": {
+      "min": 0.0,
+      "max": 0.25,
+      "unit": "share_of_levy_base",
+      "source_id": "redteam_stress_assumptions",
+      "is_skewed_domain": false
+    },
+    "junior_wage_productivity_passthrough_share": {
+      "min": 0.0,
+      "max": 0.5,
+      "unit": "share",
+      "source_id": "redteam_stress_assumptions",
+      "is_skewed_domain": false
+    },
+    "involuntary_termination_scarring_months": {
+      "min": 0.0,
+      "max": 6.0,
+      "unit": "junior_months",
+      "source_id": "redteam_stress_assumptions",
+      "is_skewed_domain": false
+    },
+    "pool_exit_to_adjacent_occupation_rate_monthly": {
+      "min": 0.005,
+      "max": 0.12,
+      "median": 0.02,
+      "unit": "share_of_pool_per_month",
+      "source_id": "occupational_mobility_cps_sipp",
+      "is_skewed_domain": false
+    },
+    "pool_exit_partial_scarring_share": {
+      "min": 0.25,
+      "max": 0.75,
+      "median": 0.5,
+      "unit": "share_of_shadow_cost",
+      "source_id": "redteam_stress_assumptions_iter_002",
+      "is_skewed_domain": false
+    },
+    "strategic_poacher_firm_share": {
+      "min": 0.0,
+      "max": 0.2,
+      "unit": "share_of_firms",
+      "source_id": "redteam_stress_assumptions_iter_002",
+      "is_skewed_domain": false
+    },
+    "junior_hiring_strike_coalition_share": {
+      "min": 0.0,
+      "max": 0.5,
+      "unit": "share_of_firms",
+      "source_id": "redteam_stress_assumptions_iter_003",
+      "is_skewed_domain": false
+    },
+    "over_bandwidth_dilution_shadow_cost_multiplier": {
+      "min": 1.0,
+      "max": 2.0,
+      "unit": "multiple_of_dilution_charge",
+      "source_id": "redteam_stress_assumptions_iter_003",
+      "is_skewed_domain": false
+    }
+  },
+  "tunable_levers": {
+    "apprenticeship_wage_credit_share": {
+      "min": 0.0,
+      "max": 0.5,
+      "unit": "share_of_junior_wage",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "senior_mentorship_ratio_cap": {
+      "min": 1.0,
+      "max": 4.0,
+      "unit": "credited_apprentices_per_senior",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "voucher_retraining_months": {
+      "min": 0.0,
+      "max": 18.0,
+      "unit": "months",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "clawback_retention_months": {
+      "min": 0.0,
+      "max": 24.0,
+      "unit": "months",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "training_levy_rate": {
+      "min": 0.0,
+      "max": 0.03,
+      "unit": "share_of_payroll_and_compute_spend",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "over_bandwidth_credit_share": {
+      "min": 0.0,
+      "max": 1.0,
+      "unit": "share_of_credit_paid_above_bandwidth",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "net_additionality_baseline_months": {
+      "min": 0.0,
+      "max": 24.0,
+      "unit": "months",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "per_worker_lifetime_credit_months": {
+      "min": 6.0,
+      "max": 24.0,
+      "unit": "months",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "clawback_vesting_rule": {
+      "min": 0.0,
+      "max": 1.0,
+      "unit": "rule_code",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "net_additionality_quota_counting_rule": {
+      "min": 0.0,
+      "max": 1.0,
+      "unit": "rule_code",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "net_additionality_baseline_demand_index": {
+      "min": 0.0,
+      "max": 1.0,
+      "unit": "rule_code",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "idle_fund_levy_rebate_rule": {
+      "min": 0.0,
+      "max": 1.0,
+      "unit": "rule_code",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "corporate_group_debit_scope": {
+      "min": 1.0,
+      "max": 2.0,
+      "unit": "firms_per_group",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "poach_training_compensation_share": {
+      "min": 0.0,
+      "max": 1.0,
+      "unit": "share_of_origin_training_cost",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "termination_debit_settlement_rule": {
+      "min": 0.0,
+      "max": 1.0,
+      "unit": "rule_code",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "train_or_pay_levy_rule": {
+      "min": 0.0,
+      "max": 1.0,
+      "unit": "rule_code",
+      "source_id": "training_levy_precedents",
+      "is_skewed_domain": false
+    },
+    "train_or_pay_surcharge_months": {
+      "min": 0.0,
+      "max": 36.0,
+      "unit": "junior_wage_months_per_missing_hire",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "train_or_pay_target_share": {
+      "min": 0.0,
+      "max": 1.0,
+      "unit": "share_of_replacement_hiring_flow",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "countercyclical_credit_outlay_cap_rule": {
+      "min": 0.0,
+      "max": 1.0,
+      "unit": "rule_code",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "affiliate_poach_rotation_rule": {
+      "min": 0.0,
+      "max": 1.0,
+      "unit": "rule_code",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    }
+  },
+  "counter_hypotheses": [
+    "AI assistance raises junior productivity most (field experiments show larger uplift for less-experienced developers), so firms may hire more juniors, not fewer; the hollow-out may not occur without policy.",
+    "The 2022-2025 fall in early-career tech hiring reflects interest rates and post-pandemic over-hiring, not AI; a rate cycle would restore junior demand regardless of apprenticeship levers.",
+    "Senior bandwidth may not be the binding constraint by t = 36: if AI code review and tooling cut senior review hours per junior or raise senior output, the mid/senior shortage need not materialize, and subsidized junior supply would add underemployment instead. Falsified if senior vacancy durations and the senior-to-entry wage premium rise across 2027-2029.",
+    "Low additionality: hiring credits historically pay largely for hires firms would have made anyway, and firms can relabel existing juniors or mid-levels as credited apprentices, so the wage credit may buy little net pipeline per levy dollar. Falsified if credited hires exceed a pre-policy firm-specific hiring baseline by a margin comparable to the credit volume.",
+    "Levy incidence can backfire: a payroll/compute training levy may be passed through to junior wages or push firms toward offshoring or further automation, reducing net junior demand. Falsified if junior headcount at levied firms does not fall relative to comparable unlevied firms after introduction.",
+    "Displaced entry-level workers may reallocate on their own to adjacent non-software knowledge occupations; a software-only matching market would then overstate unmatched scarring. Falsified if CS and computer-engineering graduates' underemployment keeps rising faster than the all-major rate in the NY Fed series.",
+    "Portable retraining vouchers may not raise re-employment or earnings within the 60-month horizon: the WIA Adult and Dislocated Worker Gold Standard randomized evaluation found that access to funded training did not raise earnings or employment within about 30 months, so voucher_retraining_months may mainly reorder the matching queue (compounded by voucher_credential_inflation_share) rather than add pipeline. Falsified if voucher completers' 24-month re-employment in the trained occupation exceeds a randomized or matched non-voucher comparison group by a margin that covers the voucher cost.",
+    "A pre-promotion training-compensation fee (poach_training_compensation_share) may work as a mobility tax on juniors: outside firms bid less for trained apprentices, so junior wages and job-to-job moves fall and origin firms capture the rent, as with training-repayment clauses and non-compete-style frictions; the senior-pipeline gain could then come at the cost of junior pay rather than added training. Falsified if, in the sim and in firms using repayment clauses, poached juniors' wage gains and job-to-job move rates do not fall relative to fee-free comparison firms.",
+    "A train-or-pay surcharge (train_or_pay_levy_rule = 1) may raise fund revenue rather than junior hiring: large firms can treat the surcharge as a price and pay it, meet the target with low-quality or short-tenure hires that churn out after the trailing 12-month window, or move entry-level work offshore. Precedent points this way (auditor recollection, verify before reuse): many French firms of 250+ staff pay the CSA rather than reach its apprentice share, and UK apprenticeship starts fell after the 2017 levy began. Falsified if, in the coalition-strike arm, striking firms' in-bandwidth junior hires and 24-month junior retention under rule 1 rise toward the target share while surcharge revenue per firm falls, rather than surcharge revenue rising with hires flat.",
+    "The countercyclical_credit_outlay_cap_rule is procyclical for hiring: it scales credits down when outlay outruns trailing revenue plus balance, which happens in a demand collapse or AI-capability jump, exactly when unmatched pool months and scarring peak; it may protect the fund's p10 balance at the cost of the pipeline and J. Falsified if, in ai_capability_jump, demand_tail_t36 and vendor_replacement_stress, rule 1 keeps credited in-bandwidth hires and the pipeline ratio at t = 60 within the paired CI of rule 0 while raising the fund p10."
+  ],
+  "dataset_path": "domains/ai_labor_reallocation/runs/iter_004/01_dataset.parquet",
+  "checksum_sha256": "614f3b9ff2b9d6c0b6b99a29e6833c9be191950c4ae5da72895e8f48d42990ab",
+  "audit_notes": [
+    "[carried from iter_001 audit] GLOBAL: all 74 dataset rows carry verify_before_reuse = true (figures transcribed without network access); every bound below, hard invariants included, must be re-checked against the primary table before any external use.",
+    "[carried from iter_001 audit] RE-TAG copilot_rct_2023: incentive_bias low_neutral -> commercial_stake (vendor-authored experiment).",
+    "[carried from iter_001 audit] RE-TAG ai_dev_field_experiments_2024: incentive_bias low_neutral -> commercial_stake (vendor-employed co-authors, vendor-supplied tool and firm access).",
+    "[carried from iter_001 audit] RE-NOTE stanford_del_canaries_2025 and vendor_media_replacement_claims: cui_bono_note expanded (working-paper status and non-causal design; media engagement stake). Bias tags unchanged.",
+    "[carried from iter_001 audit] DEMOTE ai_task_speedup_share hard_invariants -> uncertain_priors: biased source; single synthetic task with weak external validity. min widened 0.21 -> 0.0 (METR real-repository RCT finds slowdowns for experienced developers); mean 0.558 and max 0.89 kept.",
+    "[carried from iter_001 audit] DEMOTE ai_completed_task_uplift_share hard_invariants -> uncertain_priors: biased source; pooled estimate across three firms with large SE and heterogeneous firm effects. min widened 0.06 -> 0.0; mean 0.26 and max 0.46 kept.",
+    "[carried from iter_001 audit] DEMOTE retraining_lag_months hard_invariants -> uncertain_priors: the 6-18 month 'training plus job search to re-employment in the trained field' figure is a composite, not a statistic WIOA performance data report directly; median 9 is unverified. Re-tagged is_skewed_domain true (right-skewed duration); p90 missing, not invented. Bounds kept 6-18.",
+    "[carried from iter_001 audit] SKEW entry_level_annual_wage_usd: re-tagged is_skewed_domain true (wage metric; parquet row says false). It is a proxy (OEWS p10-p25 band of SOC 15-1252; OEWS has no experience breakdown), and the 90k 'median' is a band midpoint. No p90 or measured entry-level distribution exists in the dataset; flagged, not invented. Kept in hard_invariants as an empirical_primary low_neutral proxy; Agent 2 should sample within [79k, 104k] rather than pin 90k.",
+    "[carried from iter_001 audit] SKEW software_dev_annual_wage_usd: mean 144.5k with median 133k and p90 212k present (passes). Caveat: min/max are the p10/p90 percentiles, not support bounds; the top decile above 212k is truncated, so 212k must not be used as a wage ceiling.",
+    "[carried from iter_001 audit] CAVEAT recent_grad_unemployment_rate_cs: min 0.061 (computer science) and max 0.075 (computer engineering) are two majors' point estimates; 'median' 0.068 is their midpoint, not a distribution median. Ages 22-27, one survey year.",
+    "[carried from iter_001 audit] CAVEAT early_career_ai_exposed_employment_change: kept as a measured relative change, but attribution to AI is not identified (see counter-hypothesis on rates and over-hiring); Agent 2 must not read -13% as a causal AI effect size.",
+    "[carried from iter_001 audit] CAVEAT monthly_separation_rate_information: JOLTS information-sector aggregate for all workers, not entry-level software developers; quits and layoffs not split.",
+    "[carried from iter_001 audit] CAVEAT apprenticeship_completion_rate: national Registered Apprenticeship rates are dominated by construction trades; IT/software apprenticeship completion is not separately measured here.",
+    "[carried from iter_001 audit] CAVEAT early_career_scarring_earnings_penalty_share: 5-10% is the graduating-in-a-recession cohort penalty (averaged over employed and not); individual non-employment and displacement losses in the cited literature are larger and longer-lived, so objective_displaced_cohort_scarring_shadow_cost_usd should not be anchored at the 0.05 lower bound. Median 0.07 is a midpoint.",
+    "[carried from iter_001 audit] ISOLATE junior_task_automation_share_vendor_claim (advocacy_or_media, commercial_stake): stays in uncertain_priors with its claimed 0.7-0.9 bounds kept as the claim itself; usable only as a red-team stress scenario, never as baseline. 'Share of tasks automated' is not 'share of junior jobs replaced'; measured uplift evidence (now itself demoted) sits far below it.",
+    "[carried from iter_001 audit] SYMMETRY: experienced_dev_ai_time_change_share (METR, positive = slower) stays in uncertain_priors (n = 16 developers); AI productivity evidence in both directions now sits in uncertain_priors, none in hard_invariants.",
+    "[carried from iter_001 audit] GAP: the brief's empirical grounding for entry-to-senior ratios (OEWS/CPS) is absent: OEWS reports no seniority split and no CPS age-band series was ingested. Flagged for iter_002 ingest, not invented.",
+    "[carried from iter_001 audit] GAP: senior_review_hours_per_junior_month, mentoring_span_juniors_per_senior, trained_junior_poaching_rate_annual and both promotion-time keys rest only on eng_practice_estimates (projection); no measured series exists in the dataset. They stay uncertain_priors and the senior-pipeline CLAIM-3 result is conditional on them.",
+    "[carried from iter_001 audit] GAP: no measured wage or productivity distribution with median and p90 exists for entry-level or AI-augmented workers; only point estimates and CIs of treatment effects.",
+    "[carried from iter_001 audit] CAVEAT software_dev_employment_growth_2023_33 (bls_ep_2023_33, projection): kept in uncertain_priors; projection predates most generative-AI adoption data.",
+    "[carried from iter_001 audit] CAVEAT training_levy_rate lever: upper bound 0.03 is three times the 0.5-1% payroll levies cited abroad; kept wide for the bisection search, but solvency at tau* above 0.01 has no real-world precedent.",
+    "[carried from iter_002 audit] [iter_002 ingest] Added red-team levers over_bandwidth_credit_share, net_additionality_baseline_months, per_worker_lifetime_credit_months and stress priors under source redteam_stress_assumptions.",
+    "[carried from iter_002 audit] [iter_002 ingest] training_levy_rate bound kept at [0, 0.03]: the iter_001 audit already noted 0.03 exceeds real-world training-levy precedent (about 0.5-1% of payroll); the red-team proposal to widen it to 0.08 is left to the formal modeler and this audit.",
+    "[carried from iter_002 audit] [iter_002 ingest] No entry-to-senior ratio series or measured junior wage distribution could be ingested (no network access to BLS/CPS in the build environment); gap carried forward.",
+    "[carried from iter_002 audit] [iter_002 audit] STATUS: raw -> audited. Checksum re-computed on 01_dataset.parquet and matches checksum_sha256 (1d7614c2...3e83581); 90 rows, all verify_before_reuse = true. No new demotion needed: all 10 hard_invariants rest on empirical_primary or empirical_secondary sources tagged low_neutral; no projection, advocacy_or_media or commercial_stake source backs a hard invariant.",
+    "[carried from iter_002 audit] [iter_002 audit] STALE PARQUET TAGS: the iter_002 parquet still lists ai_task_speedup_share, ai_completed_task_uplift_share and retraining_lag_months with bucket hard_invariants, and entry_level_annual_wage_usd and retraining_lag_months with is_skewed_domain false. The ingest did not carry the iter_001 audit decisions into the dataset; this world state (demoted, skew-tagged) is authoritative and Agent 3 must read buckets and skew flags from it, not from the parquet. Flagged for the ingest owner; parquet not edited.",
+    "[carried from iter_002 audit] [iter_002 audit] ISOLATION RE-CHECK junior_task_automation_share_vendor_claim (advocacy_or_media, commercial_stake): still only in uncertain_priors at its claimed 0.7-0.9; no new source corroborates it. The red team's AI-capability jump shock (early_career_ai_exposed_employment_change x2.0 from t = 24, about -26%) is a timed stress arm on the measured series, not an adoption of the vendor claim; Agent 2 must keep both out of the baseline arm.",
+    "[carried from iter_002 audit] [iter_002 audit] RE-NOTE redteam_stress_assumptions: tag projection / low_neutral kept (no commercial or political stake), cui_bono_note expanded: each stress prior's max equals the red team's adverse point value, so the [0, max] ranges are pessimistic by design and carry no median; Agent 2 should use the max as a stress arm and must not sample them uniformly as if central.",
+    "[carried from iter_002 audit] [iter_002 audit] RE-NOTE policy_design_space: cui_bono_note expanded to state that these bounds bind C2 lever grids and C3 policies (engine lineage checks lever values against them).",
+    "[carried from iter_002 audit] [iter_002 audit] DECISION training_levy_rate: bound kept at [0, 0.03]; the red team's proposed widening to 0.08 is rejected at Gate 1.5. Precedent (auditor recollection, verify before reuse): UK Apprenticeship Levy 0.5% of pay bill, Singapore Skills Development Levy 0.25% (capped), Quebec 1%, France about 1.2-1.7% combined apprenticeship and training taxes; 0.03 already exceeds every one of these, and the payroll-plus-compute base has no precedent at all. A policy that needs tau* above 0.03 must be reported TAU-INFEASIBLE, not rescued by a wider bracket; if Agent 2 wants an out-of-precedent sensitivity it must be a separately labelled counterfactual arm, never the recommended policy.",
+    "[carried from iter_002 audit] [iter_002 audit] CAVEAT per_worker_lifetime_credit_months [6, 24]: the range excludes 'no cap', which was the iter_001 rule, so iter_001-comparable and status-quo arms must be defined in the mechanism spec rather than by a lever value. A 24-month lifetime cap equals the clawback_retention_months max; Agent 2 should state how the two interact (a cap shorter than the retention window credits fewer months than the clawback protects).",
+    "[carried from iter_002 audit] [iter_002 audit] CAVEAT net_additionality_baseline_months: incremental hiring credits with firm baselines (e.g. the 1977-78 US New Jobs Tax Credit) still paid substantial windfall in evaluations, and a trailing-hire baseline can be gamed by suppressing hires before the window; the lever reduces but does not eliminate deadweight, so additionality must still be measured in the sim (counter-hypothesis on low additionality stays open).",
+    "[carried from iter_002 audit] [iter_002 audit] CAVEAT involuntary_termination_scarring_months [0, 6]: this is a planner valuation (a charge in junior-months of objective_displaced_cohort_scarring_shadow_cost_usd per firm-initiated termination), not a world fact. The displacement literature behind scarring_meta (e.g. Davis and von Wachter 2011) implies a positive charge, and the red team showed that 0 lets J reward the churn mill; Agent 2 should not recommend or evaluate CLAIM-2 at the 0 lower bound. Bounds kept; not invented.",
+    "[carried from iter_002 audit] [iter_002 audit] JOINT-FEASIBILITY FLAG senior_review_hours_per_junior_month x mentoring_span_juniors_per_senior: at the prior maxima (40 hours x 4 juniors) review alone takes 160 hours, about a full senior month, and the red team's x1.5 shock from t = 24 raises that to 240 hours. Both rest on eng_practice_estimates (projection). Agent 2 should impose an explicit joint constraint (span x hours <= a stated share of senior hours) rather than sample the two independently into infeasible corners.",
+    "[carried from iter_002 audit] [iter_002 audit] CAVEAT early_career_ai_exposed_employment_change: kept in hard_invariants as a measured relative change (cross-occupation, age 22-25). Auditor recollection, verify before reuse: the same working paper reports a larger decline, near 20% from the late-2022 peak, for software developers aged 22-25 specifically, measured from peak rather than relative to less-exposed peers, so the [-0.16, -0.10] bounds may understate the software-specific shift; not changed without the primary table. AI causation remains unidentified.",
+    "[carried from iter_002 audit] [iter_002 audit] CAVEAT junior_wage_productivity_passthrough_share: unit 'share' means the share of a junior's productivity growth paid as wage before promotion (w = w_J + s * (y - y_entry)); no measured series, red-team assumption only. Flat wages (s = 0) inflate retention rents and can make CLAIM-2 pass by construction, so Agent 2 should test CLAIM-2 at the 0.5 max.",
+    "[carried from iter_002 audit] [iter_002 audit] COUNTER-HYPOTHESIS added: retraining vouchers may not raise re-employment within the horizon (WIA Gold Standard randomized evaluation, auditor recollection, verify before reuse).",
+    "[carried from iter_002 audit] [iter_002 audit] GAP carried, not filled: no OEWS/CPS entry-to-senior ratio series, no measured entry-level or AI-augmented wage/productivity distribution with median and p90, and no p90 for retraining_lag_months (median 9 still unverified). No figure was invented to fill them; CLAIM-3 results stay conditional on eng_practice_estimates and redteam_stress_assumptions.",
+    "[carried from iter_003 audit] [iter_003 ingest] Added the iter_002 red-team levers clawback_vesting_rule, net_additionality_quota_counting_rule, net_additionality_baseline_demand_index, idle_fund_levy_rebate_rule, corporate_group_debit_scope (rule codes: 0 = iter_002 rule) and the paired poach_training_compensation_share.",
+    "[carried from iter_003 audit] [iter_003 ingest] Added pool_exit_to_adjacent_occupation_rate_monthly (source occupational_mobility_cps_sipp, derived monthly hazard from published re-employment occupation-change shares) and pool_exit_partial_scarring_share, strategic_poacher_firm_share under redteam_stress_assumptions_iter_002.",
+    "[carried from iter_003 audit] [iter_003 ingest] GAP: no published monthly occupational exit hazard for software-trained unemployed juniors; the [0.01, 0.05] range is derived (re-employment hazard x occupation-change share) and needs Gate 1.5 review.",
+    "[carried from iter_003 audit] [iter_003 audit] STATUS: raw -> audited. Checksum re-computed on 01_dataset.parquet and matches checksum_sha256 (5d074760...18574952); 110 rows, all verify_before_reuse = true; iteration not sealed. The carried GLOBAL note's '74 rows' refers to iter_001; the verify-before-reuse caveat applies to all 110 rows here.",
+    "[carried from iter_003 audit] [iter_003 audit] HARD INVARIANTS re-checked: the same 10 keys, all on empirical_primary or empirical_secondary sources tagged low_neutral; no new source backs a hard invariant, so no demotion. All 9 new keys enter as uncertain_priors or tunable_levers (none in hard_invariants).",
+    "[carried from iter_003 audit] [iter_003 audit] VERIFIED (publisher pages read this session, docs.iza.org DP 13307 and the Econometric Society listing): Carrillo-Tudela and Visschers report 44.4% of SIPP workers with at least one month of unemployment change major occupational group at re-employment and 53.7% after 9+ months (Gamma-corrected for coding error; uncorrected rates about 9 points higher); 21 major groups of the 2000 Census classification (one-digit level); about 30% / 38% on four task-based categories; occupation movers take about 18% (0.5 months) longer to find a job. Published as Econometrica 91(3), 2023, pp. 1119-1153. NOT verified this session: the Kambourov-Manovskii and Moscarini-Thomsson attributions and the FRBSF Economic Letter 2014-09 citation in the parquet row (verify before reuse).",
+    "[carried from iter_003 audit] [iter_003 audit] BOUND CHANGE pool_exit_to_adjacent_occupation_rate_monthly: max 0.05 -> 0.12; min 0.01 and median 0.02 kept. Reason: the ingest's derivation assumed a 0.03-0.10 monthly re-employment hazard with no source. BLS CPS labor force flows (seasonally adjusted, read this session) give U to E of about 0.21-0.26 of prior-month unemployed for Jul-Nov 2026; times the verified 0.444 occupation-change share that is about 0.09-0.12 per month for the average unemployed U.S. worker. The 0.12 cap uses the consistent pair (overall share x overall U to E), not 53.7% x the top U to E (0.14), because 9+ month spells have lower U to E hazards.",
+    "[carried from iter_003 audit] [iter_003 audit] CAVEAT pool_exit_to_adjacent_occupation_rate_monthly: median 0.02 is the iter_002 red team's point value, not an estimated median; it sits in the lower part of the range. The all-worker derivation (about 0.09-0.12) likely overstates software juniors' exit: CS-trained workers have more occupation-specific human capital, CPS U to E includes temporary-layoff recalls, and 'Computer and mathematical' is one major group, so moves into data or analyst roles inside it do not count as exits. It may also understate for long-spell pool members who give up on software. No software-specific monthly series exists; the rate is unidentified within [0.01, 0.12].",
+    "[carried from iter_003 audit] [iter_003 audit] DIRECTION for Agent 2: a HIGHER exit hazard is the adverse case for CLAIM-3 (it shrinks SQ unmatched months and the avoided-scarring share, 87% of the J gain). The red team's 0.02 is therefore a mild stress, not a tail. Agent 2 should report the CLAIM-3 J_ci lower bound at least at 0.02 and at the 0.12 max, and must not sample the hazard uniformly as if 0.02 were central or as if the range were measured.",
+    "[carried from iter_003 audit] [iter_003 audit] CAVEAT pool entrants: new graduates in the pool have no prior occupation, so the SIPP 'change occupation at re-employment' share does not strictly apply to them; their outside exit is closer to taking a non-software first job (cf. the 0.15-0.19 CS underemployment level in recent_grad_underemployment_rate_cs, a stock, not a hazard). If the sim distinguishes entrants from separated juniors, both use this prior; flagged, not split.",
+    "[carried from iter_003 audit] [iter_003 audit] STALE PARQUET STAT: the parquet row for pool_exit_to_adjacent_occupation_rate_monthly still records max 0.05 and the unsourced 0.03-0.10 re-employment hazard in its citation; this world state is authoritative. Flagged for the ingest owner; parquet not edited (checksum must still match).",
+    "[carried from iter_003 audit] [iter_003 audit] CAVEAT pool_exit_partial_scarring_share [0.25, 0.75], median 0.5: red-team assumption (projection, low_neutral); median is the midpoint. The adverse case for CLAIM-3 is the 0.25 MIN (exiters keep most of their earnings). Kambourov-Manovskii's returns to occupational tenure support a positive share but give no measured share of the scarring shadow cost (auditor recollection, verify before reuse). The joint worst case for CLAIM-3 is exit hazard 0.12 with partial share 0.25.",
+    "[carried from iter_003 audit] [iter_003 audit] CAVEAT strategic_poacher_firm_share [0, 0.2]: max is the red team's adverse point value; use 0.2 as a stress arm, not a uniform draw. No measured share of firms that hire no entrants and only poach exists in the dataset.",
+    "[carried from iter_003 audit] [iter_003 audit] CAVEAT rule-coded levers clawback_vesting_rule, net_additionality_quota_counting_rule, net_additionality_baseline_demand_index, idle_fund_levy_rebate_rule (codes 0 = iter_002 rule, 1 = proposed rule) and corporate_group_debit_scope (1 = per firm, 2 = per group of 2): these are categorical; Agent 2 must evaluate them only at their integer values, never interpolate or bisect between codes. Their [min, max] are encodings, not physical bounds.",
+    "[carried from iter_003 audit] [iter_003 audit] CAVEAT poach_training_compensation_share [0, 1]: precedent exists only for training-cost repayment clauses and transfer-style fees; a share of 1 (full origin training cost) is the upper design bound, not a precedent. A fee charged to the hiring firm may lower junior wages or outside offers rather than only redistribute between firms (new counter-hypothesis below).",
+    "[carried from iter_003 audit] [iter_003 audit] CAVEAT red-team shock early_career_ai_exposed_employment_change x3.0 from t = 36 (about -30% to -48%): a timed stress arm on the measured hard invariant, outside its measured [-0.16, -0.10]; the hard invariant's bounds are unchanged and the shock must stay out of the baseline arm, like the vendor claim.",
+    "[carried from iter_003 audit] [iter_003 audit] COUNTER-HYPOTHESIS added: training-compensation fees on poaching may act as a mobility tax on juniors.",
+    "[carried from iter_003 audit] [iter_003 audit] GAPS carried, not filled: no OEWS/CPS entry-to-senior ratio series; no measured entry-level or AI-augmented wage distribution with median and p90; no p90 for retraining_lag_months; no software-specific occupational exit hazard. No figure was invented to fill them.",
+    "[iter_004 ingest] Added the iter_003 red-team levers termination_debit_settlement_rule, train_or_pay_levy_rule (with train_or_pay_surcharge_months and train_or_pay_target_share), countercyclical_credit_outlay_cap_rule and affiliate_poach_rotation_rule (rule codes: 0 = iter_003 rule).",
+    "[iter_004 ingest] Added junior_hiring_strike_coalition_share and over_bandwidth_dilution_shadow_cost_multiplier under redteam_stress_assumptions_iter_003 (assumptions and a planner valuation, not measurements).",
+    "[iter_004 ingest] pool_exit_to_adjacent_occupation_rate_monthly: min 0.01 -> 0.005 per the owner's iter_004 brief ([0.005, 0.12] sensitivity bounds); median 0.02 and the Gate 1.5 max 0.12 kept. Still a DERIVED empirical prior (BLS CPS U-to-E flows x SIPP occupation-change share), not a published monthly series.",
+    "[iter_004 ingest] GAP: the train-or-pay precedents are cited from recollection (no network access in the build environment); no measured surcharge that deters a junior hiring strike exists.",
+    "[iter_004 audit] STATUS: raw -> audited. Iteration not sealed (no MANIFEST.sha256). Checksum re-computed on 01_dataset.parquet and matches checksum_sha256 (614f3b9f...42990ab); 127 rows, all verify_before_reuse = true. The carried GLOBAL verify-before-reuse caveat applies to all 127 rows.",
+    "[iter_004 audit] HARD INVARIANTS re-checked: the same 10 keys, all on empirical_primary or empirical_secondary sources tagged low_neutral; no new key enters hard_invariants and no demotion is needed. No key moved between buckets.",
+    "[iter_004 audit] SKEW re-checked: none of the 8 new keys is a wage, income, adoption or market-size metric; is_skewed_domain false is correct for all of them, and none carries a mean. No median or p90 was added to any new key.",
+    "[iter_004 audit] REVIEWED pool_exit_to_adjacent_occupation_rate_monthly min 0.01 -> 0.005 (ingest change, kept): [0.005, 0.12] are the owner's iter_004 sensitivity bounds. The prior is a DERIVED empirical prior, not a published series: monthly hazard = BLS CPS labor-force-flow U-to-E rate (about 0.21-0.26 for Jul-Nov 2026, read in the iter_003 audit) x the SIPP share of re-employed workers who change major occupation (0.444, Carrillo-Tudela and Visschers, Econometrica 2023), both all-worker statistics, which gives the 0.12 max.",
+    "[iter_004 audit] CAVEAT pool_exit min 0.005: no data point supports it; it is an owner sensitivity floor below anything the derivation yields. It is the FAVOURABLE side for CLAIM-3 (lower exit = more unmatched months avoided), so widening it adds no adverse coverage; a CLAIM-3 pass that holds only in [0.005, 0.02) is conditional, and the iter_003 direction stands: report the CLAIM-3 J_ci lower bound at 0.02 and at the 0.12 max.",
+    "[iter_004 audit] CAVEAT pool_exit median 0.02 (kept, not re-estimated): the iter_002 red team's point value, not an estimated median; no median exists for this derived hazard. Agent 2 must not sample the range uniformly or treat 0.02 as central.",
+    "[iter_004 audit] STALE PARQUET STAT: the parquet now holds two minima for pool_exit (stat min 0.01 and stat min_iter_004 0.005) and still records max 0.05 with the unsourced 0.03-0.10 re-employment hazard in its citation. This world state ([0.005, 0.12], median 0.02) is authoritative; flagged for the ingest owner; parquet not edited.",
+    "[iter_004 audit] STALE PARQUET TAGS carried: the parquet still lists ai_task_speedup_share, ai_completed_task_uplift_share and retraining_lag_months under hard_invariants; they stay in uncertain_priors here, as audited since iter_001.",
+    "[iter_004 audit] RULE-CODED (categorical 0/1) new levers: termination_debit_settlement_rule (1 = cash settlement), train_or_pay_levy_rule (1 = surcharge on trailing in-bandwidth junior hiring shortfall), countercyclical_credit_outlay_cap_rule (1 = scale credits by trailing revenue plus balance over outlay) and affiliate_poach_rotation_rule (1 = intra-group poach treated as termination plus rehire); 0 = iter_003 rule. Evaluate them only at 0 and 1; never interpolate or bisect between codes. [0, 1] is an encoding, not a bound.",
+    "[iter_004 audit] CONDITIONAL levers train_or_pay_surcharge_months [0, 36] and train_or_pay_target_share [0, 1] are continuous but active only when train_or_pay_levy_rule = 1; at rule 0 they must be held fixed, and rule 1 with surcharge 0 or target share 0 is degenerate (equal to rule 0). Agent 2 should grid them only inside the rule-1 arm.",
+    "[iter_004 audit] CAVEAT train_or_pay_surcharge_months max 36 (kept, not widened or narrowed): no measured counterpart. Precedent (auditor recollection, verify before reuse): the French CSA applies to firms of 250+ staff below a 5% work-study share at up to about 0.6% of payroll, which in an illustrative firm works out to a few months of wage per missing apprentice (auditor arithmetic on recollected rates). 36 junior-wage months (about 270k USD at the 90k entry median) is roughly an order of magnitude above it. Kept wide so the search can find a deterring value, but a recommended surcharge above about 6 months must be labelled out-of-precedent, as with training_levy_rate.",
+    "[iter_004 audit] CAVEAT train_or_pay levy burden: the surcharge is an additional levy on top of training_levy_rate; the iter_002 decision that tau* above 0.03 is TAU-INFEASIBLE must not be bypassed by moving burden into the surcharge. Agent 2 should report total levy plus surcharge per firm as a share of payroll and compute.",
+    "[iter_004 audit] SOURCE CHECK training_levy_precedents (empirical_secondary, low_neutral kept): recollected statutes, unverified this session (no network). Auditor recollection, verify before reuse: UK levy 0.5% of pay bill less a GBP 15,000 allowance (so it bites above about GBP 3m), unspent funds expire after 24 months; France taxe d'apprentissage about 0.68% of payroll plus the CSA. cui_bono_note expanded; the source backs only a rule code.",
+    "[iter_004 audit] NOTE train_or_pay_levy_rule uses source training_levy_precedents while every other rule-coded lever uses policy_design_space; kept as ingested (parquet row matches). Its [0, 1] encoding is a design choice; the precedent shows only that the rule type exists.",
+    "[iter_004 audit] SOURCE CHECK redteam_stress_assumptions_iter_003 (projection, low_neutral kept): cui_bono_note expanded to state that each max is the red team's adverse point value and the ranges carry no median.",
+    "[iter_004 audit] CAVEAT junior_hiring_strike_coalition_share [0, 0.5]: red-team assumption, no measured share; 0.5 (the largest 10 of 20 firms posting zero junior vacancies from t = 6) is the stress arm, 0 the baseline. A sustained half-of-market tacit strike has no precedent in the dataset and could face antitrust exposure if coordinated; use 0.5 as a stress arm run at junior_wage_productivity_passthrough_share 0.5 (the red team's condition), not as a uniform draw.",
+    "[iter_004 audit] CAVEAT over_bandwidth_dilution_shadow_cost_multiplier [1.0, 2.0]: a planner valuation, not a world fact (like involuntary_termination_scarring_months); kept in uncertain_priors. Raising it makes over-bandwidth floods score worse in J and so makes CLAIM-2.planner_J EASIER to pass by valuation rather than by mechanism. Agent 2 must report the frontier J ranking and every CLAIM-2 result at both 1.0 (iter_003 charge) and 2.0, and a pass that holds only at 2.0 is conditional on the valuation.",
+    "[iter_004 audit] CAVEAT termination_debit_settlement_rule: cash settlement removes debits from the posting belief, but the charge can be passed through to junior wages or deter hiring by small firms; the debit-gift placebo in B.11 is the test. The charge level (at least s x w_J per credit month or a scaled separation fee) is a spec choice, not a world-state bound.",
+    "[iter_004 audit] NAMING countercyclical_credit_outlay_cap_rule: despite its name, rule 1 is a solvency brake that cuts the credit share when trailing outlay exceeds trailing revenue plus max(0, balance), i.e. in downturns; for hiring it acts procyclically. Counter-hypothesis added; Agent 2 should test it in ai_capability_jump, demand_tail_t36 and vendor_replacement_stress as the red team asked.",
+    "[iter_004 audit] CAVEAT affiliate_poach_rotation_rule: it interacts with corporate_group_debit_scope (1 = per firm, 2 = per group of 2); Agent 2 must define affiliation explicitly and state which (scope, rotation) pairs are evaluated, since rule 1 has no effect if no affiliated pairs exist in the sim.",
+    "[iter_004 audit] NOT WORLD-STATE KEYS: the iter_003 red team's churn_placebo_correction_rule, fund_solvency_stress_scenario and recommendation_fallback_rule are analysis and spec rules; they belong in 02_mechanism_spec.yaml by key, not here. The solvency scenario's early_career_ai_exposed_employment_change x2.0 and senior_review_hours_per_junior_month x1.5 from t = 24 are timed stress arms; the hard invariant's measured bounds are unchanged.",
+    "[iter_004 audit] CONSISTENT: the red team's junior_wage_productivity_passthrough_share 0.5 run condition equals that prior's existing max; no bound change needed.",
+    "[iter_004 audit] COUNTER-HYPOTHESES added (2): a train-or-pay surcharge may raise revenue, not hiring; the outlay cap may be procyclical for hiring.",
+    "[iter_004 audit] GAPS carried, not filled: no OEWS/CPS entry-to-senior ratio series; no measured entry-level or AI-augmented wage distribution with median and p90; no p90 for retraining_lag_months; no software-specific occupational exit hazard; no measured surcharge that deters a hiring strike; no measured coalition-strike share. No figure was invented. No bounds were changed in this audit."
+  ]
+}
