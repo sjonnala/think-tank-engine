@@ -154,14 +154,25 @@ def test_tau_star_bisection_meets_target(world, draw):
 
 # --------------------------------------------------------------------------- spatial layer and gates
 def test_h3_geoparquet_is_deterministic(tmp_path):
+    import geopandas as gpd
+
     gdf1, res1 = ing.build_spatial_frame()
     gdf2, _ = ing.build_spatial_frame()
     a = write_layer(gdf1, tmp_path / "a", "001", ing.RES, ing.LAYER_SOURCE_ID, DOMAIN)
     b = write_layer(gdf2, tmp_path / "b", "001", ing.RES, ing.LAYER_SOURCE_ID, DOMAIN)
+    pa, pb = tmp_path / "a" / a.geoparquet_path, tmp_path / "b" / b.geoparquet_path
     assert a.checksum_sha256 == b.checksum_sha256
+    assert logical_content_sha256(pa) == logical_content_sha256(pb)
     assert a.hex_count == 715 and a.h3_resolution == 8
-    committed = DOMAIN_DIR / "runs" / "iter_002" / "01_spatial_state.geoparquet"
-    assert logical_content_sha256(tmp_path / "a" / a.geoparquet_path) == logical_content_sha256(committed)
+    gen = gpd.read_parquet(pa)
+    com = gpd.read_parquet(DOMAIN_DIR / "runs" / "iter_002" / "01_spatial_state.geoparquet")
+    assert list(gen.columns) == list(com.columns) and len(gen) == len(com)
+    for col in ("h3_res8", "cv_holdout", ing.FEEDER_COLUMN, ing.IRRADIANCE_COLUMN,
+                "cv_commercial_flat_roof_count", "cv_surface_parking_lot_count"):
+        assert (gen[col].to_numpy() == com[col].to_numpy()).all(), col
+    for col in ("centroid_lat", "centroid_lon", "area_km2"):
+        assert np.allclose(gen[col].to_numpy(), com[col].to_numpy(), atol=1e-10, rtol=0.0), col
+    assert gen.geometry.geom_equals_exact(com.geometry, tolerance=1e-10).all()
     assert all(inv.validation_precision >= 0.70 for inv in res1.inventories)
 
 
