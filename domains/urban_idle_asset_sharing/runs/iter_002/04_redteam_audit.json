@@ -1,0 +1,131 @@
+{
+  "run_id": "iter_002",
+  "target_policy_id": "P2_pk1_rc0.05_rt0.05",
+  "vulnerabilities": [
+    {
+      "type": "coalition_defection",
+      "actor": "the larger commercial_roof_owner parcel + one lot_battery_host parcel + retail_cold_storage_owner (a parcel sub-coalition that splits its own class pools)",
+      "mechanism": "Class-pool cohesion is assumed, not enforced. D1 makes the 4 class pools the contracting unit, so CLAIM-2.K_core and K_enclave are tested only on class coalitions. Nothing in the spec stops one W parcel and one P parcel (each class has only 2 parcels per feeder) from leaving their pools and contracting directly, keeping the other W/P parcels and the renter pool out. The parcel game is not in the core in about 44% of feeder games, with up to 52 USD/day of blocking excess, while pro-rata-by-capacity splits pay the pivotal roof (the one that alone saturates the battery) the same per kW as the marginal roof. SC_ENCLAVE_DEFECTION cannot see this: it only fires on feeders where the class-level enclave is profitable, which D2 makes impossible by construction. Defecting feeders median 0 is therefore a tautology, not evidence of stability.",
+      "severity": "critical",
+      "evidence": "03 anomalies [CLAIM-2] parcel-level diagnostic 'payout in the parcel core in mean 0.5566 of feeder games (max parcel excess 52.16 USD/day)'; [STRESS SC_ENCLAVE_DEFECTION] 'defecting feeders median 0', identical J 1287.10 and CI to SC_CENTRAL; 02 spec D1, D8 (K_core at class-pool level) and model_type SC_ENCLAVE_DEFECTION description; sim_iter_002.py enclave_excess() is the class-level test that gates the stress.",
+      "proposed_countermeasure": "Make the class pool binding: a multi-year pool contract with an exit fee >= the parcel's maximum blocking excess, escrowed from its payout. Or price within-class shares by marginal contribution (parcel-level least core / nucleolus subject to the class totals) instead of flat pro rata. Re-run the defection stress on parcel sub-coalitions with positive excess, and report parcel K_core alongside the class one as a release metric."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "planner's payout rule (core anchoring theta) / every class pool",
+      "mechanism": "The 'Shapley' archetype is mostly nominal: median theta = 1.000 and theta = 1 in 52.1% of games, so in more than half the feeders the payout is the pure Owen dual-price allocation. LP dual prices are piecewise constant and often degenerate. A resource that does not bind (battery kWh when PV is short, PV when storage is short) gets a price of 0, and the price jumps when the binding constraint flips. Small SAM 3 capacity errors, a month of weather, or one parcel enrolling or leaving can move a pool's payout discontinuously from Owen-zero to its Shapley share. The class-level axioms K_sym and K_dummy are audited on the anchored payout, but the fairness story told to owners (marginal contribution averaged over orders) does not describe what most of them are paid.",
+      "severity": "high",
+      "evidence": "03 anomalies [CLAIM-2] 'median anchoring theta 1.000, theta = 1 (pure Owen) in mean 0.521 of games'; 02 spec D2 (x(theta) = (1 - theta) phi + theta x_O, smallest theta in the core); coalition_game.py core_anchored() and _dual_prices().",
+      "proposed_countermeasure": "Report the payout volatility: month-to-month change in each pool's share, and the share of pools paid 0 for a resource they supplied. Replace pure duals with a smoothed core point (the core point closest to phi in L2, or the nucleolus), which stays in the core and moves continuously. Disclose theta per feeder to members, and drop the Shapley label where theta = 1."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "lot_battery_host pool (2 parcels per feeder) or commercial_roof_owner pool acting as a within-class cartel",
+      "mechanism": "Owen payouts reward scarcity. When theta = 1, a pool is paid its resource quantity times its dual price, and the price is positive only if that resource binds. The two lot hosts on a feeder can declare (or physically cap via inverter or SOC limits) less usable battery kWh so that storage becomes the binding constraint. The battery dual price then rises from ~0 to the full store-and-serve margin eta (p_eve + w_pk lam kappa + credit - wheel) - prem, and the class payout can rise even as the coalition's total value falls. With 2 parcels per class per feeder, collusion is trivial. Pro-rata sharing inside the class means each withholder still collects its share of the higher price. This is the classic quantity-withholding attack on linear-production-game duals.",
+      "severity": "high",
+      "evidence": "02 spec D2 'Owen allocation x_O = dual (resource) prices of the grand coalition LP x resources' and D1 'pro rata inside the class on annual verified capacity'; theta = 1 share 0.521 ([CLAIM-2]); world-state structure of two registered parcels per class per feeder (iter_001 spec S1, carried over).",
+      "proposed_countermeasure": "Audit withholding the way K_sybil audits splitting: for each pool, search a capacity reduction factor in [0.5, 1] and assert no pool payout gain > 1e-6 (a new K_withhold clause). Pay storage on metered availability (kWh offered at 17:00) rather than declared capacity, and cap per-kWh pool payout at a Shapley-based ceiling."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "SAM 3 CV inventory (obstructed false-positive roofs) and every feeder liability reserve at once",
+      "mechanism": "D5 plans payouts and the reserve on the capacity_ci lower bound, but obstruction false positives (HVAC, skylights, load limits) sit outside capacity_ci, which is count_ci times a fixed mean capacity. tau* is calibrated on paths drawn exactly at the planning basis (cal_mult = m_plan), with zero CV error. So the reserve carries no loading for CV risk at all. Members are paid the planned monthly gain ex ante, so every kWh the roofs do not deliver comes out of a reserve sized at ~12% of planned annual gain. The CV error is a single city-wide draw, so all feeders drain together, and pooling reserves across feeders would not diversify it. Result: insolvency on 93% of coalition feeders in the median seed. The release claim K_solvent passes only because SC_CV_LOWER stops exactly at the bound that was used for planning.",
+      "severity": "critical",
+      "evidence": "03 anomalies [STRESS SC_CV_OBSTRUCTION] 'reserve insolvency median 0.9313 (p90 0.9828)', net social surplus 26.99 vs 54.57 central; tau_star 0.1187; sim_iter_002.py evaluate() 'cal_mult = np.broadcast_to(m_plan, ...)  # conservative: paths at the planning basis'; 02 spec D5; 01 audit_notes on capacity_ci omitting per-asset capacity error.",
+      "proposed_countermeasure": "Pay members ex post on metered gain with a holdback (e.g. 25% released after 3 metered months), not on planned gain. Require metered PV output (field verification) before a roof's capacity counts toward payouts. Calibrate tau* on paths that draw the city-wide CV multiplier from an obstruction-aware distribution (lower tail at capacity_ci lower x 0.75). Make K_solvent hold in SC_CV_OBSTRUCTION, not just SC_CV_LOWER."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "lot_battery_host (schools, churches), the battery installer and the excess insurer",
+      "mechanism": "A correlated installer-defect event (severity x4 from month 4 plus one claim per battery feeder) still makes 78% of coalition feeders insolvent, even though the pool pays only up to the deductible. tau* is calibrated on independent Poisson claims (claims_from on cal_claim_u), so it carries no common-shock loading. The premium is static after losses. Everything above the deductible is assumed to go to an insurer whose coverage floor and jurisdiction were demoted as unverified, and the nonprofit-host channel above the deductible is explicitly DEFERRED. In reality the residual lands on the host's balance sheet, the counter-hypothesis that makes school boards withdraw their lots, and the P pool supplies the storage that renter service depends on.",
+      "severity": "critical",
+      "evidence": "03 anomalies [STRESS SC_LIABILITY_TAIL] 'reserve insolvency median 0.7759 (p90 0.9654)'; 02 shock_integration liability_claim_severity_median_usd 'nonprofit-host channel above the deductible is DEFERRED'; sim_iter_002.py claims_cal from independent cal_claim_u; 01 audit_notes DEMOTED liability_deductible_per_claim_usd and liability_coverage_floor_per_occurrence_usd.",
+      "proposed_countermeasure": "Add a common-shock component to the calibration claims (installer cluster), and cap any one installer's share of feeder battery kWh. Make the premium state-dependent after losses. Put a city-backed excess-of-loss layer above the deductible for public and nonprofit hosts. Model host exit (P pool withdrawal) when residual exposure exceeds a threshold."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "planner (objective J and the K_solvent gate)",
+      "mechanism": "J barely sees insolvency. Reserve failure enters J only as shortfall / 365 per feeder-day. So a policy whose reserves fail on 93% of feeders (SC_CV_OBSTRUCTION) or 78% (SC_LIABILITY_TAIL) still 'beats the status quo' with a fully negative 90% CI, and the frontier ranking cannot penalise reserve fragility. reserve_insolvency_rate is a planner_objective (weight 0.15), but target selection is the lowest J. The release gate itself is thin: K_solvent median 0.0426 vs 0.05 at CV lower, but p90 over seeds 0.0739. The Wilson margin is computed on the pooled 121 feeders x 32 paths (n ~ 3,900), so it adds almost nothing per feeder while the claim and the risk are per feeder.",
+      "severity": "high",
+      "evidence": "sim_iter_001.py outcome_metrics J_f = -social + lam (overload + unserved) + waiver + shortfall / 365; [STRESS SC_CV_OBSTRUCTION] CI [-192.43, -110.49] with insolvency 0.9313; [STRESS SC_LIABILITY_TAIL] CI [-351.98, -126.05] with insolvency 0.7759; [CLAIM-3] 'K_solvent ... 0.0426 vs reserve_ruin_target 0.05 (p90 over seeds 0.0739)'; frontier metrics_p90 reserve_insolvency_rate 0.0518; sim_iter_002.py wilson_upper(..., n) on pooled rate.",
+      "proposed_countermeasure": "Price insolvency in J at its social cost: unpaid member promises plus claims pushed to hosts, and a per-event cost of member exit. Choose the target by a lexicographic rule (solvency constraint first, then J). Calibrate tau* to the per-feeder p90 insolvency with >= 256 paths, and require K_solvent at the p90 over seeds, not the median."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "lot_battery_host / coalition operator (battery dispatch) vs the city and the utility",
+      "mechanism": "D4's 'only solar-charged discharge is credited' closes the grid-charging exploit only inside the sim, where batteries can charge only from PV. Nothing in the contract or metering spec verifies where stored energy came from. AC-coupled batteries charge from the grid at p_day (0.09-0.13 USD/kWh) and discharge to renter meters for eta (p_eve + w_pk lam kappa + credit) = up to ~0.9 x (0.16 + 0.35 + 0.05). That clears the round-trip cost by a wide margin, so the battery runs two cycles a day and the second is pure transfer. The peak-coincidence credit (up to 0.35 USD/kWh at w_pk = 1) is paid by the utility and sits in v(S), and so in payouts, but J subtracts only the renter credit (waiver), so this transfer is invisible to the planner. Feeder overload is identical, 347.947 kWh/feeder-day, across all three frontier policies: the tariff is paying for peak relief that the physical metric does not show.",
+      "severity": "high",
+      "evidence": "02 spec D4 'Only solar-charged discharge is credited (no grid charging)' and store->renter value 'eta (p_eve + w_pk lam kappa + credit - wheel) - prem'; coalition_game.py assemble() 'v = real + waiver + credit' with J using only waiver; frontier feeder_overload_kwh_per_feeder_day 347.94731429091036 for all three policies; [SHADOW COST] best policy flips at lam = 0.01.",
+      "proposed_countermeasure": "Credit only metered PV-to-battery energy (inverter-level revenue-grade meters, DC-coupled or a charge-source register), and net any grid import during charging hours against credited kWh. Pay the peak credit on metered feeder-head peak reduction against a baseline, cap it at the avoided-upgrade cost, and book it in J as a utility cost."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "landlords of renter_multifamily_block (meter and contract holders) and the P pool, vs tenants and the city budget",
+      "mechanism": "Most of the renter credit is inframarginal windfall that never reaches renters. At rc 0.05 the city pays 27.55 USD/feeder-day, i.e. ~551 credited renter kWh/day. Renter exclusion falls only 0.9051 -> 0.8616 against rc 0, roughly 173 incremental kWh/day (rough estimate, lem_total implied ~3,980 kWh/day). So ~69% of the credit pays for renter service that would have happened anyway, at ~0.16 USD per incremental kWh, over 3x the nominal rate. The credit is priced inside the LP, so under Owen/Shapley it flows to whichever pool's resource binds (often P, the battery). Whatever reaches the M pool goes to the meter holder, the landlord. Tenant pass-through is DEFERRED. The target's J lead over rc 0 (1287.10 vs 1328.93) exists only because unserved renter kWh are priced at lam = 0.35: at lam = 0.01 the ranking flips (J 27.28 vs 0.64).",
+      "severity": "high",
+      "evidence": "frontier P2_pk1_rc0.05_rt0.05 waiver_cost_usd_per_feeder_day 27.5536 and renter_exclusion_share 0.8616 vs P2_pk1_rc0_rt0.05 0.9051; J_shadow_near_zero 27.2776 vs 0.6431; 02 shock_integration mf_landlord_enrolment_consent_share 'tenant pass-through of the credit is DEFERRED'; coalition_game.py owen_allocation 'renter-service credit is priced inside the LP'.",
+      "proposed_countermeasure": "Pay the credit only on renter kWh above a counterfactual baseline (the no-credit dispatch, or the feeder's rc 0 served_M), and pay it as an on-bill credit to tenant accounts, not to the coalition or landlord. Report the inframarginal share and the cost per incremental renter kWh as frontier metrics."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "landlord of renter_multifamily_block (building meter holder)",
+      "mechanism": "The credited quantity, storage discharge to 'renter multi-family evening load', is measured at the building meter, which the landlord controls. Moving common-area, garage EV-charging, laundry or HVAC loads onto that meter enlarges LE_M. The renter-first covenant then sends storage to it first, and the city pays 0.05 USD/kWh per kWh, with no tenant served any better. The same move pads renter_exclusion_share's denominator and numerator unpredictably. SC_LANDLORD_CONSENT barely moves exclusion (0.8616 -> 0.8679 at 40% consent), which shows the metric is bound by storage, not by renters. So any inflated 'renter' sink absorbs the scarce storage first.",
+      "severity": "medium",
+      "evidence": "02 spec D4 'Renter load is served first (renter-first covenant)' and credit per kWh delivered to renter evening load; coalition_game.py 'served_m = min(served, LE_M)' under mf_priority; [STRESS SC_LANDLORD_CONSENT] renter exclusion 0.8679 vs 0.8616 central.",
+      "proposed_countermeasure": "Credit only tenant-unit sub-meter kWh (or apportion by unit count with a per-household cap from renter_mf_households). Exclude common-area and EV circuits, and audit LE_M growth against the pre-enrolment baseline."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "planner's surplus accounting under a hosting-capacity cut (utility interconnection screen)",
+      "mechanism": "A physically adverse shock makes the policy look better. At the hosting floor (0.075 of rating), net social surplus rises from 54.57 to 85.89 USD/feeder-day and J falls to 1256.03, below central. Surplus is measured as coalition value minus the active members' standalone energy value, and the shock wipes out standalone export (rho saturates, u_exp < 0) far more than coalition value. So the 'gain' is a degraded baseline, not new energy, and the paired CI widens to [-548.79, -220.82]. Insolvency also falls (0.0174), because planned gain was fixed at normal hosting while actual gain-over-standalone rose. If the cut were known at enrolment, planned payouts would reset and that cushion would vanish.",
+      "severity": "medium",
+      "evidence": "03 anomalies [STRESS SC_HOSTING_FLOOR] 'median J 1256.03 ... reserve insolvency median 0.0174 ... net social surplus 85.89'; vs frontier central J 1287.10 and surplus 54.57; sim_iter_001.py outcome_metrics social_m = real_n - sum(e_i * active).",
+      "proposed_countermeasure": "Report absolute delivered energy value and curtailed kWh alongside gain-over-standalone. Run the hosting arm with planning also at the cut hosting value (announced shock) and with the 6-month interconnection delay on new batteries (DEFERRED in iter_002)."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "municipality (budget appropriation for the renter credit) and every feeder reserve",
+      "mechanism": "The renter credit is a city budget line, but it is inside planned gain and so inside payouts and tau*. tau* falls as the credit rises (0.1456 at rc 0, 0.1187 at rc 0.05, 0.0999 at rc 0.1). A mid-year suspension (a budget rescission, a council vote, a legal challenge to paying private coalitions) makes gain_act < gain_plan every remaining month on every coalition feeder, a correlated drain like the CV shock. No arm tests it.",
+      "severity": "medium",
+      "evidence": "frontier tau_star 0.14557 (rc 0), 0.11869 (rc 0.05), 0.09993 (rc 0.1); waiver_cost_usd_per_feeder_day 27.55 at target; sim_iter_002.py reserve_paths uses gain_plan, which includes the credit term in v(S).",
+      "proposed_countermeasure": "Exclude the credit from the gain the reserve rate is applied to (or fund it in arrears from a multi-year appropriation), and add a credit-suspension stress arm to the solvency claim."
+    }
+  ],
+  "next_iter_shocks": [
+    {
+      "parameter": "parcel_subcoalition_defection_share",
+      "value": 0.5,
+      "onset_step": 6,
+      "rationale": "From month 6, on 50% of coalition feeders where some parcel sub-coalition (not class pool) has positive blocking excess, the max-excess parcel sub-coalition exits and contracts on its own. The remaining parcels and the renter pool re-form or fall back to standalone. Measures renter stranding, overload and reserve under parcel-level defection that SC_ENCLAVE_DEFECTION cannot trigger (parcel core 0.5566, max excess 52.16 USD/day)."
+    },
+    {
+      "parameter": "battery_grid_charging_share",
+      "value": 0.5,
+      "rationale": "Half of storage throughput on coalition feeders is grid-charged at p_day and claimed as solar-charged discharge to renter and other evening load (no charge-source metering). A second daily cycle is allowed where eta (p_eve + w_pk lam kappa + credit) - prem > p_day. Book the peak credit as a utility cost in J and measure credit leakage, feeder overload and the J ranking."
+    },
+    {
+      "parameter": "liability_vendor_cluster_claim_correlation",
+      "value": 0.6,
+      "onset_step": 4,
+      "rationale": "60% of lot-battery kWh city-wide comes from one installer. From month 4 a common-shock defect fires a claim on every feeder holding that installer's batteries, and the pool bears the layer above the deductible up to liability_coverage_floor_per_occurrence_usd for nonprofit hosts. The correlation must also enter the tau* calibration paths. Tests reserve solvency and P-pool exit (SC_LIABILITY_TAIL already 0.7759 insolvent without the excess layer)."
+    },
+    {
+      "parameter": "cv_roof_obstruction_false_positive_share",
+      "value": 0.25,
+      "multiplier": 0.75,
+      "rationale": "Still breaks (SC_CV_OBSTRUCTION insolvency 0.9313). Re-apply as a city-wide common draw inside the tau* calibration paths and the central arm, not only as a diagnostic: true roof kW = capacity_ci lower x 0.75 with zoning_usable_roof_fraction at its lower bound. Pair with the proposed lever metered_payout_holdback_share (ex post payment on metered gain)."
+    },
+    {
+      "parameter": "renter_credit_appropriation_share",
+      "value": 0.0,
+      "onset_step": 6,
+      "rationale": "The city suspends the renter-service credit at month 6 (budget rescission or legal challenge). Planned payouts and tau* were set with the credit, so every coalition feeder's actual gain falls below plan for the rest of the year. Tests reserve solvency, renter exclusion and pool participation when the credit disappears."
+    },
+    {
+      "parameter": "renter_meter_load_inflation_multiplier",
+      "multiplier": 1.3,
+      "proposed_lever": false,
+      "rationale": "Landlords move common-area, garage EV-charging and laundry loads onto the renter multi-family meter, raising measured LE_M by 30% with no extra tenant kWh. The renter-first covenant and per-kWh credit then pay for non-tenant load. Measure credited kWh against true tenant kWh and the drift in renter_exclusion_share."
+    }
+  ]
+}

@@ -152,11 +152,14 @@ def test_c1_resolves_legacy_geoparquet_path_without_rewriting(repo):
 
 
 def test_committed_world_states_keep_legacy_paths_and_bytes():
-    """Every committed world state records the legacy form and still passes C1 with the bytes unchanged."""
+    """Every pre-cartridge world state (iter_001-008) records the legacy form; later ones (written after the
+    engine/domains split, from iter_009) record the canonical form. All still pass C1 with the bytes unchanged."""
     for n in lineage.list_iterations(ROOT):
         path = RUNS / f"iter_{n}" / "01_world_state.json"
         before = path.read_bytes()
-        assert json.loads(before)["dataset_path"] == f"runs/iter_{n}/01_dataset.parquet"
+        expected = (f"runs/iter_{n}/01_dataset.parquet" if int(n) <= 8
+                    else f"domains/elder_care_raas/runs/iter_{n}/01_dataset.parquet")
+        assert json.loads(before)["dataset_path"] == expected
         assert lineage.validate_stage(ROOT, "c1", n, require_audited=True).errors == []
         assert path.read_bytes() == before
 

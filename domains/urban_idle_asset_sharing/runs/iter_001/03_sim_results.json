@@ -1,0 +1,288 @@
+{
+  "run_id": "iter_001",
+  "invariants_passed": true,
+  "convergence_step_median": 0.0,
+  "pareto_frontier": [
+    {
+      "policy_id": "P_fl0.1_pk1_wv2.5_rt0.05",
+      "levers": {
+        "coalition_inclusion_floor": 0.1,
+        "peak_coincidence_penalty_weight": 1.0,
+        "municipal_waiver_usd_per_parcel_day": 2.5,
+        "reserve_ruin_target": 0.05
+      },
+      "metrics": {
+        "J": 1347.631152043405,
+        "net_social_surplus_usd_per_feeder_day": 52.23521521747146,
+        "renter_exclusion_share": 0.9179170050061265,
+        "feeder_overload_kwh_per_feeder_day": 347.94731429091036,
+        "reserve_insolvency_rate": 0.07695153533111357,
+        "waiver_cost_usd_per_feeder_day": 4.132231404958678,
+        "J_minus_status_quo_ci90_upper": -79.94455355059908,
+        "J_minus_status_quo_ci90_lower": -330.9262652297103,
+        "J_cv_lower": 1361.0734033528993,
+        "J_cv_lower_minus_status_quo_ci90_upper": -74.94422875201816,
+        "reserve_insolvency_rate_cv_lower": 0.26704814149248085,
+        "J_shadow_near_zero": 9.500739747307547,
+        "tau_star": 0.12472229003906249,
+        "participation_share": 0.7906249999999999,
+        "coalition_feeder_share": 0.8760330578512396
+      },
+      "metrics_p90": {
+        "J": 1643.788737414928,
+        "net_social_surplus_usd_per_feeder_day": 95.19057231774939,
+        "renter_exclusion_share": 0.9729921657388789,
+        "feeder_overload_kwh_per_feeder_day": 363.57555554416695,
+        "reserve_insolvency_rate": 0.21728633510381462
+      },
+      "scenario": "SC_CENTRAL"
+    },
+    {
+      "policy_id": "P_fl0.05_pk1_wv2.5_rt0.05",
+      "levers": {
+        "coalition_inclusion_floor": 0.05,
+        "peak_coincidence_penalty_weight": 1.0,
+        "municipal_waiver_usd_per_parcel_day": 2.5,
+        "reserve_ruin_target": 0.05
+      },
+      "metrics": {
+        "J": 1349.3677210540852,
+        "net_social_surplus_usd_per_feeder_day": 52.27046495642211,
+        "renter_exclusion_share": 0.914989084714669,
+        "feeder_overload_kwh_per_feeder_day": 347.94731429091036,
+        "reserve_insolvency_rate": 0.07147985640207419,
+        "waiver_cost_usd_per_feeder_day": 6.968836088154269,
+        "J_minus_status_quo_ci90_upper": -79.36664726225142,
+        "J_minus_status_quo_ci90_lower": -334.7204481836729,
+        "J_cv_lower": 1362.8543466222384,
+        "J_cv_lower_minus_status_quo_ci90_upper": -74.47552054741548,
+        "reserve_insolvency_rate_cv_lower": 0.26024247491638797,
+        "J_shadow_near_zero": 10.484620864838913,
+        "tau_star": 0.121881103515625,
+        "participation_share": 0.8197916666666667,
+        "coalition_feeder_share": 0.9008264462809917
+      },
+      "metrics_p90": {
+        "J": 1643.8132920571202,
+        "net_social_surplus_usd_per_feeder_day": 95.12893675524782,
+        "renter_exclusion_share": 0.9729259287767419,
+        "feeder_overload_kwh_per_feeder_day": 363.51888412395056,
+        "reserve_insolvency_rate": 0.20374069721895813
+      },
+      "scenario": "SC_CENTRAL"
+    },
+    {
+      "policy_id": "P_fl0_pk1_wv2.5_rt0.05",
+      "levers": {
+        "coalition_inclusion_floor": 0.0,
+        "peak_coincidence_penalty_weight": 1.0,
+        "municipal_waiver_usd_per_parcel_day": 2.5,
+        "reserve_ruin_target": 0.05
+      },
+      "metrics": {
+        "J": 1353.7872411376084,
+        "net_social_surplus_usd_per_feeder_day": 51.06962411018861,
+        "renter_exclusion_share": 0.9174589064521712,
+        "feeder_overload_kwh_per_feeder_day": 347.94731429091036,
+        "reserve_insolvency_rate": 0.06611570247933884,
+        "waiver_cost_usd_per_feeder_day": 9.834710743801653,
+        "J_minus_status_quo_ci90_upper": -70.06014679669526,
+        "J_minus_status_quo_ci90_lower": -325.73505842303194,
+        "J_cv_lower": 1367.694624470807,
+        "J_cv_lower_minus_status_quo_ci90_upper": -64.92616518626971,
+        "reserve_insolvency_rate_cv_lower": 0.21487603305785125,
+        "J_shadow_near_zero": 17.85250894268349,
+        "tau_star": 0.11263275146484375,
+        "participation_share": 0.8942708333333333,
+        "coalition_feeder_share": 1.0
+      },
+      "metrics_p90": {
+        "J": 1650.1916970524164,
+        "net_social_surplus_usd_per_feeder_day": 94.63443299200765,
+        "renter_exclusion_share": 0.9715921914989112,
+        "feeder_overload_kwh_per_feeder_day": 363.55419888490695,
+        "reserve_insolvency_rate": 0.17933884297520664
+      },
+      "scenario": "SC_CENTRAL"
+    },
+    {
+      "policy_id": "P_fl0.05_pk0.5_wv2.5_rt0.05",
+      "levers": {
+        "coalition_inclusion_floor": 0.05,
+        "peak_coincidence_penalty_weight": 0.5,
+        "municipal_waiver_usd_per_parcel_day": 2.5,
+        "reserve_ruin_target": 0.05
+      },
+      "metrics": {
+        "J": 1357.1820953128329,
+        "net_social_surplus_usd_per_feeder_day": 44.25376180196827,
+        "renter_exclusion_share": 0.9149784393515732,
+        "feeder_overload_kwh_per_feeder_day": 347.94731429091036,
+        "reserve_insolvency_rate": 0.07306088407005838,
+        "waiver_cost_usd_per_feeder_day": 6.945592286501377,
+        "J_minus_status_quo_ci90_upper": -77.23188161068944,
+        "J_minus_status_quo_ci90_lower": -315.5755521335587,
+        "J_cv_lower": 1369.9255496981068,
+        "J_cv_lower_minus_status_quo_ci90_upper": -72.61837857214344,
+        "reserve_insolvency_rate_cv_lower": 0.26781013163143197,
+        "J_shadow_near_zero": 10.456909051798984,
+        "tau_star": 0.12095336914062499,
+        "participation_share": 0.8135416666666667,
+        "coalition_feeder_share": 0.9008264462809917
+      },
+      "metrics_p90": {
+        "J": 1651.1784761272618,
+        "net_social_surplus_usd_per_feeder_day": 87.51904684073892,
+        "renter_exclusion_share": 0.9737261796479189,
+        "feeder_overload_kwh_per_feeder_day": 363.51888412395056,
+        "reserve_insolvency_rate": 0.2121739130434783
+      },
+      "scenario": "SC_CENTRAL"
+    },
+    {
+      "policy_id": "P_fl0_pk0.5_wv2.5_rt0.05",
+      "levers": {
+        "coalition_inclusion_floor": 0.0,
+        "peak_coincidence_penalty_weight": 0.5,
+        "municipal_waiver_usd_per_parcel_day": 2.5,
+        "reserve_ruin_target": 0.05
+      },
+      "metrics": {
+        "J": 1361.707716177661,
+        "net_social_surplus_usd_per_feeder_day": 43.33492318173094,
+        "renter_exclusion_share": 0.9174506901434013,
+        "feeder_overload_kwh_per_feeder_day": 347.94731429091036,
+        "reserve_insolvency_rate": 0.06611570247933884,
+        "waiver_cost_usd_per_feeder_day": 9.834710743801653,
+        "J_minus_status_quo_ci90_upper": -69.01475701887536,
+        "J_minus_status_quo_ci90_lower": -303.54875077962726,
+        "J_cv_lower": 1374.886233373329,
+        "J_cv_lower_minus_status_quo_ci90_upper": -63.97329267465482,
+        "reserve_insolvency_rate_cv_lower": 0.21487603305785125,
+        "J_shadow_near_zero": 18.00556173513082,
+        "tau_star": 0.10984954833984376,
+        "participation_share": 0.8932291666666667,
+        "coalition_feeder_share": 1.0
+      },
+      "metrics_p90": {
+        "J": 1658.3579010299877,
+        "net_social_surplus_usd_per_feeder_day": 87.5477611387925,
+        "renter_exclusion_share": 0.972091952157176,
+        "feeder_overload_kwh_per_feeder_day": 363.55419888490695,
+        "reserve_insolvency_rate": 0.18181818181818182
+      },
+      "scenario": "SC_CENTRAL"
+    },
+    {
+      "policy_id": "P_fl0_pk0_wv2.5_rt0.05",
+      "levers": {
+        "coalition_inclusion_floor": 0.0,
+        "peak_coincidence_penalty_weight": 0.0,
+        "municipal_waiver_usd_per_parcel_day": 2.5,
+        "reserve_ruin_target": 0.05
+      },
+      "metrics": {
+        "J": 1399.899489509576,
+        "net_social_surplus_usd_per_feeder_day": 33.938827446881376,
+        "renter_exclusion_share": 0.9184792802907791,
+        "feeder_overload_kwh_per_feeder_day": 364.20423655234845,
+        "reserve_insolvency_rate": 0.05785123966942149,
+        "waiver_cost_usd_per_feeder_day": 9.834710743801653,
+        "J_minus_status_quo_ci90_upper": -35.60729299536516,
+        "J_minus_status_quo_ci90_lower": -277.28763493156697,
+        "J_cv_lower": 1418.010994744916,
+        "J_cv_lower_minus_status_quo_ci90_upper": -31.196952881597326,
+        "reserve_insolvency_rate_cv_lower": 0.17768595041322316,
+        "J_shadow_near_zero": 18.145851872877525,
+        "tau_star": 0.118170166015625,
+        "participation_share": 0.8807291666666667,
+        "coalition_feeder_share": 1.0
+      },
+      "metrics_p90": {
+        "J": 1680.0372976033823,
+        "net_social_surplus_usd_per_feeder_day": 61.99956121323255,
+        "renter_exclusion_share": 0.9866153225833716,
+        "feeder_overload_kwh_per_feeder_day": 393.4786355822415,
+        "reserve_insolvency_rate": 0.18181818181818182
+      },
+      "scenario": "SC_CENTRAL"
+    }
+  ],
+  "anomalies": [
+    "[CODE] all code invariants held in every run: exact Shapley efficiency, v(empty) = 0, opt-out best response converged, reserve recursion closed-form, lever values inside world-state bounds. Rule: parcel-level exact Shapley, per-member fee, per-parcel waiver, point-estimate planning.",
+    "[RUN] 64 seeds x 18 policies x 3 arms (SC_CENTRAL, SC_CV_LOWER, SC_SHADOW_NEAR_ZERO) + status quo, 121 feeders, 12 monthly steps; wall time 425.7 s.",
+    "[SHADOW COST] objective_peak_feeder_overload_and_renter_exclusion_shadow_cost_usd = 0.35 USD/kWh >= residential evening price upper bound 0.16 (assert PASS). With it at 0.01, the best-J policy would be P_fl0_pk0_wv0_rt0.05 instead of P_fl0.1_pk1_wv2.5_rt0.05.",
+    "[CLAIM-1] FAIL: target P_fl0.1_pk1_wv2.5_rt0.05 over 64 seeds x 121 feeders (6756 coalition games). K_eff max|sum phi - v(N)| = 3.41e-13 (PASS); K_sym max twin gap = 0.00e+00 (PASS); K_dummy max|phi(zero-asset registrant)| = 0.00e+00 (PASS); K_ir class-level violations 0 of 27024 class checks (PASS); K_sybil 3-way split of the larger roof parcel: max owner gain 3.0878 USD/day, gain > 1e-6 in 373 of 6756 games (FAIL).",
+    "[CLAIM-2] FAIL: target P_fl0.1_pk1_wv2.5_rt0.05. K_enclave profitable renter-stranding enclaves 1074 of 6683 enclave games, max enclave excess 45.5631 USD/day (FAIL); K_waiver enclaves receiving a positive waiver 0 of 6683 (PASS); K_core payout in core in mean 0.1757, min over seeds 0.0413 of feeder games (threshold 0.95), max excess 80.8827 USD/day (FAIL).",
+    "[CLAIM-3] FAIL: target P_fl0.1_pk1_wv2.5_rt0.05. K_solvent median feeder-reserve insolvency rate with true capacity at the SAM 3 capacity_ci lower bound = 0.2670 vs reserve_ruin_target 0.05 (p90 over seeds 0.4093; central median 0.0770) (FAIL); J_paired 90% paired CI of J(policy) - J(status quo) over 64 seeds: central [-330.926, -79.945], CV lower bound [-313.555, -74.944] USD/feeder-day (PASS)."
+  ],
+  "spec_sha256": "387afa23928f7d865e332290ea934e6437314795683bff64d2676537ea59e576",
+  "seeds_run": [
+    1001,
+    1002,
+    1003,
+    1004,
+    1005,
+    1006,
+    1007,
+    1008,
+    1009,
+    1010,
+    1011,
+    1012,
+    1013,
+    1014,
+    1015,
+    1016,
+    1017,
+    1018,
+    1019,
+    1020,
+    1021,
+    1022,
+    1023,
+    1024,
+    1025,
+    1026,
+    1027,
+    1028,
+    1029,
+    1030,
+    1031,
+    1032,
+    1033,
+    1034,
+    1035,
+    1036,
+    1037,
+    1038,
+    1039,
+    1040,
+    1041,
+    1042,
+    1043,
+    1044,
+    1045,
+    1046,
+    1047,
+    1048,
+    1049,
+    1050,
+    1051,
+    1052,
+    1053,
+    1054,
+    1055,
+    1056,
+    1057,
+    1058,
+    1059,
+    1060,
+    1061,
+    1062,
+    1063,
+    1064
+  ],
+  "n_runs": 3456,
+  "code_ref": "domains/urban_idle_asset_sharing/pipelines/sim/sim_iter_001.py"
+}

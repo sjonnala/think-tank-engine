@@ -1,0 +1,118 @@
+run_id: iter_002
+model_type: |
+  shapley_feeder_coalition_game, iter_002 hardened (archetype shapley; payouts via
+  domains/urban_idle_asset_sharing/pipelines/sim/coalition_game.py, ShapleyAllocator = engine.mechanisms.ShapleyAllocation).
+  Sections S0, S1, S4 and S6 of runs/iter_001/02_mechanism_spec.yaml hold unchanged (same feeders, players, priors,
+  noise, opt-out best response and CV arms). Changes (each answers an iter_001 finding or red-team shock):
+
+  D1 Class pools (merge- and split-proof). Parcels of one asset class on a feeder enrol into one class pool, the
+     contracting unit. The coalition game is played among the 4 class pools (W, R, P, M) with aggregated resources;
+     each pool's payout is split pro rata inside the class on annual verified capacity / load (W: generation,
+     R: daytime load, P: battery kWh, M: evening load). Splitting or merging parcels leaves class aggregates and so
+     every owner's payout unchanged.
+  D2 Core-anchored Shapley. phi = exact Shapley of the annual class game. Owen allocation x_O = dual (resource) prices
+     of the grand coalition LP x resources, plus the wheeling refund, with the flat fee charged in proportion to each
+     pool's positive gain over its standalone value; sums to v_A(N) and is in the class core of the LP game. Payout
+     x(theta) = (1 - theta) phi + theta x_O with the smallest theta in [0, 1] such that max_S [v_A(S) - x(S)] <= 1e-9
+     over all class coalitions S (vectorized interior-midpoint bisection, 50 steps). theta = 0 when phi is already in
+     the core.
+  D3 Fees. One flat coalition platform fee = 4 x aggregator_admin_fee_usd_per_member_day per coalition-day (fee_mode
+     flat) instead of a per-member fee (iter_001 per-member fees left the parcel core empty in about half the games).
+  D4 Renter-service credit (replaces the per-parcel threshold waiver). The city pays municipal_waiver_usd_per_renter_kwh
+     per kWh of solar-charged storage discharge delivered to renter multi-family evening load by a coalition of >= 2
+     pools. Renter load is served first (renter-first covenant). No threshold, no per-parcel term: a renter-free
+     enclave earns 0, a token renter block earns only for kWh actually delivered, and the game stays an LP game.
+     Only solar-charged discharge is credited (no grid charging), which closes the grid-charging credit exploit.
+     LP-greedy: generation goes to self-consumption (value p_day - wheel), store->renter (eta (p_eve + w_pk lam kappa
+     + credit - wheel) - prem) and store->other evening load (same without credit), sharing battery capacity B, best
+     value first; uses worth <= max(p_exp - w_pk lam rho, 0) are skipped; remainder exported or curtailed.
+  D5 CV lower-bound planning. Planned monthly gains, payouts, the reserve and tau* all use the SAM 3 capacity_ci
+     lower bound for roofs and lots (cv_basis lower). tau* is solved by engine.solvers.bisect (interior midpoint,
+     tol 1e-4) on 32 calibration paths at the planning basis, as the smallest tau whose one-sided 95% Wilson upper
+     bound of the pooled feeder insolvency rate is <= reserve_ruin_target (iter_001 used the point rate and no margin).
+  D6 Objective J, status quo, Pareto frontier and target selection as iter_001 S7; waiver = renter-service credit paid.
+  D7 Stress arms for the target policy (red-team shocks, diagnostics reported in anomalies as [STRESS ...]; not
+     release blockers): SC_CV_OBSTRUCTION, SC_LIABILITY_TAIL, SC_HOSTING_FLOOR, SC_LANDLORD_CONSENT,
+     SC_ENCLAVE_DEFECTION; sybil splitting is audited exactly inside CLAIM-1.K_sybil.
+  D8 Contracting level of CLAIM-2.K_core: the class pools (D1). Parcel-level core excess is reported as a diagnostic.
+planner_objectives:
+  - {name: J, weight: 0.40, direction: minimize}
+  - {name: net_social_surplus_usd_per_feeder_day, weight: 0.20, direction: maximize}
+  - {name: renter_exclusion_share, weight: 0.15, direction: minimize}
+  - {name: feeder_overload_kwh_per_feeder_day, weight: 0.10, direction: minimize}
+  - {name: reserve_insolvency_rate, weight: 0.15, direction: minimize}
+agent_classes:
+  - name: commercial_roof_owner
+    utility_fn: "U_W = pro-rata share of the W pool payout x_W(theta*) if enrolled else v_A({W parcel}) (standalone self-consumption + export or curtailment)"
+    bounded_rationality: "myopic_best_response: exit when payout < standalone - 1e-9; may split its parcel 3 ways (audited, CLAIM-1.K_sybil)"
+  - name: retail_cold_storage_owner
+    utility_fn: "U_R = pro-rata share of x_R(theta*) if enrolled else 0"
+    bounded_rationality: "myopic_best_response"
+  - name: lot_battery_host
+    utility_fn: "U_P = pro-rata share of x_P(theta*) if enrolled else 0"
+    bounded_rationality: "myopic_best_response; with W and R pools may defect to a renter-free enclave (CLAIM-2.K_enclave, SC_ENCLAVE_DEFECTION)"
+  - name: renter_multifamily_block
+    utility_fn: "U_M = pro-rata share of x_M(theta*) if enrolled else 0; enrolment limited by landlord consent in SC_LANDLORD_CONSENT"
+    bounded_rationality: "myopic_best_response"
+  - name: municipality
+    utility_fn: "pays the renter-service credit (D4); objective J"
+    bounded_rationality: "leader: commits to levers before owners respond"
+invariants_to_assert:
+  - "[CODE] v(empty) = 0; |sum of payouts - v_A(N)| <= 1e-6 USD/day in every feeder game; Owen allocation sums to v_A(N)."
+  - "[CODE] Energy balance per coalition-month: self + store->renter + store->other + export (+ curtailed) = G; storage charge <= B; served <= evening load."
+  - "[CODE] Lever values inside world_state tunable_levers bounds; feeder rating and eta are never levers."
+  - "[CODE] Opt-out best response converges within n + 1 rounds; theta bisection keeps theta in [0, 1]."
+  - "[CLAIM-1] Release blocker: K_eff, K_sym, K_dummy, K_ir and K_sybil (3-way split of the larger roof parcel, and every W and P parcel split 3 ways at once) in every audited feeder game of the target policy, all 64 seeds."
+  - "[CLAIM-2] Release blocker: K_enclave (no renter-free class-pool enclave with excess > 1e-6), K_waiver (no renter-free enclave receives a positive renter-service credit), K_core (payout in the class-pool core in >= 95% of coalition feeder games in every seed)."
+  - "[CLAIM-3] Release blocker: K_solvent (SC_CV_LOWER median feeder insolvency <= reserve_ruin_target) and J_paired (90% paired CI upper bound of J(policy) - J(status quo) < 0 over all 64 seeds in SC_CENTRAL and SC_CV_LOWER)."
+sweep_grid:
+  seeds: [1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017, 1018, 1019, 1020, 1021, 1022, 1023, 1024, 1025, 1026, 1027, 1028, 1029, 1030, 1031, 1032, 1033, 1034, 1035, 1036, 1037, 1038, 1039, 1040, 1041, 1042, 1043, 1044, 1045, 1046, 1047, 1048, 1049, 1050, 1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058, 1059, 1060, 1061, 1062, 1063, 1064]
+  steps: 12
+world_state_sha256: eafee0ce2853f4be4f94147d16f09300b7620b779f0e33340a283c92a8b5263d
+lever_grid:
+  peak_coincidence_penalty_weight: [0.0, 0.5, 1.0]
+  municipal_waiver_usd_per_renter_kwh: [0.0, 0.05, 0.10]
+  reserve_ruin_target: [0.05]
+scenarios:
+  - name: SC_CENTRAL
+    description: "True capacity inside the SAM 3 capacity_ci (city-wide U(lower/est, upper/est)) with feeder noise lognormal(0, 0.05)."
+  - name: SC_CV_LOWER
+    description: "True usable capacity at the SAM 3 capacity_ci lower bound for roofs and lots, no feeder noise."
+    overrides: {cv_capacity_multiplier: capacity_ci_lower}
+  - name: SC_SHADOW_NEAR_ZERO
+    description: "Shadow cost lam = 0.01 USD/kWh in J and the tariff (sensitivity)."
+    overrides: {objective_peak_feeder_overload_and_renter_exclusion_shadow_cost_usd: 0.01}
+  - name: SC_CV_OBSTRUCTION
+    description: "Red-team stress: true roof capacity = capacity_ci lower bound x 0.75 (25% obstructed false positives), zoning_usable_roof_fraction at its lower bound."
+    overrides: {cv_roof_obstruction_false_positive_share: 0.25}
+  - name: SC_LIABILITY_TAIL
+    description: "Red-team stress: claim severity x4 from step 4 plus one correlated claim per coalition feeder with a battery at step 4 (pool pays up to the deductible)."
+    overrides: {liability_claim_severity_median_usd_multiplier: 4.0, onset_step: 4}
+  - name: SC_HOSTING_FLOOR
+    description: "Red-team stress: reverse_flow_hosting_fraction_of_rating = 0.075 on every feeder."
+    overrides: {reverse_flow_hosting_fraction_of_rating: 0.075}
+  - name: SC_LANDLORD_CONSENT
+    description: "Red-team stress: only 40% of renter multi-family load can enrol (landlord consent); the rest stays standalone and counts as excluded."
+    overrides: {mf_landlord_enrolment_consent_share: 0.4}
+  - name: SC_ENCLAVE_DEFECTION
+    description: "Red-team stress: from step 6, on 50% of coalition feeders where the renter-free enclave is profitable, the W, R and P pools exit together and renter pools fall back to standalone."
+    overrides: {commercial_enclave_defection_share: 0.5, onset_step: 6}
+shock_integration:
+  - parameter: commercial_enclave_defection_share
+    encoding: "INTEGRATED. D2 puts the payout in the class-pool core, so v_A(W,R,P enclave) <= x_W + x_R + x_P by construction (CLAIM-2.K_enclave); D4 gives a renter-free enclave no credit (K_waiver). Scenario SC_ENCLAVE_DEFECTION applies the shock (share 0.5, onset step 6) to every feeder where the enclave is still profitable and reports defections."
+    exploit_countered: "coalition_defection: commercial roof + cold-storage + lot-battery owners leave renters out (iter_001 CLAIM-2 FAIL, 1074 of 6683 enclaves profitable)."
+  - parameter: liability_claim_severity_median_usd
+    encoding: "INTEGRATED as stress arm SC_LIABILITY_TAIL (severity x4 from step 4 plus one correlated claim per coalition feeder with a battery at step 4); reserve sizing itself is D5. Result reported as [STRESS SC_LIABILITY_TAIL]; claims above the deductible stay with the insurer as in iter_001 (the nonprofit-host channel above the deductible is DEFERRED to a later iteration)."
+    exploit_countered: "tail_shock: correlated installer-defect claims drain the pool."
+  - parameter: sybil_parcel_split_factor
+    encoding: "INTEGRATED. D1 class pools with pro-rata splits, D3 flat fee and D4 per-kWh credit make payouts exactly invariant to splitting (value 3); audited for the larger roof parcel and for every W and P parcel split 3 ways at once (CLAIM-1.K_sybil)."
+    exploit_countered: "rent_seeking: roof owners split parcels to farm the per-parcel waiver (iter_001 CLAIM-1 FAIL, owner gain up to 3.09 USD/day)."
+  - parameter: cv_roof_obstruction_false_positive_share
+    encoding: "INTEGRATED. D5 plans payouts and the reserve on the capacity_ci lower bound; stress arm SC_CV_OBSTRUCTION sets true roof capacity to lower bound x 0.75 with the usable-roof fraction at its lower bound and reports solvency and J."
+    exploit_countered: "tail_shock: obstructed rooftops counted as usable drain a reserve planned on point estimates (iter_001 CLAIM-3 FAIL, insolvency 0.267)."
+  - parameter: reverse_flow_hosting_fraction_of_rating
+    encoding: "INTEGRATED as stress arm SC_HOSTING_FLOOR (fraction 0.075 on every feeder; rho saturates, midday export is curtailed); the 6-month interconnection delay is DEFERRED."
+    exploit_countered: "cliff_edge: hosting-limit cliff turns export value negative."
+  - parameter: mf_landlord_enrolment_consent_share
+    encoding: "INTEGRATED as stress arm SC_LANDLORD_CONSENT (0.4 of renter load enrols). D4's credit is paid per kWh actually delivered to renters, so token enrolment earns nothing extra; tenant pass-through of the credit is DEFERRED (not modelled)."
+    exploit_countered: "coalition_defection / goodhart_exploit: landlords control renter enrolment; token renter blocks clear a threshold."

@@ -1,0 +1,122 @@
+{
+  "run_id": "iter_001",
+  "target_policy_id": "P_fl0.1_pk1_wv2.5_rt0.05",
+  "vulnerabilities": [
+    {
+      "type": "rent_seeking",
+      "actor": "commercial_roof_owner (larger of the two W parcels per feeder), and lot_battery_host by the same route",
+      "mechanism": "Sybil parcel-splitting against the per-parcel waiver and per-member Shapley seats. The waiver pays municipal_waiver_usd_per_parcel_day x #(W and P parcels with assets in S) once the feeder clears coalition_inclusion_floor, so registering one roof as 3 parcels adds 2 x 2.5 = 5 USD/day of waiver against 2 extra aggregator_admin_fee_usd_per_member_day charges (1-2 USD each). The net gain of up to ~3 USD/day matches the observed max. Exact Shapley also gives the shards extra orderings in a non-additive game (admin fee and floor indicator), so the split owner gains a small seat premium on top. The gain appears only on feeders that qualify for the waiver, which is why it shows in 373 games and not all of them.",
+      "severity": "high",
+      "evidence": "03 anomalies [CLAIM-1] K_sybil FAIL: max owner gain 3.0878 USD/day, gain > 1e-6 in 373 of 6756 games; 02 spec S2 waiver term '#(W and P parcels with assets in S)' and fees 'coal * admin * n_enrolled'; release_blockers sybil_parcel_split_factor.",
+      "proposed_countermeasure": "Key the waiver and payouts to verified assets, not registrations: waiver_mode kw (rate x verified kW at the capacity_ci lower bound) or renter_kwh, and aggregate parcels by beneficial owner / meter ID before Shapley (one player per owner-asset). Charge the admin fee per owner. Re-run CLAIM-1.K_sybil with sybil_parcel_split_factor = 3."
+    },
+    {
+      "type": "coalition_defection",
+      "actor": "commercial_roof_owner + retail_cold_storage_owner + lot_battery_host (renter-free enclave)",
+      "mechanism": "Enclave defection that strands renters. PV-to-cold-storage daytime self-consumption and PV-to-lot-battery-to-retail-evening load (lE_R = 0.25 lD_R) create most of the coalition value without any M member. Under exact Shapley, M collects a share of storage value through its evening sink, so a W+R+P enclave earns more alone than its grand-coalition payouts. K_waiver passes (floor 0.1 denies the enclave the waiver), but the waiver is 2.5 USD/parcel-day and the enclave excess is up to 45.6 USD/day. Losing the waiver does not deter the exit: the floor is a toothless stick. Renter evening kWh then fall back to grid service on the most overloaded feeders.",
+      "severity": "critical",
+      "evidence": "03 anomalies [CLAIM-2] K_enclave FAIL: 1074 of 6683 enclave games profitable, max enclave excess 45.5631 USD/day; K_waiver PASS 0 of 6683; frontier renter_exclusion_share 0.918 (p90 0.973); 02 spec S2 served_M pro-rata and agent class lot_battery_host 'may form a renter-free enclave'.",
+      "proposed_countermeasure": "Make renter service the binding source of value. Replace the flat per-parcel waiver with a per-kWh renter-service credit (waiver_mode renter_kwh) large enough that v(enclave) < sum of enclave payouts. Attach the interconnection/wheeling right for shared batteries to a renter-service obligation (a battery that leaves loses wheeling at wheeling_fee and pays full retail for cross-parcel flows). Test with shock commercial_enclave_defection_share."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "any sub-coalition of enrolled parcels (planner's payout rule)",
+      "mechanism": "Shapley payout is almost never in the core. The energy LP alone is an Owen linear production game with a non-empty core, but exact Shapley ignores the dual prices. The per-member admin fee, the 0/1 waiver indicator at coalition_inclusion_floor and the storage cap min(B, LE/eta) make the game non-convex, so Shapley overpays weak players and underpays pivotal ones. In 82% of feeder games some sub-coalition can block, and the worst seed leaves only 4% of games stable. The 'converged at step 0' participation result only shows that S4 tests singleton exits; nobody tests group exits.",
+      "severity": "critical",
+      "evidence": "03 anomalies [CLAIM-2] K_core FAIL: core share mean 0.1757, min over seeds 0.0413 (threshold 0.95), max excess 80.8827 USD/day; convergence_step_median 0.0; 02 spec S3/S4 (singleton opt-out only).",
+      "proposed_countermeasure": "Switch the payout to the Owen dual-price (Aumann-Shapley on the LP) allocation already in coalition_game.py for the energy part. Allocate the admin fee in proportion to the gain over standalone, and pay the waiver as a linear renter_kwh credit so the game stays linear-production with a guaranteed core. Alternatively use least-core / nucleolus. Extend S4 to blocking-coalition best response."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "SAM 3 CV inventory (over-counted obstructed roofs and lots) and the liability pool",
+      "mechanism": "Payouts GP_m are promised on SAM 3 point estimates, and tau* is calibrated on paths with no CV capacity error. When true capacity sits at the capacity_ci lower bound (0.92 of point for roofs and lots), actual gain GA_m < GP_m in every month on every feeder, a systematic drift and not noise. The reserve, only tau* = 0.125 of planned gain, is drained by promised-but-undelivered payouts. That is before obstruction false positives (HVAC, skylights, structural limits), which the audit says capacity_ci omits because it is count_ci x a fixed mean capacity.",
+      "severity": "critical",
+      "evidence": "03 anomalies [CLAIM-3] K_solvent FAIL: median insolvency 0.2670 at capacity_ci lower vs reserve_ruin_target 0.05 (p90 0.4093); frontier reserve_insolvency_rate_cv_lower 0.267, tau_star 0.1247; 01 audit_notes 'CV STRESS CASE ... omits per-asset capacity error and likely understates downside'; 02 spec S5 'calibration paths draw ... NO CV capacity error'.",
+      "proposed_countermeasure": "Plan payouts and the waiver on the capacity_ci lower bound x zoning_usable_roof_fraction lower (cv_basis lower). Calibrate tau* on paths that draw m_class and feeder noise, and pay members ex post on metered GA_m with a holdback, not ex ante on GP_m. Require site verification (metered PV output after the first months) before a parcel's capacity counts toward payouts."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "planner (tau* bisection) / aggregator running the liability pool",
+      "mechanism": "tau* is miscalibrated even in the central arm: the target policy's realized median insolvency is 0.077 (p90 0.217) against a 0.05 target. tau* comes from only 32 calibration paths. It pools insolvency across feeders instead of controlling the per-feeder median the claim tests, and it omits the city-wide m_class draw and feeder lognormal(0, 0.05) capacity noise present in actual outcomes. The reserve rule therefore under-funds by design. Per-feeder Poisson claims on small B_MWh make insolvency lumpy, and the bisection solves a noisy, non-monotone indicator.",
+      "severity": "high",
+      "evidence": "03 pareto_frontier P_fl0.1_pk1_wv2.5_rt0.05 metrics.reserve_insolvency_rate 0.0770 (p90 0.2173) vs levers.reserve_ruin_target 0.05; 02 spec S5 '32 calibration paths ... pooled insolvency rate'; sim_iter_001.py K_CAL = 32.",
+      "proposed_countermeasure": "Calibrate on >= 256 paths with the same uncertainty sources as the outcome model (CV m_class, feeder noise, claim severity sigma), target the per-feeder p90 insolvency rather than the pooled mean, and pool reserves across feeders (city-wide mutual) with a reinsurance layer so small-B feeders are not individually ruinable."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "lot_battery_host (churches, schools) and its insurer",
+      "mechanism": "Liability tail is truncated by construction. Claims are independent Poisson per feeder-month, the pool pays severity only up to liability_deductible_per_claim_usd, and everything above goes to an insurer whose coverage floor (0.5-2.5M USD) and jurisdiction are unverified. A correlated event (a battery-vendor recall or thermal-runaway class defect hitting every canopy from one installer), a premium repricing after the first loss, or an above-coverage incident at a school lot is not modeled. The residual lands on the host's balance sheet, which is exactly the counter-hypothesis that school boards veto on.",
+      "severity": "high",
+      "evidence": "02 spec S5 'severity lognormal(log(median), 1.0) capped at liability_deductible_per_claim_usd'; 01 audit_notes DEMOTED liability_deductible_per_claim_usd and liability_coverage_floor_per_occurrence_usd (commercial_stake, jurisdiction doubt); counter_hypotheses 'Liability and insurance friction'.",
+      "proposed_countermeasure": "Model claims with a common-shock (vendor cluster) component and heavier severity tail, make the premium state-dependent after losses, require a city-backed excess-of-loss layer above the deductible for public/nonprofit hosts, and gate lot_host_registration_share on the residual host exposure."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "coalition operator / aggregator (enrolling a token renter block)",
+      "mechanism": "Waiver floor gamed by pro-rata renter accounting. served_M = served x LE_M / LE credits renters with a share of all battery discharge in proportion to enrolled renter load, whether or not those kWh physically reach renter meters. An operator enrolls just enough small M blocks for served_M / LE_M_feeder to clear the 0.10 floor and pours the rest of storage into cold-storage evening load. The coalition collects the full per-parcel waiver while about 92% of renter evening kWh stay unserved. The planner pays 4.13 USD/feeder-day for a box-ticking metric.",
+      "severity": "high",
+      "evidence": "02 spec S2 'served_M = served * LE_M / LE (pro rata, iter_001)' and waiver indicator 1[served_M / LE_M_feeder >= coalition_inclusion_floor]; frontier renter_exclusion_share 0.918 and waiver_cost_usd_per_feeder_day 4.13 for the target.",
+      "proposed_countermeasure": "Measure served_M from interval meters at renter service points (renters first in the evening dispatch, as in the renter_kwh LP), pay per verified renter kWh instead of a parcel-count indicator, and raise or slope the floor (tunable up to 0.5) instead of a 0/1 cliff at 0.10."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "lot_battery_host and commercial_roof_owner (battery dispatch) vs the utility paying the tariff",
+      "mechanism": "Peak-coincidence credit arbitrage, a Goodhart on the overload proxy. At peak_coincidence_penalty_weight = 1 the credit is lam x kappa_f = up to 0.35 USD per discharged kWh, more than 2x residential_evening_price (0.12-0.16). The sim charges batteries only from PV. In reality nothing in 'served' verifies PV origin, so owners grid-charge at retail_day_energy_price (0.09-0.13) and discharge for the credit, collecting a transfer. Meanwhile feeder_overload_kwh_per_feeder_day is 347.947 for every frontier policy: the tariff pays for peak relief that never shows up in the physical overload metric. The target's J advantage also rests on the asserted lam; at lam = 0.01 the best policy flips to P_fl0_pk0_wv0_rt0.05.",
+      "severity": "high",
+      "evidence": "02 spec S2 credit = w_pk * lam * (kappa_f * served - rho_f * export) paid by the utility; frontier feeder_overload_kwh_per_feeder_day 347.94731 identical across all listed frontier policies; anomalies [SHADOW COST] near-zero picks P_fl0_pk0_wv0_rt0.05; J_shadow_near_zero 9.50.",
+      "proposed_countermeasure": "Pay the credit on metered net feeder-head peak reduction against a baseline (not on member discharge), cap it at the avoided-upgrade cost per kWh, count grid-sourced charging as negative credit, and add the credit to J as a utility cost so the planner cannot score a transfer as surplus."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "commercial_roof_owner on hosting-constrained feeders / utility interconnection screen",
+      "mechanism": "Hosting-limit cliff. rho_f = clip(roof_kw_f / rev_limit_f - 0.5, 0, 1) and the overload term 5 x max(0, export/5 - rev_limit) both flip sharply as reverse_flow_hosting_fraction_of_rating moves. That parameter was demoted and widened to [0.075, 0.375]. At the lower bound rev_limit falls 5x, rho_f saturates at 1, and u_exp = p_exp - lam = 0.03..0.07 - 0.35 < 0. Midday export is curtailed, W's standalone value collapses, and the W payout and IR margins swing discontinuously. An interconnection queue that caps shared batteries leaves no storage to absorb the curtailed PV.",
+      "severity": "medium",
+      "evidence": "02 spec S2 rho_f and rev_limit_f definitions and S7 overload term; 01 audit_notes 'DEMOTED reverse_flow_hosting_fraction_of_rating ... Widened [0.15, 0.30] -> [0.075, 0.375]'; counter_hypotheses 'Interconnection queue and hosting-capacity limits'.",
+      "proposed_countermeasure": "Run a dedicated arm at the hosting-fraction lower bound with an interconnection delay on new batteries, replace the hard clip with a smooth export charge tied to measured hosting headroom, and prioritize battery siting on feeders where rho_f > 0 so PV is stored rather than curtailed."
+    },
+    {
+      "type": "coalition_defection",
+      "actor": "landlords of renter_multifamily_block (meter holders) vs tenants",
+      "mechanism": "Renter split incentive. The M player is a 'registered parcel', so the landlord who holds the meter contract enrolls and collects phi_M. Tenants who carry the evening load and bills see no price signal, so no load shift and no pass-through. Where the landlord sees no gain (master-metered, small phi_M after the 1-2 USD/day admin fee), M blocks never enroll at all, the coalition collapses to commercial members, and the planner's renter metrics are fiction either way. Enrollment is modeled at the same registration share as owners, with no landlord-consent friction.",
+      "severity": "medium",
+      "evidence": "02 spec S1 'two registered owner parcels per class' including M, agent class renter_multifamily_block 'U_M = payout_M if enrolled else 0'; 01 counter_hypotheses 'Split incentives: renters do not control meters or landlord contracts'; 01 audit_notes DATA GAP on synthetic renter counts.",
+      "proposed_countermeasure": "Model landlord and tenant as separate agents with a consent probability, pay the renter share as an on-bill credit to tenant accounts (not the parcel owner), and test enrollment at mf_landlord_enrolment_consent_share."
+    }
+  ],
+  "next_iter_shocks": [
+    {
+      "parameter": "commercial_enclave_defection_share",
+      "value": 0.5,
+      "onset_step": 6,
+      "rationale": "At month 6 (start of the winter evening season), on 50% of coalition feeders where a W+R+P enclave has positive excess (CLAIM-2.K_enclave), those members exit together and form a renter-free enclave. M members fall back to standalone. Measures renter stranding, overload and reserve under realized group defection, not singleton opt-out."
+    },
+    {
+      "parameter": "liability_claim_severity_median_usd",
+      "multiplier": 4.0,
+      "onset_step": 4,
+      "rationale": "Liability tail shock: from month 4, a vendor-cluster defect multiplies claim severity 4x and fires one correlated claim per feeder with a lot battery from the same installer. The portion above liability_deductible_per_claim_usd up to liability_coverage_floor_per_occurrence_usd lands on the pool for nonprofit hosts. Tests tau* and lot-host retention."
+    },
+    {
+      "parameter": "sybil_parcel_split_factor",
+      "value": 3,
+      "proposed_lever": false,
+      "rationale": "Every W and P owner with a positive split gain registers its asset as 3 parcels (CLAIM-1.K_sybil) in the equilibrium itself, not only in the audit. Measures waiver leakage and payout distortion under the per-parcel rule vs waiver_mode kw / renter_kwh."
+    },
+    {
+      "parameter": "cv_roof_obstruction_false_positive_share",
+      "value": 0.25,
+      "multiplier": 0.75,
+      "rationale": "SAM 3 counts obstructed or structurally unusable flat roofs (HVAC, skylights, load limits) as usable: 25% false-positive capacity, so true roof kW = capacity_ci lower bound (0.92 of point) x 0.75 = 0.69 of point, below the capacity_ci lower bound. Apply together with zoning_usable_roof_fraction at its lower bound. Payouts and tau* stay planned on point estimates."
+    },
+    {
+      "parameter": "reverse_flow_hosting_fraction_of_rating",
+      "value": 0.075,
+      "rationale": "Hosting-limit cliff: set the demoted hosting fraction to its widened lower bound on all feeders, so rho_f saturates and midday export is curtailed. Combined with a 6-month interconnection delay on new lot batteries, this tests whether the target still beats the status quo (CLAIM-3.J_paired)."
+    },
+    {
+      "parameter": "mf_landlord_enrolment_consent_share",
+      "value": 0.4,
+      "rationale": "Renter split incentive: only 40% of renter_multifamily_block parcels can enroll, because landlords control meters and contracts. Non-consenting M blocks stay standalone. Tests whether coalition_inclusion_floor can still be met without token enrollment, and how renter_exclusion_share moves."
+    }
+  ]
+}
