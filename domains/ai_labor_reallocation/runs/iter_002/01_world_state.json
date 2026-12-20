@@ -1,0 +1,429 @@
+{
+  "run_id": "iter_002",
+  "domain": "ai_labor_reallocation",
+  "epistemic_status": "audited",
+  "sources": [
+    {
+      "source_id": "bls_oews_2024",
+      "publisher": "U.S. Bureau of Labor Statistics, OEWS (May 2024 release)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Federal statistical agency survey of employers; no stake in AI adoption narratives."
+    },
+    {
+      "source_id": "bls_jolts_information",
+      "publisher": "U.S. Bureau of Labor Statistics, JOLTS (information sector)",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Federal establishment survey; sector aggregate, not occupation-specific."
+    },
+    {
+      "source_id": "bls_ep_2023_33",
+      "publisher": "U.S. Bureau of Labor Statistics, Employment Projections 2023-33",
+      "source_type": "projection",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Neutral agency, but a model projection made before most generative-AI adoption data."
+    },
+    {
+      "source_id": "nyfed_recent_grads_2025",
+      "publisher": "Federal Reserve Bank of New York, The Labor Market for Recent College Graduates (2025 update)",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Central-bank research tabulation of Census ACS microdata; no product stake."
+    },
+    {
+      "source_id": "stanford_del_canaries_2025",
+      "publisher": "Stanford Digital Economy Lab working paper on early-career employment in AI-exposed occupations",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Academic authors using payroll-processor (ADP) microdata; no product stake, but a working paper (not peer reviewed) whose exposure-based design shows correlation, not identified AI causation; ADP client firms may not be representative."
+    },
+    {
+      "source_id": "dol_registered_apprenticeship",
+      "publisher": "U.S. Department of Labor, Registered Apprenticeship data",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Administrative records of the agency that runs the program."
+    },
+    {
+      "source_id": "dol_wioa_training",
+      "publisher": "U.S. Department of Labor, WIOA performance and training data",
+      "source_type": "empirical_primary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Administrative records of funded occupational training."
+    },
+    {
+      "source_id": "scarring_meta",
+      "publisher": "Peer-reviewed labor economics on graduating in a recession and job displacement",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Academic literature (e.g. Oreopoulos, von Wachter and Heisz 2012; Davis and von Wachter 2011)."
+    },
+    {
+      "source_id": "copilot_rct_2023",
+      "publisher": "Randomized experiment on an AI coding assistant, authored by the assistant's vendor team",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "commercial_stake",
+      "cui_bono_note": "Authored by the assistant vendor's own team; a large speedup on one toy HTTP-server task supports product sales and pricing. Preprint, single synthetic task, no real codebase or review cost."
+    },
+    {
+      "source_id": "ai_dev_field_experiments_2024",
+      "publisher": "Three firm field experiments with an AI coding assistant (academic and industry co-authors)",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "commercial_stake",
+      "cui_bono_note": "Co-authors include employees of the tool vendor, which also supplied the tool and firm access; a positive uplift supports its sales. Academic co-authors and pre-registered design mitigate but do not remove the stake."
+    },
+    {
+      "source_id": "metr_rct_2025",
+      "publisher": "METR randomized controlled trial with experienced open-source developers",
+      "source_type": "empirical_secondary",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Non-profit evaluator; small sample (16 developers, about 246 issues)."
+    },
+    {
+      "source_id": "vendor_media_replacement_claims",
+      "publisher": "AI vendor executives' public forecasts and media coverage of AI replacing junior coders",
+      "source_type": "advocacy_or_media",
+      "incentive_bias": "commercial_stake",
+      "cui_bono_note": "Vendors gain sales and valuation, and media gain engagement, if buyers believe AI replaces junior headcount; no measured distribution stands behind the 70-90% figure."
+    },
+    {
+      "source_id": "eng_practice_estimates",
+      "publisher": "Engineering-management practitioner estimates (no measured series)",
+      "source_type": "projection",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Assumption ranges from practice; no measured distribution exists."
+    },
+    {
+      "source_id": "policy_design_space",
+      "publisher": "Cartridge policy design ranges (state apprenticeship credits, WIOA individual training accounts)",
+      "source_type": "projection",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Bounds chosen for the lever search, anchored on existing program designs (state apprenticeship credits, WIOA individual training accounts, incremental hiring credits). No outside stake; the bounds bind C2 lever grids and C3 policies, and the training_levy_rate cap already sits above real-world precedent."
+    },
+    {
+      "source_id": "redteam_stress_assumptions",
+      "publisher": "iter_001 adversarial red team (04_redteam_audit.json next_iter_shocks)",
+      "source_type": "projection",
+      "incentive_bias": "low_neutral",
+      "cui_bono_note": "Stress-test magnitudes chosen by the iter_001 adversarial red team to break the mechanism; assumptions, not measurements. No commercial or political stake, but chosen as adverse tail values (each prior's max is the red team's point stress value), so they bias toward pessimism by design and must not be read as central estimates."
+    }
+  ],
+  "hard_invariants": {
+    "software_dev_employment_us": {
+      "min": 1550000.0,
+      "max": 1750000.0,
+      "median": 1650000.0,
+      "unit": "persons",
+      "source_id": "bls_oews_2024",
+      "is_skewed_domain": false
+    },
+    "software_dev_annual_wage_usd": {
+      "min": 79000.0,
+      "max": 212000.0,
+      "mean": 144500.0,
+      "median": 133000.0,
+      "p90": 212000.0,
+      "unit": "usd_per_year",
+      "source_id": "bls_oews_2024",
+      "is_skewed_domain": true
+    },
+    "entry_level_annual_wage_usd": {
+      "min": 79000.0,
+      "max": 104000.0,
+      "median": 90000.0,
+      "unit": "usd_per_year",
+      "source_id": "bls_oews_2024",
+      "is_skewed_domain": true
+    },
+    "recent_grad_unemployment_rate_cs": {
+      "min": 0.061,
+      "max": 0.075,
+      "median": 0.068,
+      "unit": "share",
+      "source_id": "nyfed_recent_grads_2025",
+      "is_skewed_domain": false
+    },
+    "recent_grad_underemployment_rate_cs": {
+      "min": 0.15,
+      "max": 0.19,
+      "median": 0.165,
+      "unit": "share",
+      "source_id": "nyfed_recent_grads_2025",
+      "is_skewed_domain": false
+    },
+    "early_career_ai_exposed_employment_change": {
+      "min": -0.16,
+      "max": -0.1,
+      "median": -0.13,
+      "unit": "relative_change",
+      "source_id": "stanford_del_canaries_2025",
+      "is_skewed_domain": false
+    },
+    "monthly_separation_rate_information": {
+      "min": 0.02,
+      "max": 0.032,
+      "median": 0.026,
+      "unit": "share_per_month",
+      "source_id": "bls_jolts_information",
+      "is_skewed_domain": false
+    },
+    "apprenticeship_completion_rate": {
+      "min": 0.35,
+      "max": 0.5,
+      "median": 0.42,
+      "unit": "share",
+      "source_id": "dol_registered_apprenticeship",
+      "is_skewed_domain": false
+    },
+    "early_career_scarring_earnings_penalty_share": {
+      "min": 0.05,
+      "max": 0.1,
+      "median": 0.07,
+      "unit": "share_of_annual_earnings",
+      "source_id": "scarring_meta",
+      "is_skewed_domain": false
+    },
+    "scarring_penalty_half_life_years": {
+      "min": 3.0,
+      "max": 5.0,
+      "median": 4.0,
+      "unit": "years",
+      "source_id": "scarring_meta",
+      "is_skewed_domain": false
+    }
+  },
+  "uncertain_priors": {
+    "junior_task_automation_share_vendor_claim": {
+      "min": 0.7,
+      "max": 0.9,
+      "unit": "share_of_junior_tasks",
+      "source_id": "vendor_media_replacement_claims",
+      "is_skewed_domain": false
+    },
+    "software_dev_employment_growth_2023_33": {
+      "min": 0.12,
+      "max": 0.2,
+      "median": 0.17,
+      "unit": "share_over_10_years",
+      "source_id": "bls_ep_2023_33",
+      "is_skewed_domain": false
+    },
+    "experienced_dev_ai_time_change_share": {
+      "min": 0.02,
+      "max": 0.39,
+      "median": 0.19,
+      "unit": "share_change_in_completion_time",
+      "source_id": "metr_rct_2025",
+      "is_skewed_domain": false
+    },
+    "senior_review_hours_per_junior_month": {
+      "min": 15.0,
+      "max": 40.0,
+      "median": 25.0,
+      "unit": "hours_per_month",
+      "source_id": "eng_practice_estimates",
+      "is_skewed_domain": false
+    },
+    "mentoring_span_juniors_per_senior": {
+      "min": 1.0,
+      "max": 4.0,
+      "median": 2.0,
+      "unit": "juniors_per_senior",
+      "source_id": "eng_practice_estimates",
+      "is_skewed_domain": false
+    },
+    "trained_junior_poaching_rate_annual": {
+      "min": 0.15,
+      "max": 0.35,
+      "median": 0.25,
+      "unit": "share_per_year",
+      "source_id": "eng_practice_estimates",
+      "is_skewed_domain": false
+    },
+    "junior_to_mid_promotion_months": {
+      "min": 18.0,
+      "max": 36.0,
+      "median": 24.0,
+      "unit": "months",
+      "source_id": "eng_practice_estimates",
+      "is_skewed_domain": false
+    },
+    "mid_to_senior_promotion_months": {
+      "min": 36.0,
+      "max": 60.0,
+      "median": 48.0,
+      "unit": "months",
+      "source_id": "eng_practice_estimates",
+      "is_skewed_domain": false
+    },
+    "ai_task_speedup_share": {
+      "min": 0.0,
+      "max": 0.89,
+      "mean": 0.558,
+      "unit": "share",
+      "source_id": "copilot_rct_2023",
+      "is_skewed_domain": false
+    },
+    "ai_completed_task_uplift_share": {
+      "min": 0.0,
+      "max": 0.46,
+      "mean": 0.26,
+      "unit": "share",
+      "source_id": "ai_dev_field_experiments_2024",
+      "is_skewed_domain": false
+    },
+    "retraining_lag_months": {
+      "min": 6.0,
+      "max": 18.0,
+      "median": 9.0,
+      "unit": "months",
+      "source_id": "dol_wioa_training",
+      "is_skewed_domain": true
+    },
+    "mid_level_apprentice_reclassification_share": {
+      "min": 0.0,
+      "max": 0.1,
+      "unit": "share_of_mids_per_year",
+      "source_id": "redteam_stress_assumptions",
+      "is_skewed_domain": false
+    },
+    "voucher_credential_inflation_share": {
+      "min": 0.0,
+      "max": 0.5,
+      "unit": "share_of_voucher_completions",
+      "source_id": "redteam_stress_assumptions",
+      "is_skewed_domain": false
+    },
+    "training_levy_base_erosion_share": {
+      "min": 0.0,
+      "max": 0.25,
+      "unit": "share_of_levy_base",
+      "source_id": "redteam_stress_assumptions",
+      "is_skewed_domain": false
+    },
+    "junior_wage_productivity_passthrough_share": {
+      "min": 0.0,
+      "max": 0.5,
+      "unit": "share",
+      "source_id": "redteam_stress_assumptions",
+      "is_skewed_domain": false
+    },
+    "involuntary_termination_scarring_months": {
+      "min": 0.0,
+      "max": 6.0,
+      "unit": "junior_months",
+      "source_id": "redteam_stress_assumptions",
+      "is_skewed_domain": false
+    }
+  },
+  "tunable_levers": {
+    "apprenticeship_wage_credit_share": {
+      "min": 0.0,
+      "max": 0.5,
+      "unit": "share_of_junior_wage",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "senior_mentorship_ratio_cap": {
+      "min": 1.0,
+      "max": 4.0,
+      "unit": "credited_apprentices_per_senior",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "voucher_retraining_months": {
+      "min": 0.0,
+      "max": 18.0,
+      "unit": "months",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "clawback_retention_months": {
+      "min": 0.0,
+      "max": 24.0,
+      "unit": "months",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "training_levy_rate": {
+      "min": 0.0,
+      "max": 0.03,
+      "unit": "share_of_payroll_and_compute_spend",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "over_bandwidth_credit_share": {
+      "min": 0.0,
+      "max": 1.0,
+      "unit": "share_of_credit_paid_above_bandwidth",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "net_additionality_baseline_months": {
+      "min": 0.0,
+      "max": 24.0,
+      "unit": "months",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    },
+    "per_worker_lifetime_credit_months": {
+      "min": 6.0,
+      "max": 24.0,
+      "unit": "months",
+      "source_id": "policy_design_space",
+      "is_skewed_domain": false
+    }
+  },
+  "counter_hypotheses": [
+    "AI assistance raises junior productivity most (field experiments show larger uplift for less-experienced developers), so firms may hire more juniors, not fewer; the hollow-out may not occur without policy.",
+    "The 2022-2025 fall in early-career tech hiring reflects interest rates and post-pandemic over-hiring, not AI; a rate cycle would restore junior demand regardless of apprenticeship levers.",
+    "Senior bandwidth may not be the binding constraint by t = 36: if AI code review and tooling cut senior review hours per junior or raise senior output, the mid/senior shortage need not materialize, and subsidized junior supply would add underemployment instead. Falsified if senior vacancy durations and the senior-to-entry wage premium rise across 2027-2029.",
+    "Low additionality: hiring credits historically pay largely for hires firms would have made anyway, and firms can relabel existing juniors or mid-levels as credited apprentices, so the wage credit may buy little net pipeline per levy dollar. Falsified if credited hires exceed a pre-policy firm-specific hiring baseline by a margin comparable to the credit volume.",
+    "Levy incidence can backfire: a payroll/compute training levy may be passed through to junior wages or push firms toward offshoring or further automation, reducing net junior demand. Falsified if junior headcount at levied firms does not fall relative to comparable unlevied firms after introduction.",
+    "Displaced entry-level workers may reallocate on their own to adjacent non-software knowledge occupations; a software-only matching market would then overstate unmatched scarring. Falsified if CS and computer-engineering graduates' underemployment keeps rising faster than the all-major rate in the NY Fed series.",
+    "Portable retraining vouchers may not raise re-employment or earnings within the 60-month horizon: the WIA Adult and Dislocated Worker Gold Standard randomized evaluation found that access to funded training did not raise earnings or employment within about 30 months, so voucher_retraining_months may mainly reorder the matching queue (compounded by voucher_credential_inflation_share) rather than add pipeline. Falsified if voucher completers' 24-month re-employment in the trained occupation exceeds a randomized or matched non-voucher comparison group by a margin that covers the voucher cost."
+  ],
+  "dataset_path": "domains/ai_labor_reallocation/runs/iter_002/01_dataset.parquet",
+  "checksum_sha256": "1d7614c2a86254de4f06d59349dcd9dbdfc20839b4c5e3ce7150134783e83581",
+  "audit_notes": [
+    "[carried from iter_001 audit] GLOBAL: all 74 dataset rows carry verify_before_reuse = true (figures transcribed without network access); every bound below, hard invariants included, must be re-checked against the primary table before any external use.",
+    "[carried from iter_001 audit] RE-TAG copilot_rct_2023: incentive_bias low_neutral -> commercial_stake (vendor-authored experiment).",
+    "[carried from iter_001 audit] RE-TAG ai_dev_field_experiments_2024: incentive_bias low_neutral -> commercial_stake (vendor-employed co-authors, vendor-supplied tool and firm access).",
+    "[carried from iter_001 audit] RE-NOTE stanford_del_canaries_2025 and vendor_media_replacement_claims: cui_bono_note expanded (working-paper status and non-causal design; media engagement stake). Bias tags unchanged.",
+    "[carried from iter_001 audit] DEMOTE ai_task_speedup_share hard_invariants -> uncertain_priors: biased source; single synthetic task with weak external validity. min widened 0.21 -> 0.0 (METR real-repository RCT finds slowdowns for experienced developers); mean 0.558 and max 0.89 kept.",
+    "[carried from iter_001 audit] DEMOTE ai_completed_task_uplift_share hard_invariants -> uncertain_priors: biased source; pooled estimate across three firms with large SE and heterogeneous firm effects. min widened 0.06 -> 0.0; mean 0.26 and max 0.46 kept.",
+    "[carried from iter_001 audit] DEMOTE retraining_lag_months hard_invariants -> uncertain_priors: the 6-18 month 'training plus job search to re-employment in the trained field' figure is a composite, not a statistic WIOA performance data report directly; median 9 is unverified. Re-tagged is_skewed_domain true (right-skewed duration); p90 missing, not invented. Bounds kept 6-18.",
+    "[carried from iter_001 audit] SKEW entry_level_annual_wage_usd: re-tagged is_skewed_domain true (wage metric; parquet row says false). It is a proxy (OEWS p10-p25 band of SOC 15-1252; OEWS has no experience breakdown), and the 90k 'median' is a band midpoint. No p90 or measured entry-level distribution exists in the dataset; flagged, not invented. Kept in hard_invariants as an empirical_primary low_neutral proxy; Agent 2 should sample within [79k, 104k] rather than pin 90k.",
+    "[carried from iter_001 audit] SKEW software_dev_annual_wage_usd: mean 144.5k with median 133k and p90 212k present (passes). Caveat: min/max are the p10/p90 percentiles, not support bounds; the top decile above 212k is truncated, so 212k must not be used as a wage ceiling.",
+    "[carried from iter_001 audit] CAVEAT recent_grad_unemployment_rate_cs: min 0.061 (computer science) and max 0.075 (computer engineering) are two majors' point estimates; 'median' 0.068 is their midpoint, not a distribution median. Ages 22-27, one survey year.",
+    "[carried from iter_001 audit] CAVEAT early_career_ai_exposed_employment_change: kept as a measured relative change, but attribution to AI is not identified (see counter-hypothesis on rates and over-hiring); Agent 2 must not read -13% as a causal AI effect size.",
+    "[carried from iter_001 audit] CAVEAT monthly_separation_rate_information: JOLTS information-sector aggregate for all workers, not entry-level software developers; quits and layoffs not split.",
+    "[carried from iter_001 audit] CAVEAT apprenticeship_completion_rate: national Registered Apprenticeship rates are dominated by construction trades; IT/software apprenticeship completion is not separately measured here.",
+    "[carried from iter_001 audit] CAVEAT early_career_scarring_earnings_penalty_share: 5-10% is the graduating-in-a-recession cohort penalty (averaged over employed and not); individual non-employment and displacement losses in the cited literature are larger and longer-lived, so objective_displaced_cohort_scarring_shadow_cost_usd should not be anchored at the 0.05 lower bound. Median 0.07 is a midpoint.",
+    "[carried from iter_001 audit] ISOLATE junior_task_automation_share_vendor_claim (advocacy_or_media, commercial_stake): stays in uncertain_priors with its claimed 0.7-0.9 bounds kept as the claim itself; usable only as a red-team stress scenario, never as baseline. 'Share of tasks automated' is not 'share of junior jobs replaced'; measured uplift evidence (now itself demoted) sits far below it.",
+    "[carried from iter_001 audit] SYMMETRY: experienced_dev_ai_time_change_share (METR, positive = slower) stays in uncertain_priors (n = 16 developers); AI productivity evidence in both directions now sits in uncertain_priors, none in hard_invariants.",
+    "[carried from iter_001 audit] GAP: the brief's empirical grounding for entry-to-senior ratios (OEWS/CPS) is absent: OEWS reports no seniority split and no CPS age-band series was ingested. Flagged for iter_002 ingest, not invented.",
+    "[carried from iter_001 audit] GAP: senior_review_hours_per_junior_month, mentoring_span_juniors_per_senior, trained_junior_poaching_rate_annual and both promotion-time keys rest only on eng_practice_estimates (projection); no measured series exists in the dataset. They stay uncertain_priors and the senior-pipeline CLAIM-3 result is conditional on them.",
+    "[carried from iter_001 audit] GAP: no measured wage or productivity distribution with median and p90 exists for entry-level or AI-augmented workers; only point estimates and CIs of treatment effects.",
+    "[carried from iter_001 audit] CAVEAT software_dev_employment_growth_2023_33 (bls_ep_2023_33, projection): kept in uncertain_priors; projection predates most generative-AI adoption data.",
+    "[carried from iter_001 audit] CAVEAT training_levy_rate lever: upper bound 0.03 is three times the 0.5-1% payroll levies cited abroad; kept wide for the bisection search, but solvency at tau* above 0.01 has no real-world precedent.",
+    "[iter_002 ingest] Added red-team levers over_bandwidth_credit_share, net_additionality_baseline_months, per_worker_lifetime_credit_months and stress priors under source redteam_stress_assumptions.",
+    "[iter_002 ingest] training_levy_rate bound kept at [0, 0.03]: the iter_001 audit already noted 0.03 exceeds real-world training-levy precedent (about 0.5-1% of payroll); the red-team proposal to widen it to 0.08 is left to the formal modeler and this audit.",
+    "[iter_002 ingest] No entry-to-senior ratio series or measured junior wage distribution could be ingested (no network access to BLS/CPS in the build environment); gap carried forward.",
+    "[iter_002 audit] STATUS: raw -> audited. Checksum re-computed on 01_dataset.parquet and matches checksum_sha256 (1d7614c2...3e83581); 90 rows, all verify_before_reuse = true. No new demotion needed: all 10 hard_invariants rest on empirical_primary or empirical_secondary sources tagged low_neutral; no projection, advocacy_or_media or commercial_stake source backs a hard invariant.",
+    "[iter_002 audit] STALE PARQUET TAGS: the iter_002 parquet still lists ai_task_speedup_share, ai_completed_task_uplift_share and retraining_lag_months with bucket hard_invariants, and entry_level_annual_wage_usd and retraining_lag_months with is_skewed_domain false. The ingest did not carry the iter_001 audit decisions into the dataset; this world state (demoted, skew-tagged) is authoritative and Agent 3 must read buckets and skew flags from it, not from the parquet. Flagged for the ingest owner; parquet not edited.",
+    "[iter_002 audit] ISOLATION RE-CHECK junior_task_automation_share_vendor_claim (advocacy_or_media, commercial_stake): still only in uncertain_priors at its claimed 0.7-0.9; no new source corroborates it. The red team's AI-capability jump shock (early_career_ai_exposed_employment_change x2.0 from t = 24, about -26%) is a timed stress arm on the measured series, not an adoption of the vendor claim; Agent 2 must keep both out of the baseline arm.",
+    "[iter_002 audit] RE-NOTE redteam_stress_assumptions: tag projection / low_neutral kept (no commercial or political stake), cui_bono_note expanded: each stress prior's max equals the red team's adverse point value, so the [0, max] ranges are pessimistic by design and carry no median; Agent 2 should use the max as a stress arm and must not sample them uniformly as if central.",
+    "[iter_002 audit] RE-NOTE policy_design_space: cui_bono_note expanded to state that these bounds bind C2 lever grids and C3 policies (engine lineage checks lever values against them).",
+    "[iter_002 audit] DECISION training_levy_rate: bound kept at [0, 0.03]; the red team's proposed widening to 0.08 is rejected at Gate 1.5. Precedent (auditor recollection, verify before reuse): UK Apprenticeship Levy 0.5% of pay bill, Singapore Skills Development Levy 0.25% (capped), Quebec 1%, France about 1.2-1.7% combined apprenticeship and training taxes; 0.03 already exceeds every one of these, and the payroll-plus-compute base has no precedent at all. A policy that needs tau* above 0.03 must be reported TAU-INFEASIBLE, not rescued by a wider bracket; if Agent 2 wants an out-of-precedent sensitivity it must be a separately labelled counterfactual arm, never the recommended policy.",
+    "[iter_002 audit] CAVEAT per_worker_lifetime_credit_months [6, 24]: the range excludes 'no cap', which was the iter_001 rule, so iter_001-comparable and status-quo arms must be defined in the mechanism spec rather than by a lever value. A 24-month lifetime cap equals the clawback_retention_months max; Agent 2 should state how the two interact (a cap shorter than the retention window credits fewer months than the clawback protects).",
+    "[iter_002 audit] CAVEAT net_additionality_baseline_months: incremental hiring credits with firm baselines (e.g. the 1977-78 US New Jobs Tax Credit) still paid substantial windfall in evaluations, and a trailing-hire baseline can be gamed by suppressing hires before the window; the lever reduces but does not eliminate deadweight, so additionality must still be measured in the sim (counter-hypothesis on low additionality stays open).",
+    "[iter_002 audit] CAVEAT involuntary_termination_scarring_months [0, 6]: this is a planner valuation (a charge in junior-months of objective_displaced_cohort_scarring_shadow_cost_usd per firm-initiated termination), not a world fact. The displacement literature behind scarring_meta (e.g. Davis and von Wachter 2011) implies a positive charge, and the red team showed that 0 lets J reward the churn mill; Agent 2 should not recommend or evaluate CLAIM-2 at the 0 lower bound. Bounds kept; not invented.",
+    "[iter_002 audit] JOINT-FEASIBILITY FLAG senior_review_hours_per_junior_month x mentoring_span_juniors_per_senior: at the prior maxima (40 hours x 4 juniors) review alone takes 160 hours, about a full senior month, and the red team's x1.5 shock from t = 24 raises that to 240 hours. Both rest on eng_practice_estimates (projection). Agent 2 should impose an explicit joint constraint (span x hours <= a stated share of senior hours) rather than sample the two independently into infeasible corners.",
+    "[iter_002 audit] CAVEAT early_career_ai_exposed_employment_change: kept in hard_invariants as a measured relative change (cross-occupation, age 22-25). Auditor recollection, verify before reuse: the same working paper reports a larger decline, near 20% from the late-2022 peak, for software developers aged 22-25 specifically, measured from peak rather than relative to less-exposed peers, so the [-0.16, -0.10] bounds may understate the software-specific shift; not changed without the primary table. AI causation remains unidentified.",
+    "[iter_002 audit] CAVEAT junior_wage_productivity_passthrough_share: unit 'share' means the share of a junior's productivity growth paid as wage before promotion (w = w_J + s * (y - y_entry)); no measured series, red-team assumption only. Flat wages (s = 0) inflate retention rents and can make CLAIM-2 pass by construction, so Agent 2 should test CLAIM-2 at the 0.5 max.",
+    "[iter_002 audit] COUNTER-HYPOTHESIS added: retraining vouchers may not raise re-employment within the horizon (WIA Gold Standard randomized evaluation, auditor recollection, verify before reuse).",
+    "[iter_002 audit] GAP carried, not filled: no OEWS/CPS entry-to-senior ratio series, no measured entry-level or AI-augmented wage/productivity distribution with median and p90, and no p90 for retraining_lag_months (median 9 still unverified). No figure was invented to fill them; CLAIM-3 results stay conditional on eng_practice_estimates and redteam_stress_assumptions."
+  ]
+}
