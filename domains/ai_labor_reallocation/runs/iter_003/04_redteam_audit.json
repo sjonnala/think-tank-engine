@@ -1,0 +1,118 @@
+{
+  "run_id": "iter_003",
+  "target_policy_id": "s35_k1_c24_v00_b12_l06_r1111_g2_p05",
+  "vulnerabilities": [
+    {
+      "type": "coalition_defection",
+      "actor": "ai_augmented_firm coalition of the largest size ranks (top 5 or top 10 of 20 firms) under x_rec",
+      "mechanism": "Junior-training free-ride (hiring strike). At junior_wage_productivity_passthrough_share = 0.5 (the CLAIM-2 run condition) a junior is net-negative to its firm over the 60-month firm payoff Pi_f, and x_rec's credit (apprenticeship_wage_credit_share 0.35 for per_worker_lifetime_credit_months 6) does not reverse that. The compliant B.5 posting rule (two-pass quantal plus best-response top-up) is therefore a behavioural assumption, not a best response. A firm that posts zero vacancies from t = 6 and lets the other firms train the cohort raises its own payoff. Measured on central, s_pt = 0.5, x_rec at tau* 0.0159375: rank 0 alone gains median +1.62 MUSD (p90 +3.04, 94% of 32 seeds) while J falls 4.56 MUSD. A top-5 coalition gains median +4.09 MUSD (p90 +8.96) and J falls 72.7 MUSD, with median pipeline_ratio_t60 at 1.011. A top-10 coalition from t = 6 (64 seeds) gains the strikers median +7.48 MUSD, drops median pipeline_ratio_t60 to 0.886 and gives a 90% empirical paired CI of J(x_rec) - J(SQ) of [-46.3, 14.5] MUSD. Both CLAIM-3 clauses (pipeline_t60, J_ci) then fail, and CLAIM-3 currently passes only because no firm is allowed to withdraw. No grid lever restores incentive compatibility: under s35_l12, s50_l06 and s50_l12 the top-5 strike still gains median +2.48, +3.22 and +1.34 MUSD. The same strike is profitable under SQ (rank 0 +1.71 MUSD), so it is the underlying training-commons problem, and the subsidy as designed does not solve it.",
+      "severity": "critical",
+      "evidence": "Red-team experiments on an instrumented copy of sim_iter_003.run (copy in /tmp; the repo sim was not modified; the copy reproduces the published central CLAIM-3 CI [110.496, 191.537] exactly) with a deviation that sets the striking firms' V_f,t to floor(V_f,t * 0) from t = 6: single firm (32 seeds), coalitions of ranks 0..4 (32 seeds) and 0..9 (64 seeds). Spec B.5 'Firms never lay off to reach a target', agent_classes.ai_augmented_firm.bounded_rationality ('Myopic quantal response ... plus a within-bandwidth best-response top-up'); B.17 lists no hiring-withdrawal deviation; [CLAIM-3 pipeline_t60,J_ci] PASS line (central and strategic_poacher only).",
+      "proposed_countermeasure": "Make training a best response, not an assumption. (1) Train-or-pay: rebate the levy, or pay the credit, only to firms whose trailing 12-month junior hiring is at least a share of theta_f*(M_f+S_f)*Delta_t, and charge non-training firms a surcharge (the UK apprenticeship-levy or French taxe d'apprentissage structure), so a strike costs more than its saved junior margin. (2) Re-run CLAIM-3 with every firm best-responding (posting chosen to maximise Pi_f with a terminal value), and in a hiring-strike coalition arm (top 50% of firms by size, onset t = 6). (3) Add a CLAIM-2-style unilateral and coalitional 'post zero' deviation to the B.11 family, so the gate sees withdrawal as well as churn."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "churn_mill_firm and its affiliated_firm_group partner (corporate_group_debit_scope = 2)",
+      "mechanism": "The termination debit works as a hiring-freeze commitment, so the penalty is a subsidy. Under clawback_vesting_rule 1 the firm terminates a credited apprentice at the first post-credit month PC (tenure 6 under per_worker_lifetime_credit_months 6). It repays that apprentice's cred_recv_i but adds max(1, ncm_i) = 6 debits to the enforcement group. A positive debit switches the firm's quantal belief to the uncredited branch (q_f,t needs V1 > G + dbt) and shrinks ncr(V) in the top-up, so the deviant posts fewer seats: median 16 to 23 fewer hires over 60 months at ranks 0, 1 and 9 for only 6 to 8 terminations. Because marginal juniors are net-negative to the firm at s_pt = 0.5, hiring less raises Pi. The firm keeps every credit of the apprentices it does not terminate, and under scope 2 the debit also restrains the affiliate's hiring, so the group payoff rises too (ROT PC is the best variant at 20 of 20 ranks). Direct test with no termination at all: adding 36 debits to rank 0 at t = 6 raises its payoff (mean +0.23, p90 +1.00 MUSD) and cuts J by a median 6.65 MUSD. The termination variants also lower J (median dJ -6.35 MUSD for T PC at rank 0).",
+      "severity": "high",
+      "evidence": "[CLAIM-2 firm_payoff,planner_J] FAIL: max over ranks of p90 best-variant dPayoff = 1.6959 MUSD (rank 1); [CLAIM-2 DETAIL] per-variant p90: ROT PC 1.5776, T PC 1.3101, T 6 1.1847, T 24 0.3073; [VESTING] rule 1: clawback repayments 117 of 117 but 698 debits and dPayoff max 0.4597; spec B.5 (q_f,t uses debit_grp(f)) and B.7 debit. Red-team instrumented-copy runs (x_rec, s_pt 0.5, seeds 0..15): T PC deviant hires median -16 (rank 0), -20.5 (rank 1), -22.5 (rank 9); debit gift (rank 0, t = 6, 36 debits): dPi mean +0.230, p90 +1.002 MUSD, dHires median -24.5, dJ median -6.65 MUSD.",
+      "proposed_countermeasure": "Settle debits in cash, not by converting future credits: each debit is charged immediately to the fund at s*w_J (one credit month) or at an ITS*SC-scaled termination fee, so it cannot be avoided by hiring less. Alternatively, make the debit a hiring obligation (uncredited hires the group must actually make within 12 months, with a cash shortfall fee). Exclude debits from the firm's posting belief q_f,t, so a penalty never changes the posting rule. Add a 'debit gift' placebo to B.11: a penalty that raises Pi is a FAIL."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "training_fund_planner (CLAIM-2 measurement harness, B.11)",
+      "mechanism": "The firm_payoff statistic has a noise floor above its threshold. It is the p90 over seeds of the maximum over 16 termination-bearing variants of dPi, with a threshold of 0. Each variant perturbs the deviant's hires, and common random numbers do not hold paths together after that: the deviation changes the matching market, the pool and later quantal postings for every firm. So the maximum over 16 noisy variants is positive even for a firm that never deviates. In the same deviation runs (x_rec, s_pt 0.5, seeds 0..15), a compliant non-affiliated firm's p90 of its own maximum over the same 16 runs is +0.456 MUSD when rank 0 deviates and +0.441 MUSD when rank 9 deviates (medians +0.27 and +0.24). The median over all 18 placebo firms is +0.23 MUSD. The gate as built cannot pass for any policy with credits, which fits all four screened candidates failing, and it cannot separate an exploit from noise. This is not a reason to wave x_rec through: its deviant statistic (1.30 and 1.05 MUSD at ranks 0 and 9 on the same seeds) and the hiring-strike gain in the first finding sit well above the floor.",
+      "severity": "high",
+      "evidence": "[SCREEN ...] lines: all four candidates fail on firm_payoff (p90 1.1438 to 1.7667 MUSD); [CLAIM-2 DETAIL] 20 of 20 ranks > 0. Red-team placebo: the full 16-variant family re-run for ranks 0 and 9 on seeds 0..15 (instrumented copy reproducing the published runs); placebo statistic = p90 over seeds of max over variants of dPi of a non-deviating, non-affiliated firm.",
+      "proposed_countermeasure": "Keep the 0 threshold, but apply it to a placebo-differenced statistic. Per seed, subtract the same max-over-variants dPi of matched non-deviating firms (or of a null deviation that perturbs only the deviant's market tie-breaks) before taking the p90. Alternatively, test each variant with a paired one-sided CI with Holm correction. Report the placebo floor beside every CLAIM-2 line, so a FAIL from noise and a FAIL from an exploit are distinguishable."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "training_fund_planner (planner objective J and the CLAIM-2.planner_J clause)",
+      "mechanism": "The planner_J failure is driven by the over-bandwidth flood, not by churn. The maximising cell is (rank 0, flood + termination, PP) with median dJ +4.5175 MUSD. The termination increment over a pure flood is negative for every trigger ([CHURN-INCREMENT] dJ medians -1.48 to -0.21 MUSD), while the pure flood alone raises J at large firms ([BR-CHECK] dJ median +4.98 at rank 0, positive at 15 of 20 ranks). The cause is in J: the (1 - lambda) dilution term adds exactly one underemployed junior-month per over-bandwidth junior. So moving a worker into an unmentored seat is neutral on U, while J still books that worker's output, avoided pool-exit scarring and eventual promotion. J therefore rewards seat-warming above the mentoring bandwidth, a Goodhart path for the proxy 'unmatched junior-months'. Because V_term includes flood + termination variants, the clause fails on welfare that J assigns to flooding and says nothing about the churn the clause exists to detect.",
+      "severity": "high",
+      "evidence": "[CLAIM-2 firm_payoff,planner_J] FAIL: max median dJ = 4.5175 MUSD at ITS 6 and 4.7514 at ITS 3; [CLAIM-2 DETAIL] 'median dJ maximised by (0, FT, PP)'; [CHURN-INCREMENT] dJ medians PC -1.4791, 6 -1.4803, 23 -0.6032, 24 -0.4738, 25 -0.4129, PP -0.2100; [BR-CHECK] r0 dJ med 4.9797, r1 4.1987, ... r14 0.0143; spec B.9 U_t = pool + trainees + sum_f J_f,t*(1 - lambda_f,t) + ps*X_t.",
+      "proposed_countermeasure": "Measure planner_J on termination-only variants and on the churn increment of flood + termination over the same-seed pure flood, and gate the pure flood separately (median dJ <= 0 required). Reprice over-bandwidth seats in J with a dilution shadow-cost multiplier (stress value 2.0) so an unmentored seat costs more than an unmatched month, and report the J ranking of x_rec and the frontier under it."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "training_fund_planner (fund) under an abrupt junior-demand collapse",
+      "mechanism": "The demand-indexed quota is pro-cyclical in outlay. Under net_additionality_baseline_demand_index 1 the quota b_f,t falls with Delta_t, so in a collapse more hires pass E7 and credits rise: x_rec makes 804 credited hires in vendor_replacement_stress against 522 in central. The levy base (mid and senior payroll) does not rise with outlay. The fund is insolvent in the bottom decile (p10 FundBalance -2.595 MUSD, median 0.130) and close to zero in ai_capability_jump (p10 0.255 MUSD). The tau* bisection and Feas_pre check only central-with-erosion and adversarial_stress, so neither demand arm constrains tau*. idle_fund_levy_rebate_rule never fires (0 suspended months in every arm), because the indexed quota keeps outlay above zero: R-29 never fires in any simulated arm.",
+      "severity": "high",
+      "evidence": "[ARM vendor_replacement_stress] x_rec: fund median 0.130, p10 -2.595 MUSD, credited hires 804; [ARM ai_capability_jump] x_rec: fund median 2.527, p10 0.255 MUSD, credited hires 616; [IDLE] median levy-suspended months 0 in all 10 arms; [TAU s35_k1_c24_v00_b12_l06_r1111_g2_p05] binding arm central-with-erosion; spec B.10 F_p(tau) = min(Fc_p, Fa_p). The vendor arm rests on an advocacy source and stays stress-only; the measured-series timed shock (ai_capability_jump) is the binding concern.",
+      "proposed_countermeasure": "Add the timed measured-demand shock (early_career_ai_exposed_employment_change x 2.0 and senior_review_hours_per_junior_month x 1.5 from t = 24) to the solvency minimum F_p(tau). Add an automatic stabiliser: scale the month's credit share by min(1, (trailing 12-month levy revenue + fund balance)/(trailing 12-month outlay)), so outlay cannot outrun revenue in a collapse. Keep the vendor arm stress-only."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "training_fund_planner (B.13 recommendation fallback)",
+      "mechanism": "No screened candidate passed. The fallback 'x_rec = the first member of Feas_pre' then picks the highest-J policy, and among the four screened it has the worst churn record: firm_payoff p90 1.7667 MUSD against 1.1438 to 1.2628 for the others, and max median dJ 1.4758 against 0.0453 or less. Its J lead over s25_k1_c24_v00_b12_l12_r1111_g2_p05 is 0.39 MUSD of median J, while the central 90% paired CI of J(x_rec) - J(SQ) is 81 MUSD wide. Only 4 of 15 Feas_pre policies were screened, and several frontier points are bitwise duplicates (clawback_retention_months 0/12/24 and voucher 0/12 at s 0.25 give identical metrics, because compliant firms never terminate and the pool is empty). The release-blocked recommendation is therefore set by noise-level J differences, not by the claim gates.",
+      "severity": "medium",
+      "evidence": "[DECISION] screened = all 'fail'; x_rec = s35_k1_c24_v00_b12_l06_r1111_g2_p05 (no screened candidate passed; first member of Feas_pre); [SCREEN ...] four lines; [POLICY ...] median J 263.95 (x_rec) vs 263.56 (s25_l12, s25_c00, s25_c12, s25_v12 identical); [CLAIM-3 ...] central CI [110.496, 191.537].",
+      "proposed_countermeasure": "When no candidate passes, select the Feas_pre member with the smallest CLAIM-2 violation (lexicographic: placebo-corrected firm_payoff, then planner_J), label the output RELEASE BLOCKED, and screen every Feas_pre member, not the first 4. Deduplicate policies with identical metric vectors before ordering."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "strategic_poacher_firm, and an origin firm with an affiliated poacher",
+      "mechanism": "The training-compensation fee is inert as a deterrent and opens an untested side door. Strategic poaches are 316, 324 and 316 at poach_training_compensation_share 0, 0.5 and 1.0, and junior job-to-job moves stay at 21.5 to 21.8 per 1,000 junior-months, because Val_i,g of a trained junior far exceeds PF + OF. The fees are pure transfers (origin fees 2.55 and 4.46 MUSD) with no effect on J or the pipeline. The poach channel is also a cheaper rotation route than termination: a poach triggers no debit, no E4 rehire block and no ITS scarring charge in J, and the origin firm receives OF = ptc*max(0, tc_i - cred_recv_i). An affiliated pair can therefore move trained juniors between its firms and pay itself the fee. B.11 tests rotation only through termination plus side hire, and strategic poachers are drawn at random (stream 8), never as an affiliate of their targets.",
+      "severity": "medium",
+      "evidence": "[POACHER] strategic poaches 316 / 324 / 316, origin fees 0.000 / 2.552 / 4.462 MUSD, J - J(SQ) 157.550 / 157.487 / 157.402; [MOBILITY] 21.53 / 21.82 / 21.70; spec B.4 S2 (fees computed, spell reset, no debit), B.7 E4 (applies to hires from the pool only), B.17 'junior wages are not bid in this model'.",
+      "proposed_countermeasure": "Apply the E4 group block and the debit to intra-group poaches, or treat an intra-group poach as a termination plus rehire. Pay the origin fee to the fund, not to an affiliate. Add an affiliate-poach rotation variant to B.11. Model wage bidding, or report the mobility-tax counter-hypothesis as untested."
+    }
+  ],
+  "next_iter_shocks": [
+    {
+      "parameter": "junior_hiring_strike_coalition_share",
+      "value": 0.5,
+      "onset_step": 6,
+      "rationale": "Coalition defection: the largest 50% of firms by S_f0 (10 of 20) post zero vacancies from t = 6 at junior_wage_productivity_passthrough_share 0.5. Red-team test on x_rec: strikers gain median +7.48 MUSD, median pipeline_ratio_t60 0.886, 90% empirical paired CI of J(x_rec) - J(SQ) = [-46.3, 14.5] MUSD. CLAIM-3 must hold in this arm, or the mechanism must make the strike privately unprofitable (unilateral and top-5 strikes as B.11 deviations)."
+    },
+    {
+      "parameter": "junior_wage_productivity_passthrough_share",
+      "value": 0.5,
+      "rationale": "Run CLAIM-3 (central half) and the frontier selection with firms best-responding at s_pt = 0.5, the CLAIM-2 run condition. At 0.5 the compliant posting rule is not a best response for any grid policy or SQ; at 0 a single-firm strike is unprofitable in median. Results must be reported at both values so the recommendation is not conditional on firms ignoring their own payoff."
+    },
+    {
+      "parameter": "train_or_pay_levy_rule",
+      "proposed_lever": true,
+      "value": "levy_surcharge_or_rebate_conditional_on_trailing_junior_hiring_share",
+      "rationale": "Countermeasure lever for the hiring strike: a firm whose trailing 12-month junior hires fall below a share of theta_f*(M_f+S_f)*Delta_t pays a levy surcharge (or loses a rebate) at least equal to the saved junior margin, so withdrawal from training is not privately profitable. Grid at least {off, on} with the share and surcharge as tunable bounds."
+    },
+    {
+      "parameter": "termination_debit_settlement_rule",
+      "proposed_lever": true,
+      "value": "cash_charge_to_fund_per_debit_excluded_from_posting_belief",
+      "rationale": "A gift of 36 debits with no termination raises firm payoff (rank 0 p90 +1.00 MUSD) and cuts J by 6.65 MUSD, because debits switch q_f,t to the uncredited branch and cut hiring. Settle each debit as an immediate charge to the fund (at least s*w_J per debit) and keep debits out of q_f,t and ncr(V). Add a debit-gift placebo to B.11: any penalty that raises Pi_f is a FAIL."
+    },
+    {
+      "parameter": "churn_placebo_correction_rule",
+      "value": "placebo_differenced_p90_max_over_variants",
+      "rationale": "Non-deviating firms in the same deviation runs show a p90 of max-over-16-variants dPi of +0.44 to +0.46 MUSD. CLAIM-2.firm_payoff must keep its 0 threshold on the deviant statistic minus the same statistic for matched placebo firms (or a null-deviation run), with the raw and placebo statistics both printed."
+    },
+    {
+      "parameter": "over_bandwidth_dilution_shadow_cost_multiplier",
+      "multiplier": 2.0,
+      "rationale": "The pure over-bandwidth flood raises J (median dJ +4.98 MUSD at rank 0), which drives the CLAIM-2.planner_J FAIL through flood + termination variants. Charge each over-bandwidth junior-month at 2.0x its (1 - lambda) dilution (stress valuation), report the J ranking of the frontier under it, and evaluate planner_J on the churn increment over the same-seed pure flood."
+    },
+    {
+      "parameter": "fund_solvency_stress_scenario",
+      "value": "min_of_central_with_erosion_adversarial_stress_and_ai_capability_jump",
+      "rationale": "x_rec fund p10 is 0.255 MUSD in ai_capability_jump and -2.595 MUSD in vendor_replacement_stress (stress-only), while tau* is bisected only on central-with-erosion and adversarial_stress. Add the measured-series timed shock (early_career_ai_exposed_employment_change x 2.0, senior_review_hours_per_junior_month x 1.5, onset_step 24) to F_p(tau) and Feas_pre."
+    },
+    {
+      "parameter": "countercyclical_credit_outlay_cap_rule",
+      "proposed_lever": true,
+      "value": "scale_credit_share_by_trailing_revenue_plus_balance_over_outlay",
+      "rationale": "The demand-indexed quota raises credited hires in a collapse (804 vs 522) while revenue does not rise, and the idle-fund rule never fires (0 months in every arm). Scale the month's credit share by min(1, (trailing 12-month levy revenue + fund balance) / trailing 12-month outlay) and test it in ai_capability_jump, demand_tail_t36 and vendor_replacement_stress."
+    },
+    {
+      "parameter": "affiliate_poach_rotation_rule",
+      "value": "affiliate_poaches_partner_trained_juniors_paying_origin_fee_to_partner",
+      "rationale": "The poach channel carries no debit, no E4 block and no ITS charge, and the origin fee goes to the origin firm, so an affiliated pair can rotate trained juniors by poaching and pay itself the fee. Add it to the B.11 family on the group payoff, and test the countermeasure (intra-group poach = termination plus rehire; origin fee to the fund within a group)."
+    },
+    {
+      "parameter": "recommendation_fallback_rule",
+      "value": "min_claim2_violation_among_feas_pre_with_release_blocked_label",
+      "rationale": "No screened candidate passed, and the fallback picked the highest-J policy, which had the worst churn statistics of the four screened, on a 0.39 MUSD median-J lead inside an 81 MUSD CI width. Screen every Feas_pre member, deduplicate identical metric vectors, and when none passes choose the smallest placebo-corrected CLAIM-2 violation and label the output RELEASE BLOCKED."
+    }
+  ]
+}
