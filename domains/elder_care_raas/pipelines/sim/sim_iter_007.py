@@ -62,18 +62,19 @@ import yaml
 from scipy.stats import beta as beta_dist
 from scipy.stats import norm, poisson, spearmanr
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[4]
+DOMAIN_ROOT = REPO_ROOT / "domains" / "elder_care_raas"
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from contracts.c3_sim_results import PolicyCandidate, SimResultsContract
 
 ITER = "iter_007"
-SPEC_PATH = REPO_ROOT / "runs" / ITER / "02_mechanism_spec.yaml"
+SPEC_PATH = DOMAIN_ROOT / "runs" / ITER / "02_mechanism_spec.yaml"
 # C.0: runs/iter_007/01_dataset.parquet is a byte copy of runs/iter_006/01_dataset.parquet (same table).
-DATASET_PATH = REPO_ROOT / "runs" / ITER / "01_dataset.parquet"
-WORLD_STATE_PATH = REPO_ROOT / "runs" / ITER / "01_world_state.json"
-OUTPUT_PATH = REPO_ROOT / "runs" / ITER / "03_sim_results.json"
+DATASET_PATH = DOMAIN_ROOT / "runs" / ITER / "01_dataset.parquet"
+WORLD_STATE_PATH = DOMAIN_ROOT / "runs" / ITER / "01_world_state.json"
+OUTPUT_PATH = DOMAIN_ROOT / "runs" / ITER / "03_sim_results.json"
 
 
 def sha256_file(path: Path) -> str:
@@ -4598,7 +4599,7 @@ def run_full(workers: int, out_path: Path = OUTPUT_PATH, plan: Plan = FULL_PLAN,
 
     t_start = time.time()
     out_path = Path(out_path).resolve()
-    runs_dir = (REPO_ROOT / "runs").resolve()
+    runs_dir = (DOMAIN_ROOT / "runs").resolve()
     if plan.smoke and runs_dir in out_path.parents:
         raise SystemExit("--smoke output must not be written under runs/ (use a /tmp path)")
     if not plan.smoke and runs_dir in out_path.parents and out_path != OUTPUT_PATH.resolve():

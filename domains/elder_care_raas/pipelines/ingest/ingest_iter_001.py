@@ -23,7 +23,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 RAW_DIR = Path("data/raw/iter_001")
-RUN_DIR = Path("runs/iter_001")
+RUN_DIR = Path(__file__).resolve().parents[2] / "runs" / "iter_001"
 PARQUET_PATH = RUN_DIR / "01_dataset.parquet"
 WORLD_STATE_PATH = RUN_DIR / "01_world_state.json"
 

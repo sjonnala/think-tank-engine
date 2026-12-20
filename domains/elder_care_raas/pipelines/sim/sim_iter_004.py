@@ -40,18 +40,19 @@ import yaml
 from scipy.stats import beta as beta_dist
 from scipy.stats import norm, poisson, spearmanr
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[4]
+DOMAIN_ROOT = REPO_ROOT / "domains" / "elder_care_raas"
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from contracts.c3_sim_results import PolicyCandidate, SimResultsContract
 
 ITER = "iter_004"
-SPEC_PATH = REPO_ROOT / "runs" / ITER / "02_mechanism_spec.yaml"
+SPEC_PATH = DOMAIN_ROOT / "runs" / ITER / "02_mechanism_spec.yaml"
 # Spec H1 names runs/iter_003/01_dataset.parquet (the iter_004 parquet only appends columns; the shared columns are identical).
-DATASET_PATH = REPO_ROOT / "runs" / "iter_003" / "01_dataset.parquet"
-WORLD_STATE_PATH = REPO_ROOT / "runs" / ITER / "01_world_state.json"
-OUTPUT_PATH = REPO_ROOT / "runs" / ITER / "03_sim_results.json"
+DATASET_PATH = DOMAIN_ROOT / "runs" / "iter_003" / "01_dataset.parquet"
+WORLD_STATE_PATH = DOMAIN_ROOT / "runs" / ITER / "01_world_state.json"
+OUTPUT_PATH = DOMAIN_ROOT / "runs" / ITER / "03_sim_results.json"
 
 
 def sha256_file(path: Path) -> str:

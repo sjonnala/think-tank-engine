@@ -30,7 +30,8 @@ import pandas as pd
 from scipy.stats import norm
 import yaml
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[4]
+DOMAIN_ROOT = REPO_ROOT / "domains" / "elder_care_raas"
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
@@ -45,10 +46,10 @@ def sha256_file(path: Path) -> str:
             h.update(chunk)
     return h.hexdigest()
 
-SPEC_PATH = REPO_ROOT / "runs" / "iter_001" / "02_mechanism_spec.yaml"
-DATASET_PATH = REPO_ROOT / "runs" / "iter_001" / "01_dataset.parquet"
-WORLD_STATE_PATH = REPO_ROOT / "runs" / "iter_001" / "01_world_state.json"
-OUTPUT_PATH = REPO_ROOT / "runs" / "iter_001" / "03_sim_results.json"
+SPEC_PATH = DOMAIN_ROOT / "runs" / "iter_001" / "02_mechanism_spec.yaml"
+DATASET_PATH = DOMAIN_ROOT / "runs" / "iter_001" / "01_dataset.parquet"
+WORLD_STATE_PATH = DOMAIN_ROOT / "runs" / "iter_001" / "01_world_state.json"
+OUTPUT_PATH = DOMAIN_ROOT / "runs" / "iter_001" / "03_sim_results.json"
 
 SEEDS: list[int] = [101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116]
 STEPS: int = 144
