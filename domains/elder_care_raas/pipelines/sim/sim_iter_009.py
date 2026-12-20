@@ -6149,7 +6149,7 @@ def run_full(workers: int, out_path: Path = OUTPUT_PATH, plan: Plan = FULL_PLAN,
 
     def robust(sc: str, y: Combo) -> bool:
         rk, n = rank(sc, y)
-        return 0 < rk <= math.ceil(0.25 * n)
+        return 0 < rk <= math.floor(0.25 * n)  # [H01] S-H11: 'top 25%' of 14 = rank <= 3 (never more lenient than 25%)
 
     RANK_SC = TIER_C_R + TIER_C_I1 + TIER_C_RP + ["SC_COLLUSION", "SC_MCD_CUT_SIG20"]
 
@@ -6168,7 +6168,7 @@ def run_full(workers: int, out_path: Path = OUTPUT_PATH, plan: Plan = FULL_PLAN,
                      f"{' [K4-SOLE-DRIVER]' if k4_sole else ''}; [CORNER-F35] cannot arise (no F = 35 member); "
                      + ("the pareto_frontier entries are PF(0.90), the feasible non-dominated members."
                         if PF[0.90] else
-                        "PF(0.90) is empty, so the pareto_frontier entries (PF_all over R8 plus the C12 members) are NOT feasible policies and NOT "
+                        "PF(0.90) is empty, so the pareto_frontier entries (PF_all over R9 plus the C12 members) are NOT feasible policies and NOT "
                         "recommended policies; they carry feasible_k1_0900 = 0.") + " No constraint or gate was dropped or relaxed."
                      + (" CLAIM-47 (release blocker) PASSES: Feas(0.90) is non-empty." if (d90["feas"] and not inv) else
                         " CLAIM-47 (release blocker) FAILS: Feas(0.90) is empty or [INVALID-INVARIANTS] is set, so iter_009 is left "
@@ -6468,7 +6468,7 @@ def run_full(workers: int, out_path: Path = OUTPUT_PATH, plan: Plan = FULL_PLAN,
                     f"passing {d_['g12']}/{len(members)}); CLAIM-38 J clause members passing "
                     + ", ".join(f"{sc38} {d_['j38'][sc38]}/{len(members)}" for sc38 in AUTH_SCS)
                     + f"; G12 {d_['g12']}, G38 {d_['g38']}, Feas(0.90) {len(d_['feas'])} {[cfg_id(c) for c in d_['feas']] or ''}; argmin "
-                    f"median J over R8 {cfg_id(d_['argmin'])} ({d_['mj'][d_['argmin']]:.4f}); argmin over Feas "
+                    f"median J over R9 {cfg_id(d_['argmin'])} ({d_['mj'][d_['argmin']]:.4f}); argmin over Feas "
                     f"{cfg_id(d_['argmin_feas']) if d_['argmin_feas'] else 'undefined (Feas empty)'}; rank order of the R7 "
                     f"configurations {[cfg_id(c) for c in d_['order']]}; Spearman vs (45.24, 23.18) {fmt(rho)}.")
     new7.append("[SHADOW PRICE SENSITIVITY break-even] p_u at p_r = 23.18: p_be12 / p_be38(SC_AUTH_CUT) / p_be38(SC_AUTH_CUT95) per "
@@ -6499,14 +6499,14 @@ def run_full(workers: int, out_path: Path = OUTPUT_PATH, plan: Plan = FULL_PLAN,
                          f"{fmt(an.med('SC_CENTRAL', x, S_, 'RHphm'), 3)}")
         new7.append(f"[AUTH CUT {sc38}] M_auth {'0.85' if sc38 == 'SC_AUTH_CUT' else '0.95'} from t = 60; seeds S38 "
                     f"({G[SQ]['G38_sc'][sc38]['n']}): " + " | ".join(parts) + ".")
-    # ---- [RATE GAP <config id>] for each RG1 member and activating scenario [G04, G13]
+    # ---- [RATE GAP <config id>] for each RG1 and RV9 member and every executed activating scenario [G04, G13, H16]
     rg_lines: dict[Combo, dict[str, dict[str, Any]]] = {}
-    for yg in RGm:
+    for yg in RGm + RVm:
         y0 = twin_rg0(yg)
         xg, x0 = ex(yg), ex(y0)
         parts = []
         rg_lines[yg] = {}
-        for sc in ACT_SCS:
+        for sc in ACT_ALL9:
             ss = cal[sc]
             if not all(an.has(sc, xg, s) and an.has(sc, x0, s) for s in ss):
                 continue
@@ -7070,7 +7070,7 @@ def run_full(workers: int, out_path: Path = OUTPUT_PATH, plan: Plan = FULL_PLAN,
             npass = sum(r_[0] for r_ in res_.values())
             ref_parts = "; ".join(f"{'H1' if y == H1 and not d90['feas'] else ('H2' if y == H2 and not d90['feas'] else 'x_rec')} "
                                   f"{cfg_id(y)} {'PASS' if res_[y][0] else 'FAIL'} ({res_[y][1]})" for y in x_ref)
-            claim_line(cid, "PASS" if okref else "FAIL", f"{xref_txt}: {ref_parts}; members passing over R8: {npass}/{len(members)}.")
+            claim_line(cid, "PASS" if okref else "FAIL", f"{xref_txt}: {ref_parts}; members passing over R9: {npass}/{len(members)}.")
             for y in members:
                 claim_lines.append(f"[DETAIL {cid}] {cfg_id(y)}: {'PASS' if res_[y][0] else 'FAIL'}: {res_[y][1]}.")
             continue
@@ -7503,12 +7503,12 @@ def run_full(workers: int, out_path: Path = OUTPUT_PATH, plan: Plan = FULL_PLAN,
         if not rs:
             rank_txt.append(f"{sc} run set empty")
             continue
-        top = math.ceil(0.25 * len(rs))
+        top = math.floor(0.25 * len(rs))  # [H01] S-H11
         rank_txt.append(f"{sc} ({RUNSET_NAME.get(sc, 'R7_I1' if sc in TIER_C_I1 else ('R7+' if sc in TIER_C_RP else 'R7'))}, top {top}): "
                         + ", ".join(f"{lab} {rank(sc, c)[0]}/{len(rs)}" + (" robust" if robust(sc, c) else (" not in set" if rank(sc, c)[0] < 0 else " NOT robust"))
                                     for lab, c in rank_subj))
     diag.append("[DECISION ROBUSTNESS] ranks by median J within each scenario's run set (J_ref where no SQ run exists; top 25% = rank "
-                "<= ceil(0.25 x set size)): " + "; ".join(rank_txt) + ".")
+                "<= floor(0.25 x set size), E.3 S-H11): " + "; ".join(rank_txt) + ".")
     for lab, c in (("H1", H1), ("H2", H2), ("SQ", SQ)):
         js = Jd[c]
         exm = np.array([an.r("SC_CENTRAL", ex(c), s)["exit_month"] >= 0 for s in seeds64])
@@ -7773,7 +7773,7 @@ def run_full(workers: int, out_path: Path = OUTPUT_PATH, plan: Plan = FULL_PLAN,
         if any((not math.isfinite(v)) or abs(v) >= 1e8 for v in list(row.metrics.values()) + list(row.metrics_p90.values())):
             cf_add("frontier fields", -1, f"{row.policy_id} carries a sentinel or non-finite value", "SC_CENTRAL")
     sq_med = {o: an.med("SC_CENTRAL", SQ, seeds64, o) for o in objs}
-    pf_line = (f"[PARETO] pareto_frontier = {'PF(0.90) (feasible)' if PF[0.90] else 'PF_all over R8 plus C12 (NOT feasible policies; feasible_k1_0900 = 0)'}: "
+    pf_line = (f"[PARETO] pareto_frontier = {'PF(0.90) (feasible)' if PF[0.90] else 'PF_all over R9 plus C12 (NOT feasible policies; feasible_k1_0900 = 0)'}: "
                f"{[cfg_id(c) for c in front]}; PF_all = {[cfg_id(c) for c in PF_all]}; SQ reference row O1 {sq_med['O1']:.4f}, O2 "
                f"{sq_med['O2']:.2f}, O3 {sq_med['O3']:.4f}, O4 {sq_med['O4']:.3f}, J 1.0000.")
 
