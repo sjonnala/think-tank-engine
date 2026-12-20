@@ -6513,7 +6513,8 @@ def run_full(workers: int, out_path: Path = OUTPUT_PATH, plan: Plan = FULL_PLAN,
             ss = cal[sc]
             if not all(an.has(sc, xg, s) and an.has(sc, x0, s) for s in ss):
                 continue
-            jg, j0 = an.Js(sc, xg, ss), an.Js(sc, x0, ss)
+            ref_ = None if all(an.has(sc, SQ, s) for s in ss) else "SC_CENTRAL"  # J_ref where SQ has no run in sc
+            jg, j0 = an.Js(sc, xg, ss, ref_sc=ref_), an.Js(sc, x0, ss, ref_sc=ref_)
             d_, lo_, hi_ = bootstrap_ci(jg - j0)
             trs = []
             for s in ss:
