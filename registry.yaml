@@ -45,13 +45,15 @@ domains:
     status: active
     archetype: matching
     path: domains/ai_labor_reallocation
-    latest_iter: iter_004
+    latest_iter: iter_005
     latest_iter_status: unsealed_diagnostic
     last_sealed_iter: null
     notes: >-
-      iter_001 to iter_004 are unsealed diagnostics (no acknowledged claims). iter_001 fails CLAIM-3; iter_002 and
-      iter_003 fail CLAIM-2. iter_004 integrates all 10 iter_003 shocks (cash-settled debits, train-or-pay, terminal
-      value, dual CLAIM-2 gate, triple-stress tau*, countercyclical cap, affiliate poach rule, fallback) and passes
-      CLAIM-1 and CLAIM-3, but fails CLAIM-2 honestly: the raw per-(rank, variant) medians pass, while the
-      placebo-differenced p90 (1.28 MUSD, driven by the over-bandwidth flood that the t = 60 terminal value makes
-      profitable) and planner_J (+0.09 MUSD, affiliate poach rotation) fail. See reports/ai_labor_reallocation_iter_004.md.
+      iter_001 to iter_005 are unsealed diagnostics (no acknowledged claims). iter_001 fails CLAIM-3; iter_002 to
+      iter_004 fail CLAIM-2. iter_005 integrates all 17 iter_004 shocks (over-bandwidth charge and posting forfeit,
+      intra-pair compliant reallocation, three-clause CLAIM-2 gate with a null placebo, 6-month train-or-pay with pool
+      waiver and 0.03 burden cap, scoped settlement, forward-looking posting, five-arm tau* with 0.9 headroom) and
+      passes CLAIM-1 and CLAIM-3 with tau* 0.0253, but fails CLAIM-2 honestly: the burden cap leaves train-or-pay
+      nearly inert, so the largest firms' post-zero tail breaks the null-floor clause, and the in-bandwidth flood and
+      a post-zero allocation effect break the raw-median clause and planner_J. See
+      reports/ai_labor_reallocation_iter_005.md.

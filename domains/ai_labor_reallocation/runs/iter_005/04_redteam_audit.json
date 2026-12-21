@@ -1,0 +1,216 @@
+{
+  "run_id": "iter_005",
+  "target_policy_id": "s35_k1_c24_v00_b12_l12_r1101_g2_p10_x1111_m06_h75_y11110_f70_q30_z08",
+  "vulnerabilities": [
+    {
+      "type": "rent_seeking",
+      "actor": "largest firms (size ranks 0-3) with high senior review hours and low AI uplift, acting alone (unilateral post_zero, PZ)",
+      "mechanism": "PROBE-BACKED. BREAKS CLAIM-2.firm_payoff clause 3 (null floor) and drives the rank 0-3 tail of clause 2's p90. Root cause: the R-59 total_levy_burden_share_cap of 0.03 is applied per firm-month to levy + surcharge, and x_rec's tau* is 0.0253125, so the train-or-pay surcharge of a firm that posts zero juniors is clipped to at most 0.0047 of its base. The cap removes about 90% of the surcharge PZ would owe (rank 0: +0.312 MUSD instead of +3.109 MUSD). Junior training is privately loss-making for these firms, and PZ dPi correlates +0.32 to +0.46 with the firm's review hours r_f and -0.24 to -0.36 with its AI uplift u_f. So PZ pays in 28-45% of seeds at ranks 0-3, with p90 +0.84 to +2.01 MUSD, against a null-bystander p90 of 0.62 to 1.13. Without the cap, PZ pays in only 2-12% of seeds and p90 falls to -0.68..+0.20, which is under the null floor. With train-or-pay switched off, PZ's median is +0.257 at rank 1. Within the iter_005 design, the R-59 cap is what produces the clause-3 FAIL.",
+      "severity": "high",
+      "evidence": "anomaly [CLAIM-2 firm_payoff,planner_J] clause 3 = 1.0320 MUSD (rank 2: 1.6791 vs null 0.6471; argmax PZ at ranks 0-3); probe /tmp/redteam_iter005/p03_trainorpay.py (64 seeds, s_pt 0.5, tau* 0.0253125): x_rec PZ r0..r3 P(dPi>0) 0.30/0.45/0.28/0.30, p90 +1.240/+2.006/+1.738/+0.838, dSurcharge 0.312/0.217/0.173/0.154; bcap 1.0: P>0 0.05/0.12/0.12/0.02, p90 -0.677/+0.154/+0.199/-0.418, dSurcharge 3.109/2.176/1.719/1.431; top_off r1 median +0.257; compliant firm-months where the cap binds: median 34. Correlations: /tmp/redteam_iter005/p02_pz_decomp.py.",
+      "proposed_countermeasure": "Exempt the train-or-pay surcharge from the burden cap, or apply the cap only to the base levy (a lower tau*), so that a firm's surcharge for abstaining from training always covers its avoided net training cost. Keep CLAIM-2 clause 3 unchanged. In [TRAIN-OR-PAY], report the PZ surcharge that the cap trims."
+    },
+    {
+      "type": "goodhart_exploit",
+      "actor": "large firms (size ranks 1-4) acting alone: token posting (at most one junior vacancy per month from t = 6)",
+      "mechanism": "PROBE-BACKED. It would break CLAIM-2.firm_payoff clause 1 if added to V_pay. It is the minimal-compliance form of the gated PZ variant, and V_pay omits it, so the clause-1 PASS on PZ does not cover it. Two features let one posting per month escape most of train-or-pay. First, the target T12 = 0.75 x the replacement flow b*, and b* is capped by A_f,t, so the target is about one in-bandwidth hire per month for a top-5 firm, below the compliant rule's hiring of about 1.5 per month. Second, under R-58 a month whose single posting goes unfilled is waived. That happens often because the x_rec market clears the pool (zero unmatched junior-months), so vacancies go unfilled. The deviant cuts its own hiring by 28-39 juniors; other firms absorb them (total hires +0, pipeline +0, dJ -0.08..+0.05). The deviant gains at the median at ranks 1-4 (+0.18 to +0.33 MUSD, P>0 0.58-0.67), and its surcharge rises by only 0.000-0.069 MUSD. It stays profitable without the burden cap (+0.19 to +0.24). Partial strikes, privately profitable in central (largest per-striker median +0.065/+0.074), are the coalition version of the same gap.",
+      "severity": "high",
+      "evidence": "probe /tmp/redteam_iter005/p08_strike_token.py and /tmp/redteam_iter005/p13_dindex_floor_tok.py (TOK = token-posting deviation added to the probe copy /tmp/redteam_iter005/sim_probe.py; 64 seeds, s_pt 0.5): x_rec TOK r1..r4 median +0.329/+0.182/+0.288/+0.198, P>0 0.58/0.61/0.67/0.62, dSur 0.069/0.013/0.004/0.000; bcap 1.0 TOK r1..r4 +0.189/+0.192/+0.213/+0.244; dev hires -39/-35/-28.5/-28, total hires +0; anomaly [TRAIN-OR-PAY] compliant surcharge 0.072 with the waiver vs 0.350 without; [STRIKE partial_top5/partial_top10 s_pt 0.5] per-striker medians +0.065/+0.074 (gate holds only through the pipeline branch).",
+      "proposed_countermeasure": "Add TOK (and a posting-scale family 0.25/0.5 of V_B5) to V_pay. Grant the R-58 waiver only when the firm posted at least ceil(b*_f,t) vacancies that month. Base the train-or-pay target on the firm's uncapped replacement flow at share 1.0, so that token compliance accrues a surcharge."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "planner / CLAIM-2 gate (clawback-window variant set) under R-57 intra-pair reallocation; any corporate pair",
+      "mechanism": "PROBE-BACKED. It hollows out CLAIM-2.firm_payoff and planner_J for the churn-mill triggers without breaking them. The PASS on those cells is structural, not deterrence. R-57 step S3b moves every junior whose credit has ended (tenure 11 at S3b, because T_CR is 12) to the corporate partner and resets its spell (tenure, ncm and cred_recv go to 0, with no clawback, settlement or poach fee). So credited juniors almost never reach tenure 12, 23, 24 or 25 at the hiring firm, and the triggers that test the clawback_retention_months window never fire. The same move ends, at zero charge, the clawback liability of a non-vested junior the firm has stopped being paid for. With R-57 switched off the triggers do fire, and they are unprofitable (firing medians -0.46 to -0.63 MUSD, 1-5% positive). So deterrence exists, but x_rec's 64-seed gate does not measure it. The 'raw median 0.0000' entries for T 23/24/25/PP, ROT 24/PP and APR 24/PP in 03 are structural zeros.",
+      "severity": "high",
+      "evidence": "probe /tmp/redteam_iter005/p12_ipr_vacuous_triggers.py (32 seeds x 20 ranks, s_pt 0.5): x_rec terminations T 12/23/24/25 = 362/1/0/0, ROT 24 = 0, APR 24 moves = 0 over 640 runs; ipr 0: 11011/2281/1447/978, ROT 24 1411, APR 24 1361 moves, firing medians T 23 -0.627, T 24 -0.532, T 25 -0.458, ROT 24 -0.425, APR 24 -0.599; anomaly [CHURN-MECHANICS] T 24: terminations 3, ROT 24: 3, APR 24: 3 across all ranks and seeds; baseline reallocations 268.5 per run.",
+      "proposed_countermeasure": "Under R-57, carry the worker's spell into the move: tenure, ncm and cred_recv stay unchanged, and the clawback and poach-fee liability passes to the receiver within the enforcement group. Then T x Theta_c stays testable. Report, per (rank, variant), how many runs actually fire, and treat a variant that fires in fewer than 10% of runs as untested, never as a PASS cell."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "compliant corporate pairs (every pair under intra_pair_compliant_reallocation_rule 1), against the training fund",
+      "mechanism": "PROBE-BACKED. Breaks no claim. It erodes Feas_pre solvency and raises tau*. Moves under R-57 fill the spare review bandwidth that exogenous poaching needs (a poach goes to the firm with the most spare bandwidth). Exogenous poaches fall by about 44 per run. With them go the poach-fee recoveries: a poacher repays a non-vested credited junior's credits to the fund, about 1.75 MUSD per run in central and 2.6 MUSD in adversarial_stress. Credits paid fall by only 0.44 MUSD, so the fund balance drops by 1.53 MUSD in central and 2.44 MUSD in adversarial_stress. Credited hires fall by 19 to 30, total hires are unchanged and J rises only +0.11 MUSD. x_rec's thin adversarial_stress solvency is caused by R-57: p10 fund 0.202 MUSD with R-57 vs 2.708 MUSD without. This matches the iter_005 REF ablation (tau* 0.02625 with R-57 vs 0.02344 without).",
+      "severity": "medium",
+      "evidence": "probe /tmp/redteam_iter005/p04_intrapair.py and /tmp/redteam_iter005/p05_intrapair_decomp.py (64 seeds): central ipr1-ipr0 poach_fee -1.748, credits -0.440, exo_poaches -43.5, fund -1.527, credited -19, hires +0, J +0.111; adversarial_stress poach_fee -2.612, fund -2.438, p10 0.202 vs 2.708; anomaly [TAU] REF y11111 tau* 0.026250 vs y11011 0.023438; [SOLVENCY] adversarial_stress p10 0.202.",
+      "proposed_countermeasure": "Charge an R-57 move of a junior whose credit spell is not vested the same repayment a poacher would owe (cred_recv into the fund), or carry the liability as in the clawback-window finding. Count R-57's fiscal cost in the frontier objective, not only J."
+    },
+    {
+      "type": "coalition_defection",
+      "actor": "the five smallest firms flooding together (R-67 flood coalition), with their corporate partners as the dumping ground",
+      "mechanism": "PROBE-BACKED. Breaks no gated clause, because R-67 is reported only. It is privately profitable and lowers J. The flooders post max(V_B5, floor(K + B)) without the bandwidth clip and hire 56 more juniors. Two R-57 features keep them from paying the R-54 over-bandwidth charge in the median seed. First, the charge uses lambda from S4, before hiring, so a month's over-bandwidth hires are not charged that month. Second, at the next S3b, R-57 moves an over-bandwidth firm's non-paying juniors to a partner with spare room at zero charge. Median charge collected: 0.000 MUSD under x_rec vs 0.447 MUSD without R-57. The flooders' aggregate median is +0.174 MUSD (largest per-flooder median +0.075) with dJ -0.72 MUSD. Without R-57 the coalition loses (-0.246). Without the R-55 forfeit it gains +0.588. The distribution is strongly skewed (mean -7.3 MUSD, p90 +2.18), so the gain is a median-seed gain. The poach_training_compensation_share 1.0 origin fees are not the driver (ptc 0: +0.131).",
+      "severity": "medium",
+      "evidence": "anomaly [FLOOD-COALITION] largest per-flooder-rank median 0.0751, aggregate 0.1737, dJ -0.7200; probe /tmp/redteam_iter005/p06_floodcoal.py (64 seeds, s_pt 0.5): x_rec agg +0.1737, obc 0.0000; ipr0 agg -0.2458, obc 0.4468; pfr0 +0.5878; obc0 +0.3876; ptc0 +0.1306; DIL_MULT 4 (charge only) +0.1737 (still not collected). Unilateral FL: probe /tmp/redteam_iter005/p07_fl_ipr.py.",
+      "proposed_countermeasure": "Bar R-57 moves for a junior hired in a month when the sender posted above A_f,t (a forfeit month), or charge the sender the R-54 charge for the moved junior's remaining over-bandwidth months. Compute the R-54 lambda on post-hire headcount. Gate the flood coalition inside CLAIM-2 (aggregate and per-flooder median <= 0)."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "planner / CLAIM-2 gate (raw clause 1) exercised by small firms posting the pure flood FL and FT at triggers that never fire (ranks 6, 11, 16)",
+      "mechanism": "PROBE-BACKED. Root cause of the CLAIM-2.firm_payoff clause 1 FAIL. It is a gate/baseline artifact, not an exploit. Every positive raw median (FT 23/24/25/PP and FL at ranks 6/11/16: +0.0104, +0.0067, +0.0126) is the FL value: the FT terminations at tenure 23 or more never fire under R-57, so FT = FL seed for seed. In the median seed FL hires no junior above bandwidth (over-bandwidth charge 0 at those ranks). It posts up to the credit-cap room inside A_f,t, which the quantal rule left empty, and hires +4.5 to +16 juniors. That is a legal posting, and its payoff distribution is zero-inflated and left-skewed: means -0.34 to -1.65 MUSD, p90 +0.52 to +0.67, bootstrap P(median > 0) at most 0.715. A risk-neutral firm would not choose it. The positive cells move to other ranks when an immaterial part of the baseline changes: under the myopic posting rule they are at ranks 3/5/9 (+0.0058 to +0.0085). With R-57 switched off, FL is genuinely profitable at ranks 9-17 (up to +0.135). So R-57 holds the unilateral flood at noise level, but the no-epsilon median clause cannot tell noise from exploit. The FAIL is honest under the gate as written.",
+      "severity": "medium",
+      "evidence": "anomaly [CLAIM-2 DETAIL] raw positives r16 FT 23..PP/FL 0.0126, r6 0.0104, r11 0.0067; largest bootstrap P(median>0) 0.715; probe /tmp/redteam_iter005/p01_claim2_root.py (64 seeds, 20 ranks): FL = FT 23 at every rank; r16 med +0.0126 mean -1.6472 p90 +0.5191 dHires +16 obc 0; probe /tmp/redteam_iter005/p07_fl_ipr.py: fwd 0 positives r3 +0.0063, r5 +0.0058, r9 +0.0085; ipr 0 positives r9..r17 up to r14 +0.1347.",
+      "proposed_countermeasure": "Keep FL in V_pay and the clause unchanged. Add an over-bandwidth-only flood variant (FL_OB: posts above V_B5 only when floor(K+B) exceeds A_f,t) so the dilution exploit is separated from legal in-bandwidth posting. Rerun every (rank, variant) cell whose median lies within two bootstrap standard errors of zero with 256 seeds before a verdict. That resolves noise and loosens nothing."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "planner / CLAIM-2 gate (planner_J clause) for the unilateral post_zero variant at ranks 2-3 and 9",
+      "mechanism": "PROBE-BACKED. Root cause of the CLAIM-2.planner_J FAIL (max median dJ +0.2432 at rank 2 PZ). It is not a churn-mill and no subsidy is cycled. In x_rec central the pool clears and vacancies are in excess, so when one large firm posts zero, other firms absorb every junior. Total hires change by +0 and the pipeline by +0.0000. Juniors move from a firm with high review hours and low AI uplift to firms where they produce more: surplus +0.31 MUSD, minus 0.03 MUSD MCPF cost on the surcharge it pays. So PZ raises J at ranks 0, 2, 3, 6, 8-11 and 13-15. The compliant quantal allocation is not J-optimal, and the planner_J clause penalises a reallocation the planner prefers. This sits against the clause-3 PZ finding: making PZ unprofitable for those firms (an uncapped surcharge) forces training where J says it is worth less. The two clauses pull in opposite directions at ranks 2-3.",
+      "severity": "medium",
+      "evidence": "anomaly [CLAIM-2 firm_payoff,planner_J] planner_J max median dJ 0.2432 at rank 2 PZ (ITS 6 and 3); probe /tmp/redteam_iter005/p02_pz_decomp.py: r2 PZ dJ +0.2432 = surplus +0.3084, -MCPF*rev -0.0329, TV -0.0210, total hires +0.0, pipeline +0.0000; r3 +0.1079, r9 +0.1201.",
+      "proposed_countermeasure": "Report planner_J for PZ next to a displacement-neutral benchmark (the J of the same juniors trained at their absorbing firms). Make the train-or-pay surcharge firm-specific: proportional to the firm's own value of training (review cost and uplift), not a flat w_J multiple. Then low-value trainers pay without being forced into J-reducing training."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "planner / CLAIM-2 gate (placebo-mean clause 2) at rank 13 T 12",
+      "mechanism": "PROBE-BACKED. Root cause of the CLAIM-2.firm_payoff clause 2 FAIL (max placebo mean +0.0063 MUSD at rank 13 T 12). This is sampling noise. T 12 fires in only 11 of 64 seeds at rank 13, because R-57 moves ended-credit juniors before tenure 12. 5 of those 11 are positive, and the 90% bootstrap CI of the placebo mean is [-0.0156, +0.0333]. Neighbouring ranks have negative means with CIs that also span zero. A churn termination at the end of the credit is profitable in about 21% of the runs where it fires (firing median -0.135). It is not systematically profitable.",
+      "severity": "low",
+      "evidence": "anomaly [CLAIM-2 ...] clause 2 0.0063 at rank 13 T 12; probe /tmp/redteam_iter005/p11_t12_stats.py: r13 placebo mean +0.0063, CI [-0.0156, +0.0333], 11 firing seeds, 5 positive; probe /tmp/redteam_iter005/p12_ipr_vacuous_triggers.py: T 12 firing median -0.1349, share firing > 0 0.21.",
+      "proposed_countermeasure": "Use the same 256-seed resolution rule for cells within two standard errors of zero (no epsilon and no loosening). Report the firing count next to every placebo mean."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "exogenous: the earlier 3x capability jump at t = 12 combined with levy-base erosion (0.25 from t = 12)",
+      "mechanism": "PROBE-BACKED. Breaks no gated claim, but it breaks x_rec's Feas_pre solvency premise in an arm the B.10 tau* set leaves out. ai_capability_jump_early runs on the comparison set and is never combined with erosion, so tau* = 0.0253 is not tested against it. Combined, the x_rec fund is insolvent at p10 (-0.678 MUSD with the 0.8 kappa floor, -0.541 without). In 31 of 64 seeds the countercyclical scale falls below 0.8. The pipeline still holds (ai_capability_jump_early alone: 1.139, fund p10 0.765). The headroom left above tau* is 0.0017 (0.027 - 0.0253), so the levy cannot absorb this shock.",
+      "severity": "high",
+      "evidence": "probe /tmp/redteam_iter005/p10_kfloor_perseed.py (64 seeds, tau* 0.0253125): ai_jump_early+erosion fund p10 -0.678 (floor 0.8) vs -0.541 (floor 0), floor changes 31/64 seeds; probe /tmp/redteam_iter005/p09_kappa_vendor.py: kappa_min < 0.8 in 48% of seeds with floor 0; anomaly [ARM ai_capability_jump_early] x_rec fund p10 0.765.",
+      "proposed_countermeasure": "Add ai_capability_jump_early with erosion to tau_star_stress_arm_set, keeping the [0, 0.03] bracket, and require Feas_pre solvency there."
+    },
+    {
+      "type": "tail_shock",
+      "actor": "exogenous: vendor replacement of junior work (Delta = 1 - a_v, a_v in [0.70, 0.90]), with the R-68 [PILOT] lever net_additionality_baseline_demand_index 0",
+      "mechanism": "PROBE-BACKED. Breaks no gated claim, because vendor arms are reported only. With the quota not demand-indexed, the net-additionality baseline Q = 12 x pre-shock b_f stays fixed while demand collapses by 70-90%. Under quota rule 1, G > 0 then blocks almost every credit (credited hires 164 vs 862 with no quota). The credit switches off exactly in the downturn: median pipeline 0.750 (0.753 at s_pt 0.5; 98% of seeds below 1.0) vs 0.656 under SQ. Every way to restore it is insolvent at x_rec's tau*: a demand-indexed quota (pipeline 1.158, fund p10 -5.05), partial indexation max(Delta, 0.3) or max(Delta, 0.5) (fund p10 -4.24 / -3.42), removing the kappa floor (-4.06). The solvency rule trades about 214 MUSD of median J (20.5 vs 234.0) in this arm for about 9 MUSD of p10 fund balance. The [PILOT] tuning hides the trade-off rather than resolving it.",
+      "severity": "high",
+      "evidence": "anomaly [VENDOR-PASSTHROUGH vendor_spt05] median 0.7533, 0.98 of seeds below 1.0; [ARM vendor_replacement_stress] x_rec credited 164; probe /tmp/redteam_iter005/p09_kappa_vendor.py: x_rec pipeline 0.7500 credited 164 fund p10 4.203 J 20.49; dindex1 1.1580 / 878 / -5.053 / 234.02; nb0 1.1747 / 862 / -5.466; probe /tmp/redteam_iter005/p13_dindex_floor_tok.py: floor 0.3 pipeline 1.1467 fund p10 -4.243; floor 0.5 1.0447 / -3.421; probe /tmp/redteam_iter005/p14_vendor_kfloor.py: dindex1 kfloor0 fund p10 -4.058.",
+      "proposed_countermeasure": "Give the fund an explicit contingent deficit allowance in declared stress states (a bounded, MCPF-priced borrowing limit) and index the quota with a floor, instead of switching credits off. Report the vendor arms' pipeline next to CLAIM-3, and gate on them once a backstop exists."
+    },
+    {
+      "type": "coalition_defection",
+      "actor": "coalitions of the 5 or 10 largest firms withholding 50% of compliant vacancies (R-66 partial strikes) in a tight market",
+      "mechanism": "PROBE-BACKED. Does not break CLAIM-3 as gated, because the strike gate runs only in central, where the pool clears and the strikers' vacancies are absorbed (pipeline 1.1747, dJ about 0). In ai_capability_jump_early at s_pt 0.5 (unmatched junior-months > 0), partial_top5 still has a striker that gains at the median (+0.106 MUSD), while the pipeline falls to 1.045, 31% of seeds go below 1.0 and J falls by 13.1 MUSD. partial_top10 gives 1.016, 39% of seeds below 1.0 and dJ -23.5. Withholding is privately rational for some large members whenever the market slackens, and the welfare cost appears only in the arms the gate leaves out.",
+      "severity": "medium",
+      "evidence": "anomaly [STRIKE partial_top5/partial_top10 s_pt 0.5] per-striker medians +0.065/+0.074; probe /tmp/redteam_iter005/p15_strike_tight_arms.py (64 seeds): ai_jump_early s_pt 0.5 top5 x0.5 per-striker max +0.106, pipeline 1.0453, 0.31 below 1, dJ -13.11; top10 x0.5 +0.012, 1.0160, 0.39, dJ -23.46; vendor s_pt 0.5 top10 x0.5 +0.054, dJ -8.26.",
+      "proposed_countermeasure": "Run the R-66 strike gate also in ai_capability_jump_early and vendor_replacement_stress_passthrough. Pair it with the TOK fix: a waiver that needs a full posting, and a target share of 1.0 on the uncapped replacement flow."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "planner / reporting ([COUNTERCYCLICAL] diagnostic for countercyclical_credit_scale_floor)",
+      "mechanism": "PROBE-BACKED. No claim break. The 03 line suggests the 0.8 kappa floor never binds (identical p10 fund, credited hires and J with floor 0.8 or 0). That comes from comparing medians and p10s, not seed by seed. With floor 0, kappa falls below 0.8 in 11-48% of seeds across the stress arms (minimum 0.558 in vendor). The floor changes the run in 10-31 of 64 seeds and costs up to 1.5 MUSD of fund per seed. adversarial_stress p10 fund is 0.202 with the floor vs 0.310 without. At a lower levy the cost is larger (tau 0.015: p10 -3.36 vs -2.35). The floor is a live fiscal lever, and CH on its cost is untested.",
+      "severity": "low",
+      "evidence": "anomaly [COUNTERCYCLICAL] identical summary values; probe /tmp/redteam_iter005/p10_kfloor_perseed.py: seeds changed ai_jump 10, vendor 12, demand_tail 10, adversarial 30, ai_jump_early+erosion 31; adversarial p10 0.202 vs 0.310; probe /tmp/redteam_iter005/p09_kappa_vendor.py: share of seeds with kappa_min < 0.8 (floor 0) 0.22/0.47/0.16/0.48/0.22/0.11/0.23.",
+      "proposed_countermeasure": "Report paired per-seed differences, the number of seeds where the floor binds and the fund cost at p10. Include the floor in the tau* evaluation sensitivity."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "planner / posting rule (R-62 forward-looking posting, posting_rule_prices_settlement_and_surcharge)",
+      "mechanism": "PROBE-BACKED. No claim break. CH-b (forward-looking posting deters junior hiring) cannot be tested in the arm where R-62 is evaluated. In central, x_rec's postings are bounded by bandwidth and the pool clears, so the NPV terms barely matter: hires 1362 vs 1362, credited 419 vs 423. Under x_rec's scope rule 0, the settlement belief prices only h_m x 69,600, about 600 USD per month. In vendor_replacement_stress, where demand binds, R-62 raises hiring slightly through its terminal pipeline value (pipeline 0.750 vs 0.735 myopic). The deterrence channel stays unmeasured because the probation hazard (0.1 per year) has no measured counterpart.",
+      "severity": "low",
+      "evidence": "anomaly [POSTING-RULE] J 263.10 vs 263.17, hires 1362 vs 1362, credited 419 vs 423; probe /tmp/redteam_iter005/p09_kappa_vendor.py: vendor x_rec pipeline 0.7500 (fwd 1) vs 0.7353 (fwd 0), credited 164 vs 148.",
+      "proposed_countermeasure": "Run the posting-rule arm in demand-bound arms (vendor, ai_capability_jump_early) and at a higher probation hazard (0.3 per year), and report credited hires and pipeline."
+    },
+    {
+      "type": "rent_seeking",
+      "actor": "two corporate pairs swapping juniors, or a pair rehiring after the 12-month window (relevant whenever termination_settlement_scope_rule 1 is used)",
+      "mechanism": "ARGUED. No claim break on x_rec. x_rec runs scope rule 0, under which every termination is settled in cash, so the R-60 exemptions and the anti-laundering rehire charge are inactive in the recommended policy, and the [PILOT] T PR variant is not in its V_pay (O-1). Under scope rule 1 (REF), three paths remain open. (a) Pair A terminates an uncredited junior (exempt: only a credit debit on A's group) and pair B hires it with credit, while B does the same in reverse. The same-pair rehire charge and the E4 block both key on the worker's own last group, so a cross-pair swap pays neither. Each side loses one future credited hire to the debit, and the debit bites only if the group later makes an otherwise-credited hire. (b) The marker and E4 expire after T_REHIRE = 12, so a pair can rehire its own exempt exit with credit after 12 months in the pool. (c) The marker clears at any intervening hire, so a short stint at a third firm resets it. None of the three is in V_pay.",
+      "severity": "low",
+      "evidence": "spec B.4 S9 (marker cleared at any next hire; T_REHIRE 12), B.16, B.17 O-1; anomaly [SETTLEMENT-SCOPE] LAU median -7.5065 (max 0.1109) under scope 1; x_rec id _y11110 (scope rule 0).",
+      "proposed_countermeasure": "Before scope rule 1 is recommended again, add a two-pair swap variant and a rehire-after-window variant to V_pay. Keep the marker for the clawback window (24 months), not T_REHIRE. Settle the exit whenever a later credited hire of the worker occurs inside that window, whichever firm makes it."
+    },
+    {
+      "type": "cliff_edge",
+      "actor": "planner (reproducibility and recommendation_fallback_rule selection)",
+      "mechanism": "PROBE-BACKED (reproducibility) and ARGUED (selection). No claim break. Reproducibility holds. spec_sha256 a0e1850f... equals the sha256 of 02_mechanism_spec.yaml. seeds_run is 0..63. code_ref @4c86fed is the last commit touching sim_iter_005.py, and the file is unchanged since (git diff empty). A probe rerun of x_rec central reproduces 03 exactly: median J 263.1001, pipeline 1.1747, fund p10 3.9672, credited 419, hires 1362, reallocations 268.5. The selection is fragile. x_rec is the fallback: the scope-0 ablation of REF, with R-60 switched off, chosen for the smallest screen violation (0.7973 MUSD on 5 ranks x 16 seeds). On the full 20 x 64 gate its violation is 1.537 MUSD, and its 'strict-firing violations 12' on the screen came from exact-zero medians. The screen does not predict the full-gate verdict. Also noted: the working tree holds uncommitted edits to tests/test_ai_labor_iter_004.py and tests/test_cartridge_ai_labor.py and an untracked tests/test_ai_labor_iter_005.py, outside this audit's scope.",
+      "severity": "low",
+      "evidence": "probe /tmp/redteam_iter005/p00_repro.py; sha256sum 02_mechanism_spec.yaml = a0e1850ff4922f7081e17ba44316e370f7b1606cbaed599aa90d9928a93f44c4; anomaly [DECISION] x_rec fallback, Vio 0.7973; x_rec metrics churn_violation_musd 1.5373; [SCREEN ...y11110] strict-firing violations 12.",
+      "proposed_countermeasure": "Screen on all 20 ranks with 32 seeds (cost about 15k runs). Report full-gate Vio for every screened member, so that the fallback is chosen on the statistic that is gated."
+    }
+  ],
+  "next_iter_shocks": [
+    {
+      "parameter": "train_or_pay_surcharge_burden_cap_exemption_rule",
+      "rationale": "Code 1: the R-59 total_levy_burden_share_cap applies to the base levy only, and the train-or-pay surcharge is never trimmed. Under the cap, PZ at ranks 0-3 pays only 10% of its surcharge (0.31 vs 3.11 MUSD at rank 0), which breaks CLAIM-2 clause 3; uncapped, PZ P(dPi>0) falls from 0.28-0.45 to 0.02-0.12.",
+      "proposed_lever": true,
+      "value": 1
+    },
+    {
+      "parameter": "train_or_pay_waiver_minimum_posting_rule",
+      "rationale": "Code 1: the R-58 unfilled-posting waiver applies only in months when the firm posted at least ceil(b*_f,t) vacancies. Token posting of one vacancy per month earns the waiver and is profitable at the median for ranks 1-4 (+0.18 to +0.33 MUSD).",
+      "proposed_lever": true,
+      "value": 1
+    },
+    {
+      "parameter": "train_or_pay_target_share",
+      "rationale": "Raise the target to the full replacement flow, computed without the A_f,t cap. At 0.75 x a capped b*, one hire per month meets the target for top-5 firms, below compliant hiring.",
+      "value": 1.0
+    },
+    {
+      "parameter": "token_posting_variant_rule",
+      "rationale": "Add TOK (post min(V_B5, 1) from t = 6) and posting-scale variants 0.25 and 0.5 x V_B5 to V_pay. Minimal compliance is the profitable form of PZ and is ungated.",
+      "proposed_lever": false,
+      "value": 1
+    },
+    {
+      "parameter": "intra_pair_reallocation_spell_carryover_rule",
+      "rationale": "Code 1: an R-57 move keeps tenure, ncm and cred_recv, and the clawback and poach-fee liability passes to the receiver within the enforcement group. Under the current reset, T 23/24/25, ROT 24 and APR 24 fire in 0-1 of 640 runs (201-378 without R-57) and poach-fee recoveries fall by 1.75 MUSD per run (adversarial p10 fund 0.202 vs 2.708).",
+      "proposed_lever": true,
+      "value": 1
+    },
+    {
+      "parameter": "intra_pair_reallocation_forfeit_month_bar_rule",
+      "rationale": "Code 1: juniors hired in an R-55 forfeit month (posting above A_f,t) cannot be moved by R-57 for 12 months, and the R-54 charge uses post-hire lambda. R-57 shields the flood coalition: median charge 0 vs 0.447 MUSD, flooders' median +0.174 vs -0.246 MUSD.",
+      "proposed_lever": true,
+      "value": 1
+    },
+    {
+      "parameter": "over_bandwidth_flood_coalition_gate_rule",
+      "rationale": "Move R-67 from reported to gated inside CLAIM-2: flooders' aggregate median and every per-flooder median dPi <= 0, and median dJ reported. Currently +0.174 aggregate and +0.075 per flooder with dJ -0.72.",
+      "proposed_lever": false,
+      "value": 1
+    },
+    {
+      "parameter": "pure_flood_over_bandwidth_component_variant_rule",
+      "rationale": "Add FL_OB to V_pay (FL kept): it posts above V_B5 only when floor(K + B) > A_f,t. This separates the dilution flood from legal in-bandwidth posting, which produces FL's noise-level positive medians (+0.007 to +0.013, means -0.34 to -1.65).",
+      "proposed_lever": false,
+      "value": 1
+    },
+    {
+      "parameter": "claim2_resolution_seeds",
+      "rationale": "Rerun every CLAIM-2 (rank, variant) cell whose median or placebo mean lies within two bootstrap standard errors of zero on 256 seeds before a verdict. No epsilon and no loosening; clause 2's +0.0063 has a CI of [-0.016, +0.033].",
+      "value": 256
+    },
+    {
+      "parameter": "tau_star_stress_arm_set",
+      "rationale": "Add ai_capability_jump_early_with_erosion (3x jump at t = 12, erosion 0.25 from t = 12) to the five arms; the bracket stays [0, 0.03]. x_rec's p10 fund there is -0.678 MUSD.",
+      "value": "central_with_erosion,adversarial_stress,ai_capability_jump,vendor_replacement_stress,demand_tail_t36_with_erosion,ai_capability_jump_early_with_erosion"
+    },
+    {
+      "parameter": "training_fund_contingent_deficit_allowance_musd",
+      "rationale": "A bounded MCPF-priced fund deficit allowed in declared stress states (evaluate 5 MUSD) together with a demand-indexed quota. The non-indexed quota (R-68) switches credits off in vendor stress (pipeline 0.750, J 20.5), while indexing is insolvent at p10 (-5.05) for J 234.0.",
+      "value": 5.0
+    },
+    {
+      "parameter": "net_additionality_baseline_demand_index_floor",
+      "rationale": "Partial demand indexation of the net-additionality quota: X = max(Delta_t, floor). Floor 0.3 gives vendor pipeline 1.147 at fund p10 -4.24; evaluate it jointly with the deficit allowance.",
+      "value": 0.3
+    },
+    {
+      "parameter": "coalition_strike_arm_set",
+      "rationale": "Run the R-66 strike gate also in tight arms. In ai_capability_jump_early at s_pt 0.5, partial_top5 has a striker gaining +0.106 MUSD while the pipeline falls to 1.045 (31% of seeds below 1.0) and dJ is -13.1.",
+      "value": "central,ai_capability_jump_early,vendor_replacement_stress_passthrough"
+    },
+    {
+      "parameter": "posting_rule_probation_failure_hazard_annual",
+      "rationale": "Evaluate R-62 at a higher hazard in demand-bound arms. At 0.1 per year in central it is inert (hires 1362 vs 1362), so CH-b is untested.",
+      "value": 0.3
+    },
+    {
+      "parameter": "termination_settlement_rehire_window_months",
+      "rationale": "Under scope rule 1, keep the exempt-exit marker for the clawback window and settle on ANY later credited hire inside it (cross-pair swap and third-firm reset). Currently T_REHIRE 12 and the marker clears at any hire.",
+      "value": 24
+    },
+    {
+      "parameter": "countercyclical_floor_paired_reporting_rule",
+      "rationale": "Report the kappa floor paired seed by seed (seeds where it binds, p10 fund cost). It binds in 10-31 of 64 seeds per arm, which the median/p10 summary hides.",
+      "proposed_lever": false,
+      "value": 1
+    }
+  ]
+}
