@@ -11,6 +11,8 @@ approved decisions) need as world-state keys, so the iter_006 mechanism spec can
   * new tunable parameters the brief fixes or sweeps: net_additionality_baseline_demand_index_floor ([0, 1]; 0 = full
     demand indexation as in iter_004), training_fund_contingent_deficit_allowance_musd ([0, 5]) and
     termination_settlement_rehire_window_months ([12, 24]; 12 = the iter_005 same-pair rule).
+  * train_or_pay_target_share's upper bound is widened from 1.0 to 1.6 (owner's iter_006 option 1: monthly target
+    min(A_f,t, share x b*_f,t)).
   * the red team evaluates posting_rule_probation_failure_hazard_annual at 0.3 in demand-bound arms, above the iter_005
     prior range [0.05, 0.2]; the prior's upper bound is widened to 0.3 (an assumption, still no measured series).
 
@@ -47,6 +49,8 @@ import ingest_iter_005 as prev  # noqa: E402
 
 HAZARD_KEY = "posting_rule_probation_failure_hazard_annual"
 HAZARD_MAX = 0.3
+TSH_KEY = "train_or_pay_target_share"
+TSH_MAX = 1.6
 
 NEW_SOURCES = [
     dict(source_id="redteam_stress_assumptions_iter_005",
@@ -112,6 +116,9 @@ def build_world_state(checksum: str) -> dict:
         entry = dict(m["stats"])
         entry.update(unit=m["unit"], source_id=m["source_id"], is_skewed_domain=False)
         ws[m["bucket"]][m["key"]] = entry
+    ts = ws["tunable_levers"][TSH_KEY]
+    old_tsh = ts["max"]
+    ts["max"] = TSH_MAX
     hz = ws["uncertain_priors"][HAZARD_KEY]
     old_max = hz["max"]
     hz["max"] = HAZARD_MAX
@@ -133,6 +140,10 @@ def build_world_state(checksum: str) -> dict:
         f"[iter_006 ingest] Widened the upper bound of {HAZARD_KEY} from {old_max} to {HAZARD_MAX} because the red "
         "team evaluates 0.3 in demand-bound arms; the median 0.1 is unchanged and the prior stays an assumption under "
         "redteam_stress_assumptions_iter_004.",
+        f"[iter_006 ingest] Widened the upper bound of {TSH_KEY} from {old_tsh} to {TSH_MAX} at the owner's iter_006 "
+        "decision (option 1): the monthly train-or-pay target is min(A_f,t, share x b*_f,t), so a share above 1 "
+        "targets more than the replacement flow without ever surcharging a firm for refusing over-bandwidth hires. "
+        "A design range, no measured counterpart.",
         "[iter_006 ingest] NOT WORLD-STATE KEYS: token_posting_variant_rule, "
         "pure_flood_over_bandwidth_component_variant_rule, over_bandwidth_flood_coalition_gate_rule, "
         "claim2_resolution_seeds, tau_star_stress_arm_set, coalition_strike_arm_set and "
@@ -149,6 +160,10 @@ def build_world_state(checksum: str) -> dict:
 def build_rows() -> list[dict]:
     rows = prev.build_rows()
     for r in rows:
+        if r["metric_key"] == TSH_KEY and r["stat"] == "max":
+            r["value"] = float(TSH_MAX)
+            r["citation"] = (r["citation"] + " iter_006: upper bound widened to 1.6 at the owner's decision (target "
+                             "min(A_f,t, share x b*_f,t)); a design range.")
         if r["metric_key"] == HAZARD_KEY and r["stat"] == "max":
             r["value"] = float(HAZARD_MAX)
             r["citation"] = (r["citation"] + " iter_006: upper bound widened to 0.3 (the red team's demand-bound arm "

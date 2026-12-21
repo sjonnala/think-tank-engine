@@ -72,7 +72,7 @@ STRIKE_SHARE = 0.5     # R-48 coalition share (top 50% of firms by S_f0)
 DG_N, DG_T = 36, 12    # R-45 debit_gift placebo: 36 synthetic debits at t = 12
 DIL_MULT = 2.0         # R-50 over_bandwidth_dilution_shadow_cost_multiplier (headline J and the R-54 charge)
 EPS_CC = 1.0           # R-51 countercyclical cap denominator floor (USD)
-RUN_BOUND = 100000     # B.12 run bound used by the benchmark guard (stop above 130 single-CPU minutes)
+RUN_BOUND = 90000      # B.12 run bound used by the benchmark guard (stop above 130 single-CPU minutes)
 TAU_HEADROOM = 0.9     # R-65 levy_headroom_share: tau* <= 0.9 x 0.03 for a recommendable policy
 H_PROB_ANNUAL = 0.1    # R-62 posting_rule_probation_failure_hazard_annual (prior median)
 T_PROB = 6             # R-60/R-62 documented probation period (months) exempt from settlement under scope rule 1
@@ -185,7 +185,7 @@ H3 = dict(vest=1, qrule=1, dindex=1, idle=1, scope=2, ptc=0.5)          # iter_0
 H4 = dict(H3, settle=1, top=1, topm=24.0, tsh=0.5, ccap=1, apr=1)       # every iter_004 rule on
 H5 = dict(H4, topm=6.0, tsh=0.75, ptc=1.0, dindex=0, obc=1, pfr=1, ipr=1, waiv=1, tscope=1, floor=69600.0, bcap=0.03,
           kfloor=0.8)                                                   # iter_005 reference rules (R-54..R-68)
-H6 = dict(H5, tsh=1.0, bxr=1, wmp=1, ipc=1, ifb=1, dindex=1, dfl=0.3, fac=5.0, rwin=24)   # iter_006 owner decisions
+H6 = dict(H5, tsh=1.4, bxr=1, wmp=1, ipc=1, ifb=1, dindex=1, dfl=0.3, fac=5.0, rwin=24)   # iter_006 owner decisions
 SQ_POL = Policy(0.0, 1.0, 0.0, 0.0, 0.0, 12.0)
 VO_POL = Policy(0.0, 1.0, 0.0, 12.0, 0.0, 12.0, idle=1)
 REF_POL = Policy(0.35, 1.0, 24.0, 0.0, 12.0, 12.0, **H6)                # scope rule 1 reference
@@ -200,7 +200,8 @@ def policy_set() -> list[Policy]:
     ps += [Policy(s, 1.0, 24.0, 0.0, 12.0, L, **dict(H6, tscope=ts)) for ts in (1, 0) for s in (0.25, 0.35, 0.5)
            for L in (6.0, 12.0)]
     r = REF_POL
-    ps += [replace(r, bxr=0), replace(r, wmp=0), replace(r, tsh=0.75), replace(r, ipc=0), replace(r, ifb=0),
+    ps += [replace(r, tsh=1.0), replace(r, tsh=1.25), replace(r, tsh=1.55), replace(r, topm=9.0), replace(r, topm=12.0)]
+    ps += [replace(r, bxr=0), replace(r, wmp=0), replace(r, ipc=0), replace(r, ifb=0),
            replace(r, ipr=0, ipc=0, ifb=0), replace(r, dfl=0.0), replace(r, dindex=0, dfl=0.0), replace(r, fac=0.0),
            replace(r, rwin=12)]
     ps += [X5_POL]
@@ -364,7 +365,8 @@ def run(ctx: SeedCtx, pol: Policy, tau: float, scenario: str, *, deviation: tupl
     train_end = np.full(N, -1, dtype=np.int64)
     debit = np.zeros(N_F, dtype=np.int64)  # indexed by enforcement group id (settlement rule 0 only)
     inbw_h = np.zeros((T_STEPS, N_F))       # R-47 in-bandwidth pool hires per month
-    b_hist = np.zeros((T_STEPS, N_F))       # R-47 replacement-flow target b_f,t
+    b_hist = np.zeros((T_STEPS, N_F))       # R-47 replacement flow b*_f,t (uncapped)
+    tgt_hist = np.zeros((T_STEPS, N_F))     # R-73 monthly train-or-pay target min(A_f,t, tsh * b*_f,t)
     waived = np.zeros((T_STEPS, N_F), dtype=bool)  # R-58 pool-availability waiver by firm-month
     sur_marg = np.zeros(N_F)                # R-62 marginal surcharge saving per in-bandwidth hire (last month)
     rev_hist = np.zeros(T_STEPS)            # R-51 undiscounted levy revenue (incl. surcharges)
@@ -421,6 +423,7 @@ def run(ctx: SeedCtx, pol: Policy, tau: float, scenario: str, *, deviation: tupl
     forfeit_months = forfeit_dev = forfeit_hires = 0   # R-55
     waived_fm = 0                           # R-58 waived firm-months
     sur_capped = 0                          # R-59 firm-months where the burden cap bound
+    sur_ff = np.zeros(N_F)                  # train-or-pay surcharge paid by firm (undiscounted USD)
     burden_max = 0.0                        # R-59 max over firm-months of (levy + surcharge) / base
     n_exempt = 0                            # R-60 terminations exempt from settlement
     n_exempt_dev = 0                        # R-60 exempt deviation releases (S3 only)
@@ -800,14 +803,13 @@ def run(ctx: SeedCtx, pol: Policy, tau: float, scenario: str, *, deviation: tupl
             back = np.nonzero((status == ST_POOL) & (rw_t >= 0) & (t - rw_t >= rwin))[0]
             side_to += [(int(i), aff_firm) for i in back]
             rw_t[back] = -999
-        # S3b R-57 intra-pair compliant reallocation (zero charge): a junior whose credit spell has ended, or any
-        # non-credit-paying junior of an over-bandwidth firm, moves to the corporate partner with spare bandwidth.
+        # S3b R-57 intra-pair compliant reallocation (zero charge), R-89 (iter_006): no receiver shortfall test (S3b
+        # moves never count as in-bandwidth pool hires, so they cannot meet a train-or-pay target), and the move is
+        # surplus-monotonic: an over-bandwidth sender always moves up to its excess (credit-ended juniors first, then
+        # other eligible juniors, by experience descending) into the partner's spare seats; an in-bandwidth credit-ended
+        # junior moves only if its monthly net surplus is strictly higher at the partner,
+        #   sur_h(i) = w_J*m_AI_h*(1 + AB_OUT*ab_i)*phi(e_i) - c_rev_h  (output at h minus h's senior review cost).
         if ipr == 1:
-            # a partner in train-or-pay shortfall over the trailing window cannot receive (no hiring substitute)
-            no_recv = np.zeros(N_F, dtype=bool)
-            if top_on and t >= W_TOP:
-                wv_ = waived[t - W_TOP:t] if waiv == 1 else np.zeros((W_TOP, N_F), dtype=bool)
-                no_recv = inbw_h[t - W_TOP:t].sum(axis=0) < tsh * (b_hist[t - W_TOP:t] * ~wv_).sum(axis=0) - 1e-9
             Sf_r = counts(ST_SEN)
             Jf_r = counts(ST_JUN)
             bw_r = np.floor(span_eff * Sf_r).astype(np.int64)
@@ -817,17 +819,24 @@ def run(ctx: SeedCtx, pol: Policy, tau: float, scenario: str, *, deviation: tupl
             elig = jun & ~paying & ~moved & ~realloc
             if ifb == 1:                                    # R-80 forfeit-month hires are barred for 12 months
                 elig &= (t - ff_t) >= 12
+            Xo = w_J * (1.0 + AB_OUT * ab) * (PHI0 + (phi1 - PHI0) * np.minimum(e / T_JM, 1.0))
             for pr_ in range(N_F // 2):
                 for f, g in ((int(rank_order[2 * pr_]), int(rank_order[2 * pr_ + 1])),
                              (int(rank_order[2 * pr_ + 1]), int(rank_order[2 * pr_]))):
                     room_g = int(bw_r[g] - Jf_r[g])
-                    if room_g <= 0 or no_recv[g]:
+                    if room_g <= 0:
                         continue
                     over_f = max(0, int(Jf_r[f] - bw_r[f]))
                     cand_e = np.nonzero(elig & ended & (firm == f))[0]
-                    cand_o = np.nonzero(elig & ~ended & (firm == f))[0] if over_f > 0 else np.zeros(0, np.int64)
-                    order_ = list(cand_e[np.lexsort((cand_e, -e[cand_e]))])
-                    order_ += list(cand_o[np.lexsort((cand_o, -e[cand_o]))][:max(0, over_f - len(order_))])
+                    cand_e = list(cand_e[np.lexsort((cand_e, -e[cand_e]))])
+                    order_ = []
+                    if over_f > 0:
+                        cand_o = np.nonzero(elig & ~ended & (firm == f))[0]
+                        cand_o = list(cand_o[np.lexsort((cand_o, -e[cand_o]))])
+                        order_ = (cand_e + cand_o)[:over_f]
+                    taken = set(order_)
+                    order_ += [i for i in cand_e if i not in taken
+                               and Xo[i] * m_AI[g] - c_rev[g] > Xo[i] * m_AI[f] - c_rev[f]]
                     for i in order_:
                         if room_g <= 0:
                             break
@@ -925,6 +934,7 @@ def run(ctx: SeedCtx, pol: Policy, tau: float, scenario: str, *, deviation: tupl
         B_ = np.maximum(0, capf - Cf)
         # R-47/R-73 target flow: the demand-indexed replacement flow WITHOUT the A_f,t cap (iter_006)
         b_hist[t] = theta * (Mf + Sf) * (h_sep + 1.0 / T_JM) * Dt
+        tgt_hist[t] = np.minimum(A_, tsh * b_hist[t])     # R-73 (owner fix): monthly target min(A_f,t, tsh * b*_f,t)
         K_ = (G + dbt) if qrule == 0 else dbt
         if s > 0:
             V_top = np.minimum(A_, np.floor(K_ + B_ + 1e-9).astype(np.int64))
@@ -1143,7 +1153,7 @@ def run(ctx: SeedCtx, pol: Policy, tau: float, scenario: str, *, deviation: tupl
         # R-58 waiver: no eligible seeker in the pool at the market's open, or the firm's postings went unfilled
         unfilled = (V_mk > 0) & (mk_h < V_mk)
         if wmp == 1:                                 # R-72: the unfilled-posting branch needs V >= ceil(b*_f,t)
-            unfilled &= V_mk >= np.ceil(b_hist[t] - 1e-9)
+            unfilled &= V_mk >= np.minimum(A_, np.ceil(tsh * b_hist[t] - 1e-9))   # owner fix: tsh inside ceil
         waived[t] = (int(pool_at_open.sum()) == 0) | unfilled
         Jpost = counts(ST_JUN)
         compf = (np.arange(N_F) != dev_firm) & ~flooders
@@ -1199,7 +1209,7 @@ def run(ctx: SeedCtx, pol: Policy, tau: float, scenario: str, *, deviation: tupl
         if top_on and t >= W_TOP - 1:                               # R-47 train-or-pay surcharge
             H12 = inbw_h[t - W_TOP + 1:t + 1].sum(axis=0)
             wv = waived[t - W_TOP + 1:t + 1] if waiv == 1 else np.zeros((W_TOP, N_F), dtype=bool)
-            T12 = tsh * (b_hist[t - W_TOP + 1:t + 1] * ~wv).sum(axis=0)     # R-58 waived months carry no target
+            T12 = (tgt_hist[t - W_TOP + 1:t + 1] * ~wv).sum(axis=0)        # R-58 waived months carry no target
             waived_fm += int(wv[-1].sum())
             sur_u = topm * w_J * np.maximum(0.0, T12 - H12) / W_TOP
             if bxr == 1:                                                      # R-71: the cap never trims the
@@ -1241,6 +1251,7 @@ def run(ctx: SeedCtx, pol: Policy, tau: float, scenario: str, *, deviation: tupl
         cash += rev_t - out_t
         dc_tot += dc_t
         sur_tot += float(sur_f.sum())
+        sur_ff += sur_f
         X_t = occ_cum
         D_t = float((Jf * (1.0 - lam)).sum())
         dil_disc += bt * D_t
@@ -1325,7 +1336,8 @@ def run(ctx: SeedCtx, pol: Policy, tau: float, scenario: str, *, deviation: tupl
         sur_capped=sur_capped, burden_max=burden_max, n_exempt=n_exempt, n_launder=n_launder, null_firm=null_firm, null_aff=null_aff,
         apr_intra=apr_intra, base_disc=base_disc, floor_firm=int(rank_order[(int(rank_of[dev_firm]) + 10) % N_F]) if dev_firm >= 0 else 0,
         kappa_min=kappa_min, kappa_months=kappa_months, cash=1e-6 * cash,
-        dev_acts=dev_acts, fl_acts=fl_acts, wh_acts=wh_acts, kf_bind=kf_bind, levy_share_max=levy_share_max,
+        sur_f=(1e-6 * sur_ff).tolist(), waived_f=waived.sum(axis=0).tolist(), inbw_f=inbw_h.sum(axis=0).tolist(),
+        tgt_f=tgt_hist.sum(axis=0).tolist(), dev_acts=dev_acts, fl_acts=fl_acts, wh_acts=wh_acts, kf_bind=kf_bind, levy_share_max=levy_share_max,
         n_settle_cred=n_settle_cred, n_exempt_dev=n_exempt_dev, xs_moves=xs_moves, rw_moves=rw_moves, fac_draw=1e-6 * fac_draw,
         collapse=bool(collapse),
         excl=sorted({int(dev_firm), int(partner[dev_firm]), int(aff_firm), int(partner[aff_firm])}) if dev_firm >= 0 else [],
@@ -1504,7 +1516,8 @@ def claim2_stats(store: dict, base: dict, ranks: list, ss: list, vs: list, res: 
     weak_bad = {k: rm[k] for k in gated if rm[k] > 0.0}
     firing_med = {k: med([g for g, f in zip(vec[k]["g"], vec[k]["tf"]) if f]) for k in gated if any(vec[k]["tf"])}
     firing_bad = {k: firing_med[k] for k in firing_med if tshare[k] >= T_FIRE_MIN and firing_med[k] > 0.0}
-    nonfiring = sorted(k for k in gated if k[1][0] in TRIGGER_KINDS and tshare[k] < T_FIRE_MIN)
+    nonfiring = sorted((k for k in gated if k[1][0] in TRIGGER_KINDS and tshare[k] < T_FIRE_MIN),
+                       key=lambda z: (z[0], z[1][0], str(z[1][1])))
     mean_adj = {k: float(np.mean(vec[k]["ga"])) for k in gated}
     p90_adj = {k: q(vec[k]["ga"], 0.9) for k in gated}
     rng_idx = np.random.default_rng(20260505).integers(0, len(ss), size=(N_BOOT, len(ss)))
@@ -1606,7 +1619,9 @@ def main(argv=None) -> int:
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--pilot", action="store_true",
-                    help="16-seed pilot (seeds 0..15 everywhere; near-zero CLAIM-2 cells resolved on 64); writes nothing")
+                    help="16-seed pilot (seeds 0..15 everywhere, no near-zero re-runs); writes nothing")
+    ap.add_argument("--force-full", action="store_true",
+                    help="run the comparison/stress sweep even if x_rec fails the 64-seed CLAIM-2/CLAIM-3 check")
     args = ap.parse_args(argv)
     t0 = time.time()
     quick, pilot_mode = args.quick, args.pilot
@@ -1616,11 +1631,11 @@ def main(argv=None) -> int:
         dseeds, dranks = list(range(3)), [0, 19]
     elif pilot_mode:
         seeds, bis, sel = list(PILOT), list(PILOT), list(PILOT)
-        sseeds, sranks, claim_ranks, sres, cres = list(PILOT), SCREEN_RANKS, list(range(N_F)), SCREEN_RES, SCREEN_RES
+        sseeds, sranks, claim_ranks, sres, cres = list(PILOT), SCREEN_RANKS, list(range(N_F)), 16, 16   # no R-77 re-runs
         dseeds, dranks = list(PILOT), [0, 4, 9, 14, 19]
     else:
         seeds, bis, sel = SEEDS, PILOT, SEL
-        sseeds, sranks, claim_ranks, sres, cres = SCREEN_SEEDS, SCREEN_RANKS, list(range(N_F)), SCREEN_RES, RES_SEEDS
+        sseeds, sranks, claim_ranks, sres, cres = SCREEN_SEEDS, SCREEN_RANKS, list(range(N_F)), 32, RES_SEEDS
         dseeds, dranks = list(range(16)), [0, 4, 9, 14, 19]
     R = Runner(args.workers)
     A: list[str] = []
@@ -1831,7 +1846,7 @@ def main(argv=None) -> int:
         blocks += sum(c["n_block"] for c in base.values())
         markets += sum(c["n_markets"] for c in base.values())
         out.update(blocks=blocks, markets=markets, viol=vio, diag=diag, theta=theta_c(p), theta_rot=theta_rot(p),
-                   store=store, base=base, cells=cells, res_to=res_to if res else len(ss))
+                   store=store, base=base, cells=cells if res else [], res_to=res_to if res else len(ss))
         return out
 
     # ---- R-81 gated flood coalition (FLOB rule, the five smallest firms from t = 0) and the raw FL coalition
@@ -1999,6 +2014,14 @@ def main(argv=None) -> int:
     claim2 = churn(x_rec, claim_ranks, seeds, cres) if x_rec.s > 0 else None
     fgx = flood_gate(x_rec, seeds, cres)
     c3ok, c3p, strike_ok, sgx = c3_check(x_rec)
+    if not (quick or pilot_mode or args.force_full) and not (claim2 and claim2["pass"] and fgx["pass"] and c3ok):
+        print("\n".join(A))
+        print(f"[STOP] x_rec {x_rec.pid} fails the 64-seed gate check before the comparison/stress sweep: CLAIM-2 "
+              f"{'pass' if claim2 and claim2['pass'] else 'FAIL'} (raw max {claim2['raw_max']:.4f}, placebo mean max "
+              f"{claim2['mean_max']:.4f}, clause-3 margin {claim2['margin3_max']:.4f}, planner_J max dJ "
+              f"{claim2['dJ6']:.4f}), flood coalition {'pass' if fgx['pass'] else 'FAIL'}, CLAIM-3 "
+              f"{'pass' if c3ok else 'FAIL'}; nothing written ({R.n_runs} runs, {(time.time() - t0) / 60:.1f} min).")
+        return 3
 
     # ---- R-78 displacement-neutral benchmark: PZ and TOK under SQ (no subsidy exists to cycle)
     sq_base = {sd: r for (sd, _, _, _, _), r in R.map([(sd, SQ, 0.0, "central", {"s_pt": 0.5}) for sd in seeds])}
@@ -2154,7 +2177,7 @@ def main(argv=None) -> int:
         0 <= p.s <= 0.5 and 1 <= p.cap <= 4 and 0 <= p.claw <= 24 and 0 <= p.vouch <= 18 and 0 <= p.nb <= 24
         and 6 <= p.life <= 24 and 0 <= p.obw <= 1 and p.vest in (0, 1) and p.qrule in (0, 1) and p.dindex in (0, 1)
         and p.idle in (0, 1) and p.scope in (1, 2) and 0 <= p.ptc <= 1 and p.settle in (0, 1) and p.top in (0, 1)
-        and 0 <= p.topm <= 36 and 0 <= p.tsh <= 1 and p.ccap in (0, 1) and p.apr in (0, 1) and p.obc in (0, 1)
+        and 0 <= p.topm <= 36 and 0 <= p.tsh <= 1.6 and p.ccap in (0, 1) and p.apr in (0, 1) and p.obc in (0, 1)
         and p.pfr in (0, 1) and p.ipr in (0, 1) and p.waiv in (0, 1) and p.tscope in (0, 1)
         and 34800 <= p.floor <= 69600 and 0 <= p.bcap <= 0.03 and 0 <= p.kfloor <= 1 and p.bxr in (0, 1)
         and p.wmp in (0, 1) and p.ipc in (0, 1) and p.ifb in (0, 1) and 0 <= p.dfl <= 1 and 0 <= p.fac <= 5

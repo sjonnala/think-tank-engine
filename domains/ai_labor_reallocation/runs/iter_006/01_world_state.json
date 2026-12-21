@@ -548,7 +548,7 @@
     },
     "train_or_pay_target_share": {
       "min": 0.0,
-      "max": 1.0,
+      "max": 1.6,
       "unit": "share_of_replacement_hiring_flow",
       "source_id": "policy_design_space",
       "is_skewed_domain": false
@@ -690,7 +690,7 @@
     "The pool-availability waiver and the narrowed settlement scope may be gamed rather than fix over-charging: firms can post vacancies at terms no seeker accepts to earn the waiver, and can document terminations as probation failures or route quits to an affiliate to avoid settlement, so surcharge and settlement revenue fall without any rise in junior hiring or retention. Falsified if, in a sim variant where firms may choose posting terms and termination labels, waived surcharge months and probation-labelled terminations under rule 1 do not rise relative to rule 0 among firms with a shortfall."
   ],
   "dataset_path": "domains/ai_labor_reallocation/runs/iter_006/01_dataset.parquet",
-  "checksum_sha256": "0d32b1a183a7a088f0675e9da65a373dd447e8c95352bb3b662bff1732cdfb44",
+  "checksum_sha256": "3aafcbd3d064f04c7772ef1abd0d37f49eec4fd8ba8807811362cbb80575e5f3",
   "audit_notes": [
     "[carried from iter_001 audit] GLOBAL: all 74 dataset rows carry verify_before_reuse = true (figures transcribed without network access); every bound below, hard invariants included, must be re-checked against the primary table before any external use.",
     "[carried from iter_001 audit] RE-TAG copilot_rct_2023: incentive_bias low_neutral -> commercial_stake (vendor-authored experiment).",
@@ -807,6 +807,7 @@
     "[iter_006 ingest] Added the iter_005 red-team rule levers train_or_pay_surcharge_burden_cap_exemption_rule, train_or_pay_waiver_minimum_posting_rule, intra_pair_reallocation_spell_carryover_rule and intra_pair_reallocation_forfeit_month_bar_rule (codes: 0 = iter_005 rule, 1 = proposed rule).",
     "[iter_006 ingest] Added tunable parameters net_additionality_baseline_demand_index_floor [0, 1], training_fund_contingent_deficit_allowance_musd [0, 5] and termination_settlement_rehire_window_months [12, 24] (design parameters, no measured counterparts).",
     "[iter_006 ingest] Widened the upper bound of posting_rule_probation_failure_hazard_annual from 0.2 to 0.3 because the red team evaluates 0.3 in demand-bound arms; the median 0.1 is unchanged and the prior stays an assumption under redteam_stress_assumptions_iter_004.",
+    "[iter_006 ingest] Widened the upper bound of train_or_pay_target_share from 1.0 to 1.6 at the owner's iter_006 decision (option 1): the monthly train-or-pay target is min(A_f,t, share x b*_f,t), so a share above 1 targets more than the replacement flow without ever surcharging a firm for refusing over-bandwidth hires. A design range, no measured counterpart.",
     "[iter_006 ingest] NOT WORLD-STATE KEYS: token_posting_variant_rule, pure_flood_over_bandwidth_component_variant_rule, over_bandwidth_flood_coalition_gate_rule, claim2_resolution_seeds, tau_star_stress_arm_set, coalition_strike_arm_set and countercyclical_floor_paired_reporting_rule are gate, scenario or reporting constructions for 02_mechanism_spec.yaml; train_or_pay_target_share is an existing lever whose value (1.0 on the uncapped replacement flow) the spec sets.",
     "[iter_006 ingest] GAP: no measured cost of public borrowing for a training fund beyond the carried marginal cost of public funds; no measured posting-withholding behaviour under a train-or-pay surcharge. Both stay assumptions."
   ]
